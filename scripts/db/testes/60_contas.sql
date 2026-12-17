@@ -126,7 +126,8 @@ BEGIN
   BEGIN
     UPDATE public.despesas SET conta_id = v_principal_c WHERE id = v_id;
     RAISE EXCEPTION 'FALHA: A moveu despesa para a conta de C';
-  EXCEPTION WHEN raise_exception THEN NULL;
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'A conta escolhida não pertence%' THEN RAISE; END IF;
   END;
   IF EXISTS (SELECT 1 FROM public.contas_financeiras WHERE user_id <> auth.uid())
      OR EXISTS (SELECT 1 FROM public.contas_financeiras WHERE id = v_principal_c) THEN
@@ -143,12 +144,14 @@ BEGIN
   BEGIN
     UPDATE public.contas_financeiras SET principal = false WHERE id = v_principal.id;
     RAISE EXCEPTION 'FALHA: A desmarcou a conta principal';
-  EXCEPTION WHEN raise_exception THEN NULL;
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'A conta principal do perfil não pode deixar de ser%' THEN RAISE; END IF;
   END;
   BEGIN
     UPDATE public.contas_financeiras SET arquivada = true WHERE id = v_principal.id;
     RAISE EXCEPTION 'FALHA: A arquivou a conta principal';
-  EXCEPTION WHEN raise_exception THEN NULL;
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'A conta principal do perfil não pode ser arquivada%' THEN RAISE; END IF;
   END;
   BEGIN
     UPDATE public.contas_financeiras SET principal = true WHERE id = v_corrente;
@@ -225,9 +228,37 @@ BEGIN
     RAISE EXCEPTION 'FALHA: insert do n8n origem=% competência=% conta=%', v_r.origem, v_r.competencia, v_r.conta_id;
   END IF;
 END $$;
--- (dado de teste) segunda conta de B, criada pelo backend
+-- (dados de teste) segunda conta de B e segundo perfil de A, criados pelo backend
 INSERT INTO public.contas_financeiras (user_id, dashboard_id, nome, tipo)
 VALUES ('bbbbbbbb-0000-0000-0000-000000000002', 'bbbbbbbb-1111-0000-0000-000000000002', 'Carteira', 'dinheiro');
+INSERT INTO public.user_dashboards (id, user_id, name, type)
+VALUES ('aaaaaaaa-2222-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', 'Pessoal 2', 'personal');
+
+-- A muda um lançamento de perfil sem escolher conta: o gatilho só preenche (vai para a principal do perfil novo)
+RESET ROLE; SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', false),
+       set_config('request.jwt.claim.role', 'authenticated', false);
+DO $$
+DECLARE
+  v_dash constant uuid := 'aaaaaaaa-1111-0000-0000-000000000001';
+  v_dash2 constant uuid := 'aaaaaaaa-2222-0000-0000-000000000001';
+  v_principal constant uuid := (SELECT id FROM public.contas_financeiras WHERE dashboard_id = v_dash AND principal);
+  v_principal2 constant uuid := (SELECT id FROM public.contas_financeiras WHERE dashboard_id = v_dash2 AND principal);
+  v_d public.despesas;
+BEGIN
+  INSERT INTO public.despesas (user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento)
+  VALUES (auth.uid(), v_dash, '2026-03-12', 'Troca de perfil', 'outros', 30, 'pix') RETURNING * INTO v_d;
+  IF v_d.conta_id IS DISTINCT FROM v_principal THEN RAISE EXCEPTION 'FALHA: despesa fora da principal'; END IF;
+
+  UPDATE public.despesas SET dashboard_id = v_dash2 WHERE id = v_d.id RETURNING * INTO v_d;
+  IF v_principal2 IS NULL OR v_d.conta_id IS DISTINCT FROM v_principal2 THEN
+    RAISE EXCEPTION 'FALHA: ao trocar de perfil a conta ficou % (esperada %)', v_d.conta_id, v_principal2;
+  END IF;
+
+  -- trocando de perfil e escolhendo a conta do perfil novo, a escolha vale
+  UPDATE public.despesas SET dashboard_id = v_dash, conta_id = v_principal WHERE id = v_d.id RETURNING * INTO v_d;
+  IF v_d.conta_id IS DISTINCT FROM v_principal THEN RAISE EXCEPTION 'FALHA: conta escolhida na troca de perfil'; END IF;
+END $$;
 
 -- B (sem assinatura) lê as próprias contas, mas não cria conta nem transferência
 RESET ROLE; SET ROLE authenticated;

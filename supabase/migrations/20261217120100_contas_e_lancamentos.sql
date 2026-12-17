@@ -312,16 +312,22 @@ BEGIN
     NEW.origem := CASE WHEN public.chamador_privilegiado() THEN 'whatsapp' ELSE 'app' END;
   END IF;
 
-  -- Conta: nula → principal do perfil. Numa alteração, só se o lançamento já estava sem conta (legado)
-  -- ou mudou de perfil; conta tirada ou apagada (ON DELETE SET NULL) fica nula, e nulo conta como a principal.
+  -- Conta. O gatilho só preenche (spec §18): mudar de perfil ou de dono sem escolher a conta troca a conta
+  -- antiga pela principal do perfil novo. Só a conta escolhida de outro perfil é recusada.
+  IF TG_OP = 'UPDATE' AND NEW.conta_id IS NOT NULL AND NEW.conta_id IS NOT DISTINCT FROM OLD.conta_id
+     AND (NEW.dashboard_id IS DISTINCT FROM OLD.dashboard_id OR NEW.user_id IS DISTINCT FROM OLD.user_id) THEN
+    NEW.conta_id := NULL;
+  END IF;
+  -- Nula → principal do perfil (do mesmo dono). Numa alteração, só se o lançamento já estava sem conta (legado)
+  -- ou mudou de perfil/dono; conta tirada ou apagada (ON DELETE SET NULL) fica nula, e nulo conta como a principal.
   IF NEW.conta_id IS NULL THEN
-    IF TG_OP = 'INSERT' OR OLD.conta_id IS NULL OR NEW.dashboard_id IS DISTINCT FROM OLD.dashboard_id THEN
+    IF TG_OP = 'INSERT' OR OLD.conta_id IS NULL
+       OR NEW.dashboard_id IS DISTINCT FROM OLD.dashboard_id OR NEW.user_id IS DISTINCT FROM OLD.user_id THEN
       SELECT c.id INTO NEW.conta_id
       FROM public.contas_financeiras c
-      WHERE c.dashboard_id = NEW.dashboard_id AND c.principal;
+      WHERE c.dashboard_id = NEW.dashboard_id AND c.user_id = NEW.user_id AND c.principal;
     END IF;
-  ELSIF TG_OP = 'INSERT' OR NEW.conta_id IS DISTINCT FROM OLD.conta_id
-        OR NEW.dashboard_id IS DISTINCT FROM OLD.dashboard_id OR NEW.user_id IS DISTINCT FROM OLD.user_id THEN
+  ELSIF TG_OP = 'INSERT' OR NEW.conta_id IS DISTINCT FROM OLD.conta_id THEN
     IF NOT EXISTS (SELECT 1 FROM public.contas_financeiras c
                    WHERE c.id = NEW.conta_id AND c.dashboard_id = NEW.dashboard_id AND c.user_id = NEW.user_id) THEN
       RAISE EXCEPTION 'A conta escolhida não pertence a este perfil.'

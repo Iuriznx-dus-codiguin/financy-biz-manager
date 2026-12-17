@@ -21,6 +21,15 @@ END $$;
 RESET ROLE;
 SELECT set_config('request.jwt.claim.role', '', false);
 
+-- Trocar o dono sem escolher conta não é recusado: a conta do dono antigo sai (o gatilho só preenche)
+DO $$
+DECLARE v_r public.receitas;
+BEGIN
+  UPDATE public.receitas SET user_id = 'cccccccc-0000-0000-0000-000000000003'
+  WHERE descricao = 'Pix do João' RETURNING * INTO v_r;
+  IF v_r.conta_id IS NOT NULL THEN RAISE EXCEPTION 'FALHA: ficou na conta do dono antigo (%)', v_r.conta_id; END IF;
+END $$;
+
 -- Perfil criado depois da migração ganha a conta principal; apagar o perfil leva contas e transferências
 DO $$
 DECLARE
