@@ -122,7 +122,7 @@ const Assinatura: React.FC = () => {
                   <CardDescription>Plano ativo e recursos disponíveis</CardDescription>
                 </div>
               </div>
-              <Badge className="bg-green-500 text-white px-4 py-2 text-sm">
+              <Badge className="bg-green-700 text-white px-4 py-2 text-sm">
                 <CheckCircle2 className="h-4 w-4 mr-2" />
                 Ativo
               </Badge>
@@ -277,7 +277,7 @@ const Assinatura: React.FC = () => {
         </p>
 
         {/* Banner de Desconto Anual */}
-        <div className="relative overflow-hidden bg-gradient-to-r from-green-600 via-emerald-600 to-green-600 rounded-2xl p-6 shadow-2xl max-w-4xl mx-auto">
+        <div className="relative overflow-hidden bg-gradient-to-r from-green-700 via-emerald-700 to-green-700 rounded-2xl p-6 shadow-2xl max-w-4xl mx-auto">
           <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent animate-shimmer"></div>
           <div className="relative z-10 flex flex-col md:flex-row items-center justify-center gap-4">
             <div className="flex items-center gap-3">
@@ -294,7 +294,7 @@ const Assinatura: React.FC = () => {
             <div className="hidden md:block w-px h-12 bg-white/30"></div>
             <div className="text-white/95 text-center md:text-left">
               <div className="text-lg font-semibold">Pague menos por mês</div>
-              <div className="text-sm text-white/80">Escolha o período do plano</div>
+              <div className="text-sm text-white">Escolha o período do plano</div>
             </div>
           </div>
         </div>
@@ -321,7 +321,7 @@ const Assinatura: React.FC = () => {
         
         {/* Toggle Mensal/Trimestral/Anual */}
         <div
-          role="radiogroup"
+          role="group"
           aria-label="Período de cobrança"
           className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 bg-muted/50 rounded-lg p-4 max-w-md mx-auto"
         >
@@ -329,8 +329,7 @@ const Assinatura: React.FC = () => {
             <Button
               key={p.id}
               type="button"
-              role="radio"
-              aria-checked={periodo === p.id}
+              aria-pressed={periodo === p.id}
               variant={periodo === p.id ? 'default' : 'ghost'}
               onClick={() => setPeriodo(p.id)}
               className="font-medium min-h-[44px]"
@@ -390,7 +389,7 @@ const Assinatura: React.FC = () => {
                     )}
                   </div>
                   {plan.economia > 0 && (
-                    <Badge className="bg-green-500 text-white">economize {plan.economia}%</Badge>
+                    <Badge className="bg-green-700 text-white">economize {plan.economia}%</Badge>
                   )}
                 </div>
 
@@ -401,7 +400,7 @@ const Assinatura: React.FC = () => {
                 ) : (
                   <Button
                     onClick={() => handlePayment(plan.id)}
-                    className="w-full mt-4 transition-all duration-300 bg-green-600 hover:bg-green-700 text-white shadow-lg"
+                    className="w-full mt-4 transition-all duration-300 bg-green-700 hover:bg-green-800 text-white shadow-lg"
                   >
                     <Zap className="mr-2 h-4 w-4" />
                     Assinar Agora
