@@ -109,6 +109,18 @@ describe('limites por tipo de perfil', () => {
     expect(podeCriarPerfil('personal', { pessoais: 1, empresas: 0 }, null, 1)).toBe(false);
     expect(podeCriarPerfil('business', { pessoais: 0, empresas: 1 }, null, 3)).toBe(true);
   });
+  it('podeCriarPerfil respeita o teto do total e libera o primeiro perfil', () => {
+    // Pessoal {1,0} cujo único perfil é empresa: o total já está no teto.
+    expect(podeCriarPerfil('personal', { pessoais: 0, empresas: 1 }, { pessoais: 1, empresas: 0 }, 1)).toBe(false);
+    // Empresa {1,1}: com uma empresa o pessoal cabe; com os dois, um terceiro não.
+    expect(podeCriarPerfil('personal', { pessoais: 0, empresas: 1 }, { pessoais: 1, empresas: 1 }, 2)).toBe(true);
+    expect(podeCriarPerfil('personal', { pessoais: 1, empresas: 1 }, { pessoais: 1, empresas: 1 }, 2)).toBe(false);
+    expect(podeCriarPerfil('business', { pessoais: 1, empresas: 1 }, { pessoais: 1, empresas: 1 }, 2)).toBe(false);
+    // Primeiro perfil sempre permitido, mesmo sem assinatura.
+    expect(podeCriarPerfil('business', { pessoais: 0, empresas: 0 }, { pessoais: 0, empresas: 0 }, 0)).toBe(true);
+    // -1 em uma das chaves: sem teto do total, só o limite do tipo.
+    expect(podeCriarPerfil('personal', { pessoais: 1, empresas: 9 }, { pessoais: 3, empresas: -1 }, -1)).toBe(true);
+  });
 });
 
 describe('planoDaAssinatura com plan_name antigo', () => {

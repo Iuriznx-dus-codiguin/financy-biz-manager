@@ -125,7 +125,11 @@ export function limitesDePerfis(
   return pessoais === null || empresas === null ? null : { pessoais, empresas };
 }
 
-/** true se ainda cabe outro perfil do tipo. Sem limites por tipo (registro antigo), vale o total. */
+/**
+ * true se ainda cabe outro perfil do tipo. Sem limites por tipo (registro antigo), vale o total.
+ * Com limites por tipo, além da conta por tipo vale o teto do total (pessoais + empresas; -1 em qualquer
+ * um = sem teto), como o gatilho validar_limite_de_dashboards. O primeiro perfil é sempre permitido.
+ */
 export function podeCriarPerfil(
   tipo: 'personal' | 'business',
   contagem: { pessoais: number; empresas: number },
@@ -133,9 +137,14 @@ export function podeCriarPerfil(
   limiteTotal: number,
 ): boolean {
   if (!limites) return podeCriarDashboard(contagem.pessoais + contagem.empresas, limiteTotal);
-  return tipo === 'business'
+  const quantidade = contagem.pessoais + contagem.empresas;
+  if (quantidade === 0) return true;
+  const doTipo = tipo === 'business'
     ? podeCriarDashboard(contagem.empresas, limites.empresas)
     : podeCriarDashboard(contagem.pessoais, limites.pessoais);
+  if (!doTipo) return false;
+  if (limites.pessoais === -1 || limites.empresas === -1) return true;
+  return quantidade < limites.pessoais + limites.empresas;
 }
 
 export function temRecurso(
