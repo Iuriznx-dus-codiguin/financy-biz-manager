@@ -1,4 +1,5 @@
 // Categorias predefinidas do sistema
+import { categoriasDo, type TipoLancamento, type TipoPerfil } from '@/shared/lib/categorias';
 
 export interface CategoryOption {
   value: string;
@@ -6,41 +7,14 @@ export interface CategoryOption {
   icon?: string;
 }
 
-// Categorias predefinidas para versão EMPRESARIAL
-export const BUSINESS_REVENUE_CATEGORIES: CategoryOption[] = [
-  { value: 'vendas', label: 'Vendas', icon: 'shopping-cart' },
-  { value: 'servicos', label: 'Serviços', icon: 'briefcase' },
-  { value: 'juros-rendimentos', label: 'Juros e rendimentos', icon: 'trending-up' },
-  { value: 'outros', label: 'Outros', icon: 'folder' },
-];
+const opcoes = (perfil: TipoPerfil, tipo: TipoLancamento): CategoryOption[] =>
+  categoriasDo(perfil, tipo).map((c) => ({ value: c.slug, label: c.nome, icon: c.icone }));
 
-export const BUSINESS_EXPENSE_CATEGORIES: CategoryOption[] = [
-  { value: 'fornecedores', label: 'Fornecedores / Compras', icon: 'shopping-cart' },
-  { value: 'marketing', label: 'Marketing / Publicidade', icon: 'megaphone' },
-  { value: 'tecnologia', label: 'Tecnologia / Software', icon: 'laptop' },
-  { value: 'impostos', label: 'Impostos / Taxas', icon: 'file-text' },
-  { value: 'salarios', label: 'Salários / RH', icon: 'users' },
-  { value: 'aluguel', label: 'Aluguel / Estrutura', icon: 'building' },
-  { value: 'outros', label: 'Outros gastos operacionais', icon: 'folder' },
-];
-
-// Categorias predefinidas para versão PESSOAL
-export const PERSONAL_REVENUE_CATEGORIES: CategoryOption[] = [
-  { value: 'salario', label: 'Salário', icon: 'banknote' },
-  { value: 'renda-extra', label: 'Renda extra', icon: 'coins' },
-  { value: 'vendas-pessoais', label: 'Vendas pessoais', icon: 'shopping-bag' },
-  { value: 'outros', label: 'Outros', icon: 'folder' },
-];
-
-export const PERSONAL_EXPENSE_CATEGORIES: CategoryOption[] = [
-  { value: 'alimentacao', label: 'Alimentação', icon: 'utensils' },
-  { value: 'moradia', label: 'Moradia', icon: 'home' },
-  { value: 'transporte', label: 'Transporte', icon: 'car' },
-  { value: 'educacao', label: 'Educação', icon: 'graduation-cap' },
-  { value: 'saude', label: 'Saúde', icon: 'heart-pulse' },
-  { value: 'lazer', label: 'Lazer', icon: 'gamepad-2' },
-  { value: 'outros', label: 'Outros', icon: 'folder' },
-];
+// Derivadas do catálogo único (supabase/functions/_shared/categorias.ts)
+export const BUSINESS_REVENUE_CATEGORIES: CategoryOption[] = opcoes('business', 'receita');
+export const BUSINESS_EXPENSE_CATEGORIES: CategoryOption[] = opcoes('business', 'despesa');
+export const PERSONAL_REVENUE_CATEGORIES: CategoryOption[] = opcoes('personal', 'receita');
+export const PERSONAL_EXPENSE_CATEGORIES: CategoryOption[] = opcoes('personal', 'despesa');
 
 /**
  * Retorna as categorias predefinidas baseadas no tipo de dashboard e tipo de transação
