@@ -16,6 +16,7 @@ const LoginPage = carregarPagina(() => import("@/features/auth/LoginPage"));
 const DashboardPage = carregarPagina(() => import("@/features/painel/DashboardPage"));
 const ReceitasPage = carregarPagina(() => import("@/features/lancamentos/ReceitasPage"));
 const DespesasPage = carregarPagina(() => import("@/features/lancamentos/DespesasPage"));
+const ContasPage = carregarPagina(() => import("@/features/contas/ContasPage"));
 const CategoriasPage = carregarPagina(() => import("@/features/categorias/CategoriasPage"));
 const ImpostosPage = carregarPagina(() => import("@/features/impostos/ImpostosPage"));
 const EquipePage = carregarPagina(() => import("@/features/equipe/EquipePage"));
@@ -60,6 +61,7 @@ const App = () => (
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/receitas" element={<ReceitasPage />} />
               <Route path="/despesas" element={<DespesasPage />} />
+              <Route path="/contas" element={<ContasPage />} />
               <Route path="/categorias" element={<CategoriasPage />} />
               <Route path="/impostos" element={<ImpostosPage />} />
               <Route path="/equipe" element={<EquipePage />} />

@@ -1,0 +1,127 @@
+// Dados FALSOS para as capturas de tela (scripts/ui/capturas.mjs): nada aqui vem de produção.
+// Simulam as respostas do Supabase (Auth, PostgREST e RPCs) para o app renderizar sem backend.
+
+export const SUPABASE_URL = 'https://hbyozfmpsgbxofcetdez.supabase.co';
+export const CHAVE_SESSAO = 'sb-hbyozfmpsgbxofcetdez-auth-token';
+
+const USUARIO_ID = '11111111-1111-4111-8111-111111111111';
+const PERFIL_PESSOAL = '22222222-2222-4222-8222-222222222222';
+const PERFIL_EMPRESA = '33333333-3333-4333-8333-333333333333';
+const CONTA = {
+  principal: '44444444-0000-4000-8000-000000000001',
+  poupanca: '44444444-0000-4000-8000-000000000002',
+  digital: '44444444-0000-4000-8000-000000000003',
+  carteira: '44444444-0000-4000-8000-000000000004',
+  cartao: '44444444-0000-4000-8000-000000000005',
+};
+
+const dia = (iso, n) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const primeiroDoMes = (iso, meses = 0) => {
+  const d = new Date(`${iso.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + meses);
+  return d.toISOString().slice(0, 10);
+};
+
+function jwtFalso(exp) {
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USUARIO_ID, role: 'authenticated', exp, aud: 'authenticated' })}.assinatura-falsa`;
+}
+
+const usuario = {
+  id: USUARIO_ID, aud: 'authenticated', role: 'authenticated', email: 'ana.exemplo@example.com',
+  email_confirmed_at: '2026-01-02T12:00:00Z', app_metadata: { provider: 'email' }, user_metadata: { nome_completo: 'Ana Exemplo' },
+  created_at: '2026-01-02T12:00:00Z', updated_at: '2026-01-02T12:00:00Z',
+};
+
+/** Sessão falsa gravada no localStorage antes de abrir o app. */
+export function sessaoFalsa() {
+  const exp = Math.floor(Date.now() / 1000) + 3600 * 24;
+  return {
+    access_token: jwtFalso(exp), refresh_token: 'refresh-falso', token_type: 'bearer',
+    expires_in: 3600 * 24, expires_at: exp, user: usuario,
+  };
+}
+
+export function criarFixtures(hoje) {
+  const agora = '2026-01-02T12:00:00Z';
+  const inicio = dia(hoje, -120);
+  const mesAnterior = primeiroDoMes(hoje, -1);
+  const esteMes = primeiroDoMes(hoje, 0);
+  const proximoMes = primeiroDoMes(hoje, 1);
+
+  const conta = (id, nome, tipo, extra = {}) => ({
+    id, user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome, tipo, saldo_inicial: 0, data_saldo_inicial: inicio,
+    principal: false, arquivada: false, cor: null, icone: null, limite: null, dia_fechamento: null, dia_vencimento: null,
+    conta_pagamento_id: null, created_at: agora, updated_at: agora, ...extra,
+  });
+  const contas_financeiras = [
+    conta(CONTA.principal, 'Conta principal', 'corrente', { principal: true, saldo_inicial: 2500 }),
+    conta(CONTA.poupanca, 'Reserva', 'poupanca'),
+    conta(CONTA.digital, 'Conta digital', 'corrente', { saldo_inicial: 300 }),
+    conta(CONTA.carteira, 'Carteira', 'dinheiro'),
+    conta(CONTA.cartao, 'Cartão Roxinho', 'cartao_credito', {
+      limite: 6000, dia_fechamento: 10, dia_vencimento: 17, conta_pagamento_id: CONTA.principal,
+    }),
+  ];
+
+  const base = { user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, categoria_personalizada: null, recorrente: false, tipo_recorrencia: null, status_recorrencia: null, origem: 'app', competencia: null, data_pagamento: null, conta_id: null, parcela_numero: null, parcela_total: null, grupo_parcelamento: null };
+  let seq = 1;
+  const receita = (extra) => ({ ...base, id: seq++, cliente: null, forma_pagamento: 'pix', status: 'paga', categoria: 'vendas', created_at: agora, ...extra });
+  const despesa = (extra) => ({ ...base, id: seq++, fornecedor: null, forma_pagamento: 'pix', status: 'paga', categoria: 'outros', created_at: agora, ...extra });
+  const grupo = '55555555-5555-4555-8555-555555555555';
+
+  const receitas = [
+    receita({ descricao: 'Vendas da semana', valor: 5200, data: dia(hoje, -9), conta_id: CONTA.principal, cliente: 'Clientes diversos' }),
+    receita({ descricao: 'Serviço de consultoria', valor: 1800, data: dia(hoje, 7), status: 'pendente', conta_id: CONTA.principal, cliente: 'Studio Aurora' }),
+    receita({ descricao: 'Venda lançada pelo WhatsApp', valor: 150, data: dia(hoje, -2), origem: 'whatsapp' }),
+  ];
+  const despesas = [
+    despesa({ descricao: 'Aluguel da sala', valor: 1800, data: dia(hoje, -8), conta_id: CONTA.principal, categoria: 'aluguel', fornecedor: 'Imobiliária Centro' }),
+    despesa({ descricao: 'Mercado do escritório', valor: 320, data: dia(hoje, 3), status: 'pendente', conta_id: CONTA.principal, categoria: 'alimentacao' }),
+    despesa({ descricao: 'Software de gestão', valor: 450, data: dia(hoje, -5), conta_id: CONTA.digital, categoria: 'tecnologia' }),
+    despesa({ descricao: 'Almoço com cliente (WhatsApp)', valor: 38.9, data: dia(hoje, -1), origem: 'whatsapp', categoria: 'alimentacao' }),
+    // Cartão: duas compras na fatura que já fechou, uma de hoje na atual e um parcelado em 3x.
+    despesa({ descricao: 'Material de escritório', valor: 420, data: dia(mesAnterior, 1), conta_id: CONTA.cartao, forma_pagamento: 'cartao_credito', categoria: 'outros' }),
+    despesa({ descricao: 'Anúncios online', valor: 180, data: dia(mesAnterior, 1), conta_id: CONTA.cartao, forma_pagamento: 'cartao_credito', categoria: 'marketing' }),
+    despesa({ descricao: 'Passagem de trabalho', valor: 260, data: hoje, conta_id: CONTA.cartao, forma_pagamento: 'cartao_credito', categoria: 'transporte' }),
+    ...[mesAnterior, esteMes, proximoMes].map((comp, i) => despesa({
+      descricao: `Notebook (${i + 1}/3)`, valor: 300, data: dia(mesAnterior, 4), competencia: comp, conta_id: CONTA.cartao,
+      forma_pagamento: 'cartao_credito', categoria: 'tecnologia', parcela_numero: i + 1, parcela_total: 3, grupo_parcelamento: grupo,
+    })),
+  ];
+
+  const transferencias = [
+    { id: 'aaaaaaaa-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, conta_origem_id: CONTA.principal, conta_destino_id: CONTA.poupanca, valor: 1000, data: dia(hoje, -6), descricao: 'Reserva do mês', tipo: 'transferencia' },
+    { id: 'aaaaaaaa-0000-4000-8000-000000000002', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, conta_origem_id: CONTA.principal, conta_destino_id: CONTA.cartao, valor: 200, data: dia(hoje, -3), descricao: 'Pagamento de fatura', tipo: 'pagamento_fatura' },
+  ];
+
+  const tabelas = {
+    profiles: [{ id: USUARIO_ID, email: usuario.email, nome_completo: 'Ana Exemplo', telefone: '5511999990000', settings: {}, created_at: agora, updated_at: agora }],
+    user_dashboards: [
+      { id: PERFIL_PESSOAL, user_id: USUARIO_ID, name: 'Pessoal', type: 'personal', is_default: false, created_at: agora, updated_at: agora },
+      { id: PERFIL_EMPRESA, user_id: USUARIO_ID, name: 'Ateliê Exemplo', type: 'business', is_default: true, created_at: '2026-01-02T12:00:01Z', updated_at: agora },
+    ],
+    user_subscriptions: [{
+      id: 'bbbbbbbb-0000-4000-8000-000000000001', user_id: USUARIO_ID, email: usuario.email, plan_id: 'empresa_pro_monthly', plan_name: 'Empresa Pro',
+      subscription_type: 'business', status: 'active', billing_period: 'monthly', amount: 79.9, currency: 'BRL', features: {}, metadata: {},
+      started_at: agora, renewed_at: agora, expires_at: dia(hoje, 25), cancelled_at: null, payment_method: 'credit_card',
+      cakto_customer_id: null, cakto_subscription_id: null, created_at: agora, updated_at: agora,
+    }],
+    subscribers: [],
+    user_roles: [],
+    onboarding_data: [{
+      id: 'cccccccc-0000-4000-8000-000000000001', user_id: USUARIO_ID, user_type: 'business', nome_preferido: 'Ana', revenue_range: null,
+      salary_range: null, saldo_conta: 0, saldo_carteira: 0, receita_extra: 0, dividas_atuais: 0, how_did_you_know: 'indicacao',
+      termos_aceitos: true, created_at: agora,
+    }],
+    payment_notifications: [], section_tutorials: [], impostos: [], metas: [], equipe_membros: [],
+    contas_financeiras, transferencias, receitas, despesas,
+  };
+
+  const rpcs = { ensure_user_has_subscription: null, processar_transacoes_recorrentes_usuario: null, pagar_fatura: 'dddddddd-0000-4000-8000-000000000001' };
+  return { tabelas, rpcs };
+}
