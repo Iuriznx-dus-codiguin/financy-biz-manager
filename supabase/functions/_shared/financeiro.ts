@@ -45,7 +45,7 @@ export function dataEfetiva(l: LancamentoRegra): string {
   return l.data_pagamento || l.data;
 }
 
-/** Receitas pagas − despesas pagas com data efetiva em [inicio, fim]. Pendentes não entram. */
+/** Receitas pagas − despesas pagas com `data` em [inicio, fim] (spec §5.2). Pendentes não entram. */
 export function resultadoDoPeriodo(
   ls: LancamentoRegra[],
   inicio: DataISO,
@@ -55,8 +55,7 @@ export function resultadoDoPeriodo(
   let despesas = 0;
   for (const l of ls) {
     if (l.status !== 'paga') continue;
-    const d = dataEfetiva(l);
-    if (d < inicio || d > fim) continue;
+    if (l.data < inicio || l.data > fim) continue;
     if (l.tipo === 'receita') receitas += paraCentavos(l.valor);
     else despesas += paraCentavos(l.valor);
   }

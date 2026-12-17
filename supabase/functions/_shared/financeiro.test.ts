@@ -41,6 +41,21 @@ describe('resultadoDoPeriodo', () => {
   });
 });
 
+describe('resultado pela data, saldo pela data efetiva', () => {
+  const paga = l({ tipo: 'despesa', valor: 40, data: '2026-12-10', data_pagamento: '2027-01-05', conta_id: 'c1' });
+  const conta: ContaRegra = { id: 'c1', tipo: 'corrente', saldo_inicial: 100 };
+
+  it('o resultado usa a data do lançamento', () => {
+    expect(resultadoDoPeriodo([paga], '2026-12-01', '2026-12-31').despesas).toBe(40);
+    expect(resultadoDoPeriodo([paga], '2027-01-01', '2027-01-31').despesas).toBe(0);
+  });
+
+  it('o saldo usa a data efetiva (pagamento)', () => {
+    expect(saldoDaConta(conta, [paga], [], '2026-12-31')).toBe(100);
+    expect(saldoDaConta(conta, [paga], [], '2027-01-05')).toBe(60);
+  });
+});
+
 describe('saldoDaConta', () => {
   const conta: ContaRegra = { id: 'c1', tipo: 'corrente', saldo_inicial: 100, data_saldo_inicial: '2026-12-01' };
   const ts: TransferenciaRegra[] = [
