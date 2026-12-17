@@ -27,6 +27,12 @@ export function ehBloqueioDeAssinatura(erro: unknown): boolean {
   return e.code === '42501' && /row-level security/i.test(e.message ?? '');
 }
 
+/** Tabela ainda não criada no banco (front publicado antes da migração). */
+export function ehTabelaAusente(erro: unknown): boolean {
+  const e = comoErro(erro);
+  return e.code === '42P01' || e.code === 'PGRST205';
+}
+
 /** Limite de perfis/empresas do plano (trigger validar_limite_de_dashboards). */
 export function ehLimiteDeDashboards(erro: unknown): boolean {
   return comoErro(erro).hint === 'LIMITE_DASHBOARDS';
@@ -38,7 +44,14 @@ export function mensagemDeErro(erro: unknown, padrao = 'Não foi possível concl
   if (ehLimiteDeDashboards(erro)) return `${e.message} Faça upgrade para criar mais.`;
   if (ehBloqueioDeAssinatura(erro)) return 'Sua assinatura não está ativa. Assine um plano para continuar registrando.';
   if (e.code === '23505') return e.message?.includes('telefone') ? e.message : 'Este registro já existe.';
-  if (e.code === 'P0001' && e.message) return e.message;
+  if (ehTabelaAusente(erro)) return 'Atualização do banco pendente. Tente novamente em instantes.';
+  // Mensagens em português levantadas pelo próprio banco (RPCs e gatilhos): P0001 (raise), 23514 (check_violation),
+  // 42501 (insufficient_privilege com texto da RPC; a negação genérica de RLS já foi tratada acima) e P0002 (no_data_found).
+  // Violação de CHECK crua do Postgres vem em inglês: fica com o texto padrão.
+  if (e.message && ['P0001', '23514', '42501', 'P0002'].includes(e.code ?? '')
+      && !/violates check constraint|row-level security/i.test(e.message)) {
+    return e.message;
+  }
   return padrao;
 }
 

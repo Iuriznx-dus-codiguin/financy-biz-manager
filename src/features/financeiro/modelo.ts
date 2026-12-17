@@ -1,0 +1,117 @@
+// Lançamento unificado (receita ou despesa) usado pelas telas novas, e os mapeadores de/para as linhas do banco.
+import type { LancamentoRegra } from '@/shared/lib/financeiro';
+import type { LancamentoCartao } from '@/shared/lib/cartao';
+import type { ContaFinanceira } from '@/shared/lib/tabelasNovas';
+
+export interface Lancamento {
+  id: number;
+  tipo: 'receita' | 'despesa';
+  descricao: string;
+  valor: number;
+  categoria: string;
+  categoriaPersonalizada: string | null;
+  data: string;
+  dataPagamento: string | null;
+  competencia: string | null;
+  status: 'paga' | 'pendente';
+  contaId: string | null;
+  /** Cliente (receita) ou fornecedor (despesa). */
+  contraparte: string | null;
+  formaPagamento: string;
+  origem: string | null;
+  parcela: { numero: number; total: number; grupo: string } | null;
+  recorrente: boolean;
+  tipoRecorrencia: string | null;
+  statusRecorrencia: 'paga' | 'pendente' | null;
+  dashboardId: string;
+}
+
+export type NovoLancamento = Omit<Lancamento, 'id' | 'dataPagamento' | 'origem' | 'parcela'> & { parcelas?: number };
+
+type Linha = Record<string, unknown>;
+
+const texto = (v: unknown): string | null => (v === null || v === undefined || v === '' ? null : String(v));
+
+function deLinha(linha: Linha, tipo: Lancamento['tipo'], campoContraparte: 'cliente' | 'fornecedor'): Lancamento {
+  const grupo = texto(linha.grupo_parcelamento);
+  const numero = Number(linha.parcela_numero);
+  const total = Number(linha.parcela_total);
+  const statusRecorrencia = linha.status_recorrencia;
+  return {
+    id: Number(linha.id),
+    tipo,
+    descricao: String(linha.descricao ?? ''),
+    valor: Number(linha.valor),
+    categoria: String(linha.categoria ?? ''),
+    categoriaPersonalizada: texto(linha.categoria_personalizada),
+    data: String(linha.data),
+    dataPagamento: texto(linha.data_pagamento),
+    competencia: texto(linha.competencia),
+    status: linha.status === 'pendente' ? 'pendente' : 'paga',
+    contaId: texto(linha.conta_id),
+    contraparte: texto(linha[campoContraparte]),
+    formaPagamento: String(linha.forma_pagamento ?? ''),
+    origem: texto(linha.origem),
+    parcela: grupo && numero > 0 && total > 0 ? { numero, total, grupo } : null,
+    recorrente: linha.recorrente === true,
+    tipoRecorrencia: texto(linha.tipo_recorrencia),
+    statusRecorrencia: statusRecorrencia === 'paga' || statusRecorrencia === 'pendente' ? statusRecorrencia : null,
+    dashboardId: String(linha.dashboard_id ?? ''),
+  };
+}
+
+export const deLinhaReceita = (linha: Linha): Lancamento => deLinha(linha, 'receita', 'cliente');
+export const deLinhaDespesa = (linha: Linha): Lancamento => deLinha(linha, 'despesa', 'fornecedor');
+
+/**
+ * Linha para insert/update. Não envia `id`, `origem`, `data_pagamento` nem as colunas de parcela (o gatilho e as
+ * RPCs cuidam delas); conta e competência só vão quando informadas (nulas, o gatilho usa a principal e o mês da data).
+ */
+export function paraLinha(l: NovoLancamento): Linha {
+  const linha: Linha = {
+    descricao: l.descricao,
+    valor: l.valor,
+    categoria: l.categoria,
+    categoria_personalizada: l.categoriaPersonalizada,
+    data: l.data,
+    status: l.status,
+    forma_pagamento: l.formaPagamento,
+    dashboard_id: l.dashboardId,
+    recorrente: l.recorrente,
+    tipo_recorrencia: l.tipoRecorrencia,
+    [l.tipo === 'receita' ? 'cliente' : 'fornecedor']: l.contraparte,
+  };
+  if (l.contaId) linha.conta_id = l.contaId;
+  if (l.competencia) linha.competencia = l.competencia;
+  if (l.recorrente) linha.status_recorrencia = l.statusRecorrencia;
+  return linha;
+}
+
+/** Cartão → cartão de crédito, dinheiro → dinheiro, o resto (ou sem conta) → pix. */
+export function formaPagamentoPadrao(conta: Pick<ContaFinanceira, 'tipo'> | null): string {
+  if (conta?.tipo === 'cartao_credito') return 'cartao_credito';
+  if (conta?.tipo === 'dinheiro') return 'dinheiro';
+  return 'pix';
+}
+
+export function paraRegra(l: Lancamento): LancamentoRegra {
+  return {
+    tipo: l.tipo,
+    valor: l.valor,
+    status: l.status,
+    data: l.data,
+    data_pagamento: l.dataPagamento,
+    competencia: l.competencia,
+    conta_id: l.contaId,
+  };
+}
+
+export function paraLancamentoCartao(l: Lancamento): LancamentoCartao {
+  return {
+    tipo: l.tipo,
+    valor: l.valor,
+    data: l.data,
+    competencia: l.competencia,
+    parcela_total: l.parcela?.total ?? null,
+  };
+}

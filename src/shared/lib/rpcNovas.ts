@@ -8,6 +8,20 @@ interface RpcsNovas {
   excluir_dashboard: { args: { p_dashboard_id: string }; retorno: null };
   apagar_meus_dados: { args: Record<string, never>; retorno: null };
   concluir_onboarding: { args: { p_dados: Json }; retorno: { dashboard_id: string | null; ja_concluido: boolean } };
+  // Migrações de 2026-12-17 (contas, cartão e importação).
+  criar_compra_parcelada: {
+    args: {
+      p_conta_id: string; p_descricao: string; p_categoria: string; p_valor_total: number; p_parcelas: number;
+      p_data: string; p_fornecedor?: string | null; p_categoria_personalizada?: string | null;
+    };
+    retorno: string; // grupo_parcelamento
+  };
+  pagar_fatura: { args: { p_cartao_id: string; p_conta_origem_id: string; p_valor: number; p_data: string }; retorno: string };
+  marcar_como_pago: { args: { p_tipo: 'receita' | 'despesa'; p_id: number; p_data: string; p_conta_id?: string | null }; retorno: null };
+  confirmar_importacao: {
+    args: { p_itens: Json }; // [{ id, categoria, categoria_personalizada?, descricao? }]
+    retorno: number; // quantidade de lançamentos criados
+  };
 }
 
 type Chamada = (nome: string, args?: object) => PromiseLike<{ data: unknown; error: PostgrestError | null }>;
