@@ -87,9 +87,15 @@ async function simularSupabase(contexto) {
   await contexto.route((url) => !['127.0.0.1', new URL(SUPABASE_URL).hostname].includes(url.hostname), (route) => route.abort());
 }
 
-const servidor = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(porta), '--strictPort'], { cwd: raiz, stdio: 'ignore' });
-const encerrar = () => servidor.kill();
+// Chama o vite direto com node: com `npx` o kill() pegava só o wrapper e o `vite preview` ficava vivo na porta.
+const servidor = spawn(
+  process.execPath,
+  [join(raiz, 'node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1', '--port', String(porta), '--strictPort'],
+  { cwd: raiz, stdio: 'ignore' },
+);
+const encerrar = () => { if (servidor.exitCode === null) servidor.kill('SIGKILL'); };
 process.on('exit', encerrar);
+for (const sinal of ['SIGINT', 'SIGTERM']) process.on(sinal, () => process.exit(1));
 
 async function aguardarServidor() {
   for (let i = 0; i < 60; i++) {
