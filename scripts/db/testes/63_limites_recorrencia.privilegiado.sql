@@ -130,6 +130,13 @@ DO $$ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM NOT LIKE 'Seu plano permite 0 empresa(s).%' THEN RAISE; END IF;
   END;
+  -- teto do total (1 + 0): com a 1ª empresa, o plano Pessoal não cria também um pessoal
+  BEGIN
+    INSERT INTO public.user_dashboards (user_id, name, type) VALUES (auth.uid(), 'Casa', 'personal');
+    RAISE EXCEPTION 'FALHA: plano Pessoal ficou com 1 empresa + 1 pessoal';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'Seu plano permite 1 perfil(is) no total.%' THEN RAISE; END IF;
+  END;
 
   -- No plano Pessoal a empresa pode virar pessoal, mas o único perfil pessoal não vira empresa: assim não se
   -- libera a vaga para chegar a 1 empresa + 1 pessoal
@@ -161,6 +168,35 @@ DO $$ BEGIN
      OR (SELECT count(*) FROM public.user_dashboards WHERE user_id = auth.uid() AND type = 'personal') <> 1 THEN
     RAISE EXCEPTION 'FALHA: F deveria ter 1 empresa e 1 pessoal';
   END IF;
+  -- um 3º perfil, de qualquer tipo, passa do plano
+  BEGIN
+    INSERT INTO public.user_dashboards (user_id, name, type) VALUES (auth.uid(), 'Casa 2', 'personal');
+    RAISE EXCEPTION 'FALHA: F criou o 3º perfil (pessoal)';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'Seu plano permite 1 perfil(is) pessoal(is).%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    INSERT INTO public.user_dashboards (user_id, name, type) VALUES (auth.uid(), 'Filial', 'business');
+    RAISE EXCEPTION 'FALHA: F criou o 3º perfil (empresa)';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'Seu plano permite 1 empresa(s).%' THEN RAISE; END IF;
+  END;
+END $$;
+
+-- Teto do total também na troca de tipo: E acima do plano (2 empresas preservadas de um plano anterior, criadas
+-- pelo backend) não vira uma delas em pessoal
+RESET ROLE; RESET SESSION AUTHORIZATION;
+UPDATE public.user_dashboards SET type = 'business' WHERE user_id = 'eeeeeeee-0000-0000-0000-000000000005';
+INSERT INTO public.user_dashboards (user_id, name, type) VALUES ('eeeeeeee-0000-0000-0000-000000000005', 'Filial de E', 'business');
+SET SESSION AUTHORIZATION authenticator; SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'eeeeeeee-0000-0000-0000-000000000005', false);
+DO $$ BEGIN
+  BEGIN
+    UPDATE public.user_dashboards SET type = 'personal' WHERE user_id = auth.uid() AND name = 'Filial de E';
+    RAISE EXCEPTION 'FALHA: acima do plano, uma empresa virou pessoal';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'Seu plano permite 1 perfil(is) no total.%' THEN RAISE; END IF;
+  END;
 END $$;
 
 -- B (sem assinatura): o único perfil muda de tipo (concluir_onboarding faz isso antes do pagamento)

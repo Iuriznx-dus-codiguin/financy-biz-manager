@@ -13,8 +13,8 @@
 --    - marcar_como_pago: baixa de receita/despesa com data e conta; a competência não muda.
 -- 3. Limite de perfis por tipo: public.limite_de_perfis (espelho de limitesDePerfis em
 --    supabase/functions/_shared/assinatura.ts) e validar_limite_de_dashboards passa a contar por tipo
---    quando features traz max_perfis_pessoais e max_empresas (na criação e ao trocar o tipo de um perfil);
---    registros antigos seguem a regra do total.
+--    quando features traz max_perfis_pessoais e max_empresas (na criação e ao trocar o tipo de um perfil),
+--    com teto do total = soma dos dois; registros antigos seguem a regra do total (max_dashboards).
 -- 4. Recorrências: a cópia gerada leva a conta do modelo, origem 'recorrencia' e o status de
 --    status_recorrencia. "A pagar" (pendente) gera até uma ocorrência à frente de hoje (como o imposto);
 --    "já pago" ou nulo gera até hoje, como antes.
@@ -353,8 +353,8 @@ GRANT EXECUTE ON FUNCTION public.limite_de_perfis(uuid, text) TO service_role;
 
 -- Mesmo gatilho (validar_limite_de_dashboards em user_dashboards), agora também ao trocar o tipo (ou o dono)
 -- de um perfil: sem isso, com a contagem por tipo, bastaria virar o perfil pessoal em empresa para liberar a
--- vaga e criar outro pessoal. O primeiro perfil é sempre permitido e a conexão direta/service_role não tem
--- limite, como antes.
+-- vaga e criar outro pessoal. Com limites por tipo vale também o teto do total (soma dos dois). O primeiro
+-- perfil é sempre permitido e a conexão direta/service_role não tem limite, como antes.
 CREATE OR REPLACE FUNCTION public.validar_limite_de_dashboards()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -364,6 +364,7 @@ AS $$
 DECLARE
   v_quantidade integer;
   v_limite integer;
+  v_limite_outro integer;
 BEGIN
   IF TG_OP = 'UPDATE' AND NEW.type IS NOT DISTINCT FROM OLD.type AND NEW.user_id IS NOT DISTINCT FROM OLD.user_id THEN
     RETURN NEW;
@@ -408,6 +409,14 @@ BEGIN
         RAISE EXCEPTION 'Seu plano permite % perfil(is) pessoal(is).', greatest(v_limite, 0)
           USING ERRCODE = 'P0001', HINT = 'LIMITE_DASHBOARDS';
       END IF;
+    END IF;
+    -- Teto do total = max_perfis_pessoais + max_empresas (-1 em qualquer um = sem teto). Fecha a brecha do
+    -- primeiro perfil, que é permitido em qualquer tipo: plano Pessoal com a 1ª empresa não cria um pessoal.
+    v_limite_outro := public.limite_de_perfis(NEW.user_id, CASE WHEN NEW.type = 'business' THEN 'personal' ELSE 'business' END);
+    IF v_limite <> -1 AND v_limite_outro IS NOT NULL AND v_limite_outro <> -1
+       AND v_quantidade >= v_limite + v_limite_outro THEN
+      RAISE EXCEPTION 'Seu plano permite % perfil(is) no total.', greatest(v_limite + v_limite_outro, 0)
+        USING ERRCODE = 'P0001', HINT = 'LIMITE_DASHBOARDS';
     END IF;
     RETURN NEW;
   END IF;
