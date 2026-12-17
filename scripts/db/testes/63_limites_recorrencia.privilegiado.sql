@@ -9,6 +9,12 @@ UPDATE public.user_subscriptions SET status = 'active', subscription_type = 'per
   plan_name = 'Pessoal - Mensal', expires_at = now() + interval '20 days',
   features = '{"max_perfis_pessoais": 1, "max_empresas": 0, "max_dashboards": 1}'
 WHERE user_id = 'eeeeeeee-0000-0000-0000-000000000005';
+-- F: usuário novo, sem perfil, com plano Empresa (1 pessoal, 1 empresa)
+INSERT INTO auth.users (id, email) VALUES ('f0000000-0000-0000-0000-000000000006', 'f@teste.com');
+UPDATE public.user_subscriptions SET status = 'active', subscription_type = 'business', plan_id = 'empresa_monthly',
+  plan_name = 'Empresa - Mensal', expires_at = now() + interval '20 days',
+  features = '{"max_perfis_pessoais": 1, "max_empresas": 1, "max_dashboards": 2}'
+WHERE user_id = 'f0000000-0000-0000-0000-000000000006';
 -- A: plano novo Pessoal (1 pessoal, 0 empresa); C: registro antigo só com max_dashboards = 2
 UPDATE public.user_subscriptions SET features = '{"max_perfis_pessoais": 1, "max_empresas": 0, "max_dashboards": 1}'
 WHERE user_id = 'aaaaaaaa-0000-0000-0000-000000000001';
@@ -78,6 +84,28 @@ BEGIN
   END IF;
 END $$;
 
+-- Trocar o tipo de um perfil também respeita o limite (A: 1 pessoal + 1 empresa, plano {1,1}); renomear é livre
+DO $$ BEGIN
+  BEGIN
+    UPDATE public.user_dashboards SET type = 'personal' WHERE user_id = auth.uid() AND name = 'Minha empresa';
+    RAISE EXCEPTION 'FALHA: a empresa virou o 2º perfil pessoal';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'Seu plano permite 1 perfil(is) pessoal(is).%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    UPDATE public.user_dashboards SET type = 'business' WHERE id = 'aaaaaaaa-1111-0000-0000-000000000001';
+    RAISE EXCEPTION 'FALHA: o perfil pessoal virou a 2ª empresa';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'Seu plano permite 1 empresa(s).%' THEN RAISE; END IF;
+  END;
+  UPDATE public.user_dashboards SET name = 'Minha loja' WHERE user_id = auth.uid() AND name = 'Minha empresa';
+  IF NOT FOUND THEN RAISE EXCEPTION 'FALHA: renomear o perfil foi recusado'; END IF;
+  IF (SELECT count(*) FROM public.user_dashboards WHERE user_id = auth.uid() AND type = 'business') <> 1
+     OR (SELECT count(*) FROM public.user_dashboards WHERE user_id = auth.uid() AND type = 'personal') <> 1 THEN
+    RAISE EXCEPTION 'FALHA: tipos dos perfis de A mudaram';
+  END IF;
+END $$;
+
 -- C (registro antigo, max_dashboards = 2): regra antiga do total, qualquer tipo
 RESET ROLE; SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', 'cccccccc-0000-0000-0000-000000000003', false);
@@ -99,6 +127,59 @@ DO $$ BEGIN
   BEGIN
     INSERT INTO public.user_dashboards (user_id, name, type) VALUES (auth.uid(), 'Outra empresa', 'business');
     RAISE EXCEPTION 'FALHA: E criou a 2ª empresa com limite 0';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'Seu plano permite 0 empresa(s).%' THEN RAISE; END IF;
+  END;
+
+  -- No plano Pessoal a empresa pode virar pessoal, mas o único perfil pessoal não vira empresa: assim não se
+  -- libera a vaga para chegar a 1 empresa + 1 pessoal
+  UPDATE public.user_dashboards SET type = 'personal' WHERE user_id = auth.uid();
+  IF NOT FOUND THEN RAISE EXCEPTION 'FALHA: E não virou a empresa em perfil pessoal'; END IF;
+  BEGIN
+    UPDATE public.user_dashboards SET type = 'business' WHERE user_id = auth.uid();
+    RAISE EXCEPTION 'FALHA: plano Pessoal virou o único perfil pessoal em empresa';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'Seu plano permite 0 empresa(s).%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    INSERT INTO public.user_dashboards (user_id, name, type) VALUES (auth.uid(), 'Pessoal 2', 'personal');
+    RAISE EXCEPTION 'FALHA: E criou o 2º perfil pessoal';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'Seu plano permite 1 perfil(is) pessoal(is).%' THEN RAISE; END IF;
+  END;
+END $$;
+
+-- F (plano Empresa {1,1}): o único perfil, pessoal, vira empresa dentro do limite; depois cria o pessoal
+RESET ROLE; SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'f0000000-0000-0000-0000-000000000006', false);
+DO $$ BEGIN
+  INSERT INTO public.user_dashboards (user_id, name, type, is_default) VALUES (auth.uid(), 'Perfil', 'personal', true);
+  UPDATE public.user_dashboards SET type = 'business' WHERE user_id = auth.uid();
+  IF NOT FOUND THEN RAISE EXCEPTION 'FALHA: F não virou o perfil em empresa'; END IF;
+  INSERT INTO public.user_dashboards (user_id, name, type) VALUES (auth.uid(), 'Casa', 'personal');
+  IF (SELECT count(*) FROM public.user_dashboards WHERE user_id = auth.uid() AND type = 'business') <> 1
+     OR (SELECT count(*) FROM public.user_dashboards WHERE user_id = auth.uid() AND type = 'personal') <> 1 THEN
+    RAISE EXCEPTION 'FALHA: F deveria ter 1 empresa e 1 pessoal';
+  END IF;
+END $$;
+
+-- B (sem assinatura): o único perfil muda de tipo (concluir_onboarding faz isso antes do pagamento)
+RESET ROLE; SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-0000-0000-000000000002', false);
+DO $$ BEGIN
+  UPDATE public.user_dashboards SET type = 'personal' WHERE user_id = auth.uid();
+  IF NOT FOUND OR (SELECT type FROM public.user_dashboards WHERE user_id = auth.uid()) <> 'personal' THEN
+    RAISE EXCEPTION 'FALHA: sem assinatura, o único perfil não mudou de tipo';
+  END IF;
+END $$;
+RESET ROLE; RESET SESSION AUTHORIZATION;
+-- (dados de teste) segundo perfil de B, pelo backend
+INSERT INTO public.user_dashboards (user_id, name, type) VALUES ('bbbbbbbb-0000-0000-0000-000000000002', 'Loja de B', 'business');
+SET SESSION AUTHORIZATION authenticator; SET ROLE authenticated;
+DO $$ BEGIN
+  BEGIN
+    UPDATE public.user_dashboards SET type = 'business' WHERE user_id = auth.uid() AND type = 'personal';
+    RAISE EXCEPTION 'FALHA: sem assinatura e com 2 perfis, trocou o tipo';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM NOT LIKE 'Seu plano permite 0 empresa(s).%' THEN RAISE; END IF;
   END;

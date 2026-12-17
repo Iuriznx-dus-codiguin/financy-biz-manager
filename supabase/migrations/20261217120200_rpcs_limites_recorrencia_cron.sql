@@ -13,7 +13,8 @@
 --    - marcar_como_pago: baixa de receita/despesa com data e conta; a competência não muda.
 -- 3. Limite de perfis por tipo: public.limite_de_perfis (espelho de limitesDePerfis em
 --    supabase/functions/_shared/assinatura.ts) e validar_limite_de_dashboards passa a contar por tipo
---    quando features traz max_perfis_pessoais e max_empresas; registros antigos seguem a regra do total.
+--    quando features traz max_perfis_pessoais e max_empresas (na criação e ao trocar o tipo de um perfil);
+--    registros antigos seguem a regra do total.
 -- 4. Recorrências: a cópia gerada leva a conta do modelo, origem 'recorrencia' e o status de
 --    status_recorrencia. "A pagar" (pendente) gera até uma ocorrência à frente de hoje (como o imposto);
 --    "já pago" ou nulo gera até hoje, como antes.
@@ -30,7 +31,8 @@
 --   DROP FUNCTION IF EXISTS public.pagar_fatura(uuid, uuid, numeric, date);
 --   DROP FUNCTION IF EXISTS public.criar_compra_parcelada(uuid, text, text, numeric, integer, date, text, text);
 --   DROP FUNCTION IF EXISTS public.fatura_da_compra(date, integer, integer);
---   -- reaplicar public.validar_limite_de_dashboards de 20260927120100_assinatura_ativa_e_paywall.sql, depois:
+--   -- reaplicar public.validar_limite_de_dashboards e o gatilho (só BEFORE INSERT) de
+--   -- 20260927120100_assinatura_ativa_e_paywall.sql, depois:
 --   DROP FUNCTION IF EXISTS public.limite_de_perfis(uuid, text);
 --   -- reaplicar public._gerar_recorrencias_receitas e _despesas de 20260927120200_recorrencias.sql
 --   -- reaplicar o bloco DO dos jobs de 20260927120400_cron_autenticado.sql (só lê 'cron_secret')
@@ -349,8 +351,10 @@ COMMENT ON FUNCTION public.limite_de_perfis(uuid, text) IS
 REVOKE EXECUTE ON FUNCTION public.limite_de_perfis(uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.limite_de_perfis(uuid, text) TO service_role;
 
--- Mesmo gatilho (validar_limite_de_dashboards em user_dashboards). O primeiro perfil é sempre permitido e a
--- conexão direta/service_role não tem limite, como antes.
+-- Mesmo gatilho (validar_limite_de_dashboards em user_dashboards), agora também ao trocar o tipo (ou o dono)
+-- de um perfil: sem isso, com a contagem por tipo, bastaria virar o perfil pessoal em empresa para liberar a
+-- vaga e criar outro pessoal. O primeiro perfil é sempre permitido e a conexão direta/service_role não tem
+-- limite, como antes.
 CREATE OR REPLACE FUNCTION public.validar_limite_de_dashboards()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -361,20 +365,42 @@ DECLARE
   v_quantidade integer;
   v_limite integer;
 BEGIN
-  -- Serializa criações simultâneas do mesmo usuário.
-  PERFORM pg_advisory_xact_lock(hashtext('user_dashboards:' || NEW.user_id::text));
-
-  SELECT count(*) INTO v_quantidade FROM public.user_dashboards WHERE user_id = NEW.user_id;
-  -- O primeiro dashboard é sempre permitido (triggers de lançamento e onboarding dependem disso).
-  IF v_quantidade = 0 OR public.chamador_privilegiado() THEN
+  IF TG_OP = 'UPDATE' AND NEW.type IS NOT DISTINCT FROM OLD.type AND NEW.user_id IS NOT DISTINCT FROM OLD.user_id THEN
     RETURN NEW;
   END IF;
 
-  -- Limite por tipo (planos novos): conta só os perfis do mesmo tipo.
+  -- Serializa criações e trocas simultâneas do mesmo usuário.
+  PERFORM pg_advisory_xact_lock(hashtext('user_dashboards:' || NEW.user_id::text));
+
+  -- Outros perfis do usuário (numa alteração, sem contar o próprio).
+  SELECT count(*) INTO v_quantidade FROM public.user_dashboards WHERE user_id = NEW.user_id AND id IS DISTINCT FROM NEW.id;
+  IF public.chamador_privilegiado() THEN
+    RETURN NEW;
+  END IF;
+  -- O primeiro dashboard é sempre permitido (triggers de lançamento e onboarding dependem disso).
+  IF TG_OP = 'INSERT' AND v_quantidade = 0 THEN
+    RETURN NEW;
+  END IF;
+
   v_limite := public.limite_de_perfis(NEW.user_id, NEW.type);
+
+  IF TG_OP = 'UPDATE' THEN
+    -- Registro antigo (limite do total) ou sem limite: trocar o tipo não muda o total.
+    IF v_limite IS NULL OR v_limite = -1 THEN
+      RETURN NEW;
+    END IF;
+    -- Sem assinatura ativa (limite total 0), o único perfil pode mudar de tipo: o onboarding
+    -- (concluir_onboarding) ajusta o tipo do perfil padrão criado pelo app antes do pagamento.
+    IF v_quantidade = 0 AND public.limite_de_dashboards(NEW.user_id) = 0 THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+
+  -- Limite por tipo (planos novos): conta só os outros perfis do mesmo tipo.
   IF v_limite IS NOT NULL THEN
     IF v_limite <> -1
-       AND (SELECT count(*) FROM public.user_dashboards WHERE user_id = NEW.user_id AND type = NEW.type) >= v_limite THEN
+       AND (SELECT count(*) FROM public.user_dashboards
+            WHERE user_id = NEW.user_id AND type = NEW.type AND id IS DISTINCT FROM NEW.id) >= v_limite THEN
       IF NEW.type = 'business' THEN
         RAISE EXCEPTION 'Seu plano permite % empresa(s).', greatest(v_limite, 0)
           USING ERRCODE = 'P0001', HINT = 'LIMITE_DASHBOARDS';
@@ -386,7 +412,7 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  -- Registro antigo (sem as chaves por tipo): limite do total.
+  -- Registro antigo (sem as chaves por tipo), só na criação: limite do total.
   v_limite := public.limite_de_dashboards(NEW.user_id);
   IF v_limite <> -1 AND v_quantidade >= v_limite THEN
     RAISE EXCEPTION 'Seu plano permite % perfil(is)/empresa(s).', greatest(v_limite, 0)
@@ -398,7 +424,7 @@ $$;
 
 DROP TRIGGER IF EXISTS validar_limite_de_dashboards ON public.user_dashboards;
 CREATE TRIGGER validar_limite_de_dashboards
-  BEFORE INSERT ON public.user_dashboards
+  BEFORE INSERT OR UPDATE OF type, user_id ON public.user_dashboards
   FOR EACH ROW
   EXECUTE FUNCTION public.validar_limite_de_dashboards();
 
