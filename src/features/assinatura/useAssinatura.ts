@@ -11,6 +11,8 @@ import {
   assinaturaAtiva,
   ehDesenvolvedor,
   limiteDeDashboards,
+  limitesDePerfis,
+  type LimitesDePerfis,
   type LinhaAssinante,
   nomeComercial,
   type Plano,
@@ -52,7 +54,7 @@ async function buscarAssinatura(userId: string): Promise<DadosAssinatura> {
 export interface EstadoAssinatura {
   assinatura: RegistroAssinatura | null;
   plano: Plano | null;
-  /** Nome comercial com período ("Plus Pessoal (mensal)"), "Desenvolvedor" ou o plan_name gravado. */
+  /** Nome comercial com período ("Pessoal Plus (mensal)"), "Desenvolvedor" ou o plan_name gravado. */
   nomePlano: string | null;
   situacao: SituacaoAssinatura;
   /** Acesso liberado (assinatura ativa ou desenvolvedor). */
@@ -61,9 +63,11 @@ export interface EstadoAssinatura {
   bloqueada: boolean;
   desenvolvedor: boolean;
   pagamentoPendente: boolean;
-  /** Perfis/empresas permitidos (-1 = ilimitado, 0 = nenhum além do primeiro). */
+  /** Total de perfis/empresas permitidos (-1 = sem limite, 0 = sem assinatura ativa). */
   limiteDashboards: number;
-  /** Plano empresarial (ou desenvolvedor): pode criar dashboards do tipo empresa. */
+  /** Limites por tipo (-1 = sem limite); null em registro antigo, que só tem o total (`limiteDashboards`). */
+  limitesPerfis: LimitesDePerfis | null;
+  /** Plano com ao menos uma empresa (ou desenvolvedor): pode criar dashboards do tipo empresa. */
   podeCriarEmpresa: boolean;
   diasParaExpirar: number | null;
   temRecurso: (recurso: Recurso) => boolean;
@@ -91,6 +95,7 @@ export function useAssinatura(): EstadoAssinatura {
     const ativa = assinaturaAtiva(linha, assinante, agora);
     const situacao = situacaoAssinatura(linha, assinante, agora);
     const plano = planoDaAssinatura(linha);
+    const limitesPerfis = limitesDePerfis(linha, assinante, agora);
     const expira = linha?.expires_at ? new Date(linha.expires_at).getTime() : null;
 
     return {
@@ -103,8 +108,13 @@ export function useAssinatura(): EstadoAssinatura {
       desenvolvedor,
       pagamentoPendente: situacao === 'pagamento_pendente',
       limiteDashboards: limiteDeDashboards(linha, assinante, agora),
+      limitesPerfis,
       podeCriarEmpresa:
-        desenvolvedor || (ativa && (plano ? plano.tipo === 'business' : linha?.subscription_type === 'business')),
+        desenvolvedor ||
+        (ativa &&
+          (limitesPerfis
+            ? limitesPerfis.empresas !== 0
+            : plano ? plano.tipo === 'business' : linha?.subscription_type === 'business')),
       diasParaExpirar: expira === null || desenvolvedor ? null : Math.ceil((expira - agora.getTime()) / 86_400_000),
       temRecurso: (recurso: Recurso) => temRecurso(recurso, linha, assinante, agora),
       carregando: !!user && isLoading,

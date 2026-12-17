@@ -74,8 +74,8 @@ export function situacaoAssinatura(
 }
 
 /**
- * Plano do catálogo pelo plan_id; registros antigos sem plan_id caem para o plan_name exato e, por fim,
- * para as palavras do plan_name (o front antigo liberava recursos por "pro"/"plus"/"empresarial" no nome).
+ * Plano do catálogo pelo plan_id; registros antigos sem plan_id caem para o plan_name exato (inclusive os nomes dos
+ * planos antigos, que recebem os limites do equivalente) e, por fim, para as palavras do plan_name.
  */
 export function planoDaAssinatura(linha: LinhaAssinatura | null): Plano | null {
   if (!linha) return null;
@@ -102,6 +102,42 @@ export function limiteDeDashboards(
   return planoDaAssinatura(linha)?.limites.max_dashboards ?? 1;
 }
 
+/** Limites por tipo de perfil gravados pelo webhook (`max_perfis_pessoais`, `max_empresas`). -1 = sem limite. */
+export interface LimitesDePerfis {
+  pessoais: number;
+  empresas: number;
+}
+
+/**
+ * Limites por tipo de perfil. Desenvolvedor: sem limite; sem assinatura ativa: nenhum. `null` quando o registro é
+ * antigo e não tem as chaves novas em `features`: quem chama usa o total (`limiteDeDashboards`).
+ */
+export function limitesDePerfis(
+  linha: LinhaAssinatura | null,
+  assinante?: LinhaAssinante | null,
+  agora: Date = new Date(),
+): LimitesDePerfis | null {
+  if (ehDesenvolvedor(linha, assinante)) return { pessoais: -1, empresas: -1 };
+  if (!assinaturaAtiva(linha, assinante, agora)) return { pessoais: 0, empresas: 0 };
+  const features = linha?.features as Partial<LimitesPlano> | null | undefined;
+  const pessoais = numero(features?.max_perfis_pessoais);
+  const empresas = numero(features?.max_empresas);
+  return pessoais === null || empresas === null ? null : { pessoais, empresas };
+}
+
+/** true se ainda cabe outro perfil do tipo. Sem limites por tipo (registro antigo), vale o total. */
+export function podeCriarPerfil(
+  tipo: 'personal' | 'business',
+  contagem: { pessoais: number; empresas: number },
+  limites: LimitesDePerfis | null,
+  limiteTotal: number,
+): boolean {
+  if (!limites) return podeCriarDashboard(contagem.pessoais + contagem.empresas, limiteTotal);
+  return tipo === 'business'
+    ? podeCriarDashboard(contagem.empresas, limites.empresas)
+    : podeCriarDashboard(contagem.pessoais, limites.pessoais);
+}
+
 export function temRecurso(
   recurso: Recurso,
   linha: LinhaAssinatura | null,
@@ -112,8 +148,8 @@ export function temRecurso(
   if (!assinaturaAtiva(linha, assinante, agora)) return false;
   const plano = planoDaAssinatura(linha);
   if (plano) return plano.recursos.includes(recurso);
-  // Assinatura ativa sem plano do catálogo (registro antigo): recursos básicos.
-  return recurso === 'inteligencia_basica';
+  // Assinatura ativa sem plano do catálogo (registro antigo): só o que vale para todos os planos.
+  return false;
 }
 
 /** true se ainda cabe outro dashboard (-1 = ilimitado). */

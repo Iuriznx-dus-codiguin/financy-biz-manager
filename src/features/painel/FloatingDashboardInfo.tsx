@@ -64,12 +64,13 @@ export const FloatingDashboardInfo: React.FC<FloatingDashboardInfoProps> = ({
     if (!ativa) {
       return { icon: Sparkles, text: 'Sem plano', gradient: 'from-gray-400 to-gray-600', bgClass: 'bg-gradient-to-r from-gray-400 to-gray-600' };
     }
-    switch (plano?.nivel) {
-      case 'enterprise':
+    switch (plano?.familia) {
+      case 'empresa_pro':
         return { icon: Star, text: plano.nome, gradient: 'from-yellow-400 to-orange-500', bgClass: 'bg-gradient-to-r from-yellow-400 to-orange-500' };
-      case 'pro':
+      case 'pessoal_plus':
         return { icon: Crown, text: plano.nome, gradient: 'from-indigo-500 to-purple-600', bgClass: 'bg-gradient-to-r from-indigo-500 to-purple-600' };
-      case 'plus':
+      case 'pessoal':
+      case 'empresa':
         return { icon: Zap, text: plano.nome, gradient: 'from-blue-500 to-cyan-600', bgClass: 'bg-gradient-to-r from-blue-500 to-cyan-600' };
       default:
         return { icon: Zap, text: 'Assinante', gradient: 'from-blue-500 to-cyan-600', bgClass: 'bg-gradient-to-r from-blue-500 to-cyan-600' };
@@ -77,10 +78,10 @@ export const FloatingDashboardInfo: React.FC<FloatingDashboardInfoProps> = ({
   };
 
   const getIABadge = () => {
-    if (temRecurso('inteligencia_avancada')) {
+    if (temRecurso('ia_avancada')) {
       return { text: 'IA Avançada', variant: 'secondary' as const };
     }
-    if (temRecurso('inteligencia_basica')) {
+    if (ativa) {
       return { text: 'IA Básica', variant: 'outline' as const };
     }
     return null;

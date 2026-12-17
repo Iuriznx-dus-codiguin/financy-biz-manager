@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assinaturaAtiva, limiteDeDashboards, planoDaAssinatura, podeCriarDashboard, situacaoAssinatura, temRecurso,
+  assinaturaAtiva, limiteDeDashboards, limitesDePerfis, planoDaAssinatura, podeCriarDashboard, podeCriarPerfil,
+  situacaoAssinatura, temRecurso,
 } from './assinatura';
-import { PLANOS, planoPorId } from './planos';
+import { PLANOS, PLANOS_A_VENDA, planoPorId } from './planos';
 
 const agora = new Date('2026-09-27T12:00:00Z');
 const ativa = (plan_id: string, extra: Record<string, unknown> = {}) => ({
@@ -11,8 +12,9 @@ const ativa = (plan_id: string, extra: Record<string, unknown> = {}) => ({
 });
 
 describe('catálogo de planos', () => {
-  it('tem os 10 planos vendidos com preços e limites de produção', () => {
-    expect(PLANOS).toHaveLength(10);
+  it('vende 12 planos novos e ainda reconhece os 10 antigos', () => {
+    expect(PLANOS_A_VENDA).toHaveLength(12);
+    expect(PLANOS).toHaveLength(22);
     expect(planoPorId('business_enterprise_yearly')).toMatchObject({ preco: 1170, duracaoDias: 365 });
     expect(planoPorId('personal_plus_monthly')?.ofertasCakto).toContain('gbmkspq');
   });
@@ -36,23 +38,27 @@ describe('assinaturaAtiva (mesma regra do bloqueio do front)', () => {
   it('descreve a situação', () => {
     expect(situacaoAssinatura({ status: 'past_due', subscription_type: 'business', expires_at: null }, null, agora)).toBe('pagamento_atrasado');
     expect(situacaoAssinatura({ status: 'pending_payment', subscription_type: 'pending', expires_at: null }, null, agora)).toBe('pagamento_pendente');
-    expect(situacaoAssinatura(ativa('personal_pro_yearly', { expires_at: '2020-01-01T00:00:00Z' }), null, agora)).toBe('expirada');
+    expect(situacaoAssinatura(ativa('pessoal_plus_yearly', { expires_at: '2020-01-01T00:00:00Z' }), null, agora)).toBe('expirada');
   });
 });
 
 describe('limites e recursos por plan_id (corrige A-05/A-06)', () => {
   it.each([
+    ['pessoal_monthly', 1],
+    ['pessoal_plus_quarterly', 3],
+    ['empresa_monthly', 2],
+    ['empresa_pro_yearly', 4],
+    // planos antigos recebem os limites do equivalente
     ['personal_plus_monthly', 1],
-    ['personal_pro_monthly', 3],
-    ['business_plus_monthly', 1],
-    ['business_pro_yearly', 2],
-    ['business_enterprise_monthly', 10],
-  ])('%s permite %d dashboard(s)', (planId, limite) => {
+    ['business_pro_yearly', 4],
+  ])('%s permite %d dashboard(s) no total', (planId, limite) => {
     expect(limiteDeDashboards(ativa(planId), null, agora)).toBe(limite);
   });
   it('prefere o limite gravado pelo webhook e usa o catálogo para registros antigos', () => {
-    expect(limiteDeDashboards(ativa('personal_plus_monthly', { features: { max_dashboards: 4 } }), null, agora)).toBe(4);
-    expect(limiteDeDashboards({ status: 'active', subscription_type: 'business', expires_at: null, plan_name: 'PRO Empresarial - Mensal' }, null, agora)).toBe(2);
+    expect(limiteDeDashboards(ativa('pessoal_monthly', { features: { max_dashboards: 4 } }), null, agora)).toBe(4);
+    expect(limiteDeDashboards({ status: 'active', subscription_type: 'business', expires_at: null, plan_name: 'Empresa Pro - Mensal' }, null, agora)).toBe(4);
+    // registro gravado antes da mudança: plan_name antigo → limites do plano novo equivalente
+    expect(limiteDeDashboards({ status: 'active', subscription_type: 'business', expires_at: null, plan_name: 'PRO Empresarial - Mensal' }, null, agora)).toBe(4);
   });
   it('desenvolvedor é ilimitado e bloqueado não cria dashboards', () => {
     expect(limiteDeDashboards(null, { subscription_tier: 'developer', subscribed: true }, agora)).toBe(-1);
@@ -60,25 +66,61 @@ describe('limites e recursos por plan_id (corrige A-05/A-06)', () => {
     expect(podeCriarDashboard(9, -1)).toBe(true);
     expect(podeCriarDashboard(1, 1)).toBe(false);
   });
-  it('Plus Pessoal tem IA básica; os demais planos, dashboard avançado', () => {
-    expect(temRecurso('dashboard_avancado', ativa('personal_plus_monthly'), null, agora)).toBe(false);
-    expect(temRecurso('inteligencia_basica', ativa('personal_plus_monthly'), null, agora)).toBe(true);
-    expect(temRecurso('dashboard_avancado', ativa('business_plus_monthly'), null, agora)).toBe(true);
-    expect(temRecurso('inteligencia_avancada', ativa('personal_pro_monthly'), null, agora)).toBe(true);
+  it('IA avançada: Pessoal Plus e Empresa Pro; exportação para o contador: só Empresa Pro', () => {
+    expect(temRecurso('ia_avancada', ativa('pessoal_plus_monthly'), null, agora)).toBe(true);
+    expect(temRecurso('ia_avancada', ativa('pessoal_monthly'), null, agora)).toBe(false);
+    expect(temRecurso('ia_avancada', ativa('empresa_monthly'), null, agora)).toBe(false);
+    expect(temRecurso('ia_avancada', ativa('empresa_pro_monthly'), null, agora)).toBe(true);
+    expect(temRecurso('exportacao_contador', ativa('empresa_pro_quarterly'), null, agora)).toBe(true);
+    expect(temRecurso('exportacao_contador', ativa('pessoal_plus_yearly'), null, agora)).toBe(false);
+  });
+  it('sem assinatura ativa não há recurso; desenvolvedor tem todos', () => {
+    expect(temRecurso('ia_avancada', ativa('pessoal_plus_monthly', { status: 'cancelled' }), null, agora)).toBe(false);
+    expect(temRecurso('exportacao_contador', null, { subscription_tier: 'developer', subscribed: true }, agora)).toBe(true);
   });
   it('encontra o plano pelo plan_id ou pelo plan_name antigo', () => {
     expect(planoDaAssinatura({ status: 'active', subscription_type: 'personal', expires_at: null, plan_name: 'Pro Pessoal - Anual' })?.id).toBe('personal_pro_yearly');
+    expect(planoDaAssinatura({ status: 'active', subscription_type: 'personal', expires_at: null, plan_name: 'Pro Pessoal - Anual' })?.equivalente).toBe('pessoal_plus_yearly');
+  });
+});
+
+describe('limites por tipo de perfil', () => {
+  it('lê max_perfis_pessoais e max_empresas de features', () => {
+    expect(limitesDePerfis(ativa('empresa_monthly'), null, agora)).toEqual({ pessoais: 1, empresas: 1 });
+    expect(limitesDePerfis(ativa('empresa_pro_yearly'), null, agora)).toEqual({ pessoais: 1, empresas: 3 });
+    expect(limitesDePerfis(ativa('pessoal_plus_monthly'), null, agora)).toEqual({ pessoais: 3, empresas: 0 });
+  });
+  it('null em registro antigo sem as chaves novas', () => {
+    expect(limitesDePerfis(ativa('business_pro_monthly', { features: { max_dashboards: 2 } }), null, agora)).toBeNull();
+    expect(limitesDePerfis(ativa('pessoal_monthly', { features: null }), null, agora)).toBeNull();
+  });
+  it('desenvolvedor sem limite; sem assinatura nenhum', () => {
+    expect(limitesDePerfis(null, { subscription_tier: 'developer', subscribed: true }, agora)).toEqual({ pessoais: -1, empresas: -1 });
+    expect(limitesDePerfis(null, null, agora)).toEqual({ pessoais: 0, empresas: 0 });
+    expect(limitesDePerfis(ativa('empresa_monthly', { status: 'past_due' }), null, agora)).toEqual({ pessoais: 0, empresas: 0 });
+  });
+  it('podeCriarPerfil conta por tipo; sem limites por tipo usa o total', () => {
+    expect(podeCriarPerfil('business', { pessoais: 1, empresas: 0 }, { pessoais: 1, empresas: 0 }, 1)).toBe(false);
+    expect(podeCriarPerfil('business', { pessoais: 1, empresas: 0 }, { pessoais: 1, empresas: 1 }, 2)).toBe(true);
+    expect(podeCriarPerfil('business', { pessoais: 1, empresas: 1 }, { pessoais: 1, empresas: 1 }, 2)).toBe(false);
+    expect(podeCriarPerfil('personal', { pessoais: 1, empresas: 1 }, { pessoais: 1, empresas: 1 }, 2)).toBe(false);
+    expect(podeCriarPerfil('personal', { pessoais: 1, empresas: 0 }, { pessoais: 3, empresas: 0 }, 3)).toBe(true);
+    expect(podeCriarPerfil('business', { pessoais: 5, empresas: 5 }, { pessoais: -1, empresas: -1 }, -1)).toBe(true);
+    expect(podeCriarPerfil('personal', { pessoais: 1, empresas: 0 }, null, 1)).toBe(false);
+    expect(podeCriarPerfil('business', { pessoais: 0, empresas: 1 }, null, 3)).toBe(true);
   });
 });
 
 describe('planoDaAssinatura com plan_name antigo', () => {
   it('reconhece o plano pelas palavras do nome quando não há plan_id nem nome exato', () => {
-    expect(planoDaAssinatura({ status: 'active', subscription_type: 'personal', expires_at: null, plan_name: 'Pro Pessoal Mensal' })?.id)
-      .toBe('personal_pro_monthly');
-    expect(planoDaAssinatura({ status: 'active', subscription_type: 'business', expires_at: null, plan_name: 'Plano PRO Empresarial Anual' })?.id)
-      .toBe('business_pro_yearly');
-    expect(planoDaAssinatura({ status: 'active', subscription_type: 'business', expires_at: null, plan_name: 'Super Company' })?.id)
-      .toBe('business_enterprise_monthly');
-    expect(planoDaAssinatura({ status: 'active', subscription_type: 'personal', expires_at: null, plan_name: 'Produto qualquer' })).toBeNull();
+    const linha = (tipo: string, plan_name: string) => ({ status: 'active', subscription_type: tipo, expires_at: null, plan_name });
+    expect(planoDaAssinatura(linha('personal', 'Pessoal Plus Mensal'))?.id).toBe('pessoal_plus_monthly');
+    expect(planoDaAssinatura(linha('business', 'Plano PRO Empresarial Trimestral'))?.id).toBe('empresa_pro_quarterly');
+    expect(planoDaAssinatura(linha('business', 'Super Company'))?.id).toBe('empresa_pro_monthly');
+    expect(planoDaAssinatura(linha('personal', 'Produto qualquer'))).toBeNull();
+  });
+  it('o nome exato de um plano antigo vence a regra por palavras', () => {
+    const linha = { status: 'active', subscription_type: 'personal', expires_at: null, plan_name: 'Plus Pessoal - Mensal' };
+    expect(planoDaAssinatura(linha)?.id).toBe('personal_plus_monthly');
   });
 });

@@ -1,55 +1,57 @@
 // Catálogo único de planos da Financy. Fonte de verdade para:
 //  - o webhook da Cakto (identificação do plano, duração e limites gravados em user_subscriptions.features);
 //  - o front (tela de planos, nome comercial, recursos e limites por plan_id).
-// Regras puras, sem dependências. Preços, textos e limites são os que já estavam em produção
-// (Assinatura.tsx e cakto-webhook); mudar qualquer um deles é decisão comercial.
+// Regras puras, sem dependências. Preços e limites dos 12 planos novos são os aprovados na spec §6.2; os 10 planos
+// antigos continuam reconhecidos (webhook e registros gravados) e recebem os limites do plano novo equivalente.
 
 export type TipoPlano = 'personal' | 'business';
-export type PeriodoPlano = 'monthly' | 'yearly';
-export type NivelPlano = 'plus' | 'pro' | 'enterprise';
+export type PeriodoPlano = 'monthly' | 'quarterly' | 'yearly';
+export type FamiliaId = 'pessoal' | 'pessoal_plus' | 'empresa' | 'empresa_pro';
 
-/** Recursos que a aplicação realmente libera ou bloqueia por plano. */
-export type Recurso = 'inteligencia_basica' | 'inteligencia_avancada' | 'dashboard_avancado';
+/** Recursos que a aplicação bloqueia por plano (todo o resto vale para qualquer plano do tipo). */
+export type Recurso = 'ia_avancada' | 'exportacao_contador';
 
-/** Limites gravados em user_subscriptions.features (-1 = ilimitado). */
+/** Limites gravados em user_subscriptions.features (-1 = sem limite, uso interno; nunca vira texto de venda). */
 export interface LimitesPlano {
+  /** Soma dos dois limites abaixo, mantida por compatibilidade com o gatilho antigo. */
   max_dashboards: number;
+  max_perfis_pessoais: number;
+  max_empresas: number;
   ai_requests_per_month: number;
   team_members: number;
   whatsapp_integration: boolean;
-  advanced_analytics?: boolean;
-  advanced_reports?: boolean;
-  priority_support?: boolean;
-  custom_categories?: boolean;
-  export_data?: boolean;
 }
 
 export interface Plano {
-  /** plan_id gravado em user_subscriptions (ex.: personal_plus_monthly). */
+  /** plan_id gravado em user_subscriptions (ex.: pessoal_plus_quarterly). */
   id: string;
-  /** Chave histórica usada nos metadados da Cakto (ex.: pessoal_plus_mensal). */
+  /** Chave usada nos metadados da Cakto (ex.: pessoal_mais_trimestral). */
   chaveCakto: string;
-  /** Família sem período (ex.: personal_plus), usada pela tela de planos. */
-  familia: string;
-  /** Nome comercial curto exibido ao usuário (ex.: "Plus Pessoal"). */
+  /** Família à venda; nos planos antigos, a do plano novo equivalente. */
+  familia: FamiliaId;
+  /** Nome comercial curto exibido ao usuário (ex.: "Pessoal Plus"). */
   nome: string;
-  /** plan_name gravado em user_subscriptions (ex.: "Plus Pessoal - Mensal"). */
+  /** plan_name gravado em user_subscriptions (ex.: "Pessoal Plus - Trimestral"). */
   nomeCompleto: string;
   tipo: TipoPlano;
-  nivel: NivelPlano;
   periodo: PeriodoPlano;
   duracaoDias: number;
   /** Preço em reais cobrado no período. */
   preco: number;
+  /** Vazio até o dono enviar o link da oferta na Cakto: a tela mostra "Em breve". */
   checkoutUrl: string;
   /** Identificadores da oferta na Cakto (trecho final da URL de checkout). */
   ofertasCakto: string[];
   limites: LimitesPlano;
   recursos: Recurso[];
+  /** Plano antigo: reconhecido, mas escondido da venda. */
+  legado: boolean;
+  /** Só nos antigos: id do plano novo cujos limites e recursos ele recebe. */
+  equivalente?: string;
 }
 
 export interface FamiliaPlano {
-  id: string;
+  id: FamiliaId;
   tipo: TipoPlano;
   /** Nome exibido no card da tela de planos. */
   titulo: string;
@@ -59,8 +61,15 @@ export interface FamiliaPlano {
   itens: { nome: string; valor: string }[];
 }
 
-const RECURSOS_PLUS_PESSOAL: Recurso[] = ['inteligencia_basica'];
-const RECURSOS_COMPLETOS: Recurso[] = ['inteligencia_basica', 'inteligencia_avancada', 'dashboard_avancado'];
+export const PERIODOS: readonly { id: PeriodoPlano; rotulo: string; meses: number }[] = [
+  { id: 'monthly', rotulo: 'Mensal', meses: 1 },
+  { id: 'quarterly', rotulo: 'Trimestral', meses: 3 },
+  { id: 'yearly', rotulo: 'Anual', meses: 12 },
+];
+
+const DURACAO_DIAS: Record<PeriodoPlano, number> = { monthly: 30, quarterly: 90, yearly: 365 };
+const SUFIXO_CAKTO: Record<PeriodoPlano, string> = { monthly: 'mensal', quarterly: 'trimestral', yearly: 'anual' };
+const NOME_DO_PERIODO: Record<PeriodoPlano, string> = { monthly: 'Mensal', quarterly: 'Trimestral', yearly: 'Anual' };
 
 function oferta(url: string): string[] {
   const trecho = url.split('/').pop() ?? '';
@@ -72,136 +81,137 @@ function plano(p: Omit<Plano, 'ofertasCakto'>): Plano {
   return { ...p, ofertasCakto: oferta(p.checkoutUrl) };
 }
 
-export const PLANOS: readonly Plano[] = [
-  plano({
-    id: 'personal_plus_monthly', chaveCakto: 'pessoal_plus_mensal', familia: 'personal_plus',
-    nome: 'Plus Pessoal', nomeCompleto: 'Plus Pessoal - Mensal', tipo: 'personal', nivel: 'plus',
-    periodo: 'monthly', duracaoDias: 30, preco: 19.9, checkoutUrl: 'https://pay.cakto.com.br/gbmkspq_506803',
-    limites: { max_dashboards: 1, ai_requests_per_month: -1, team_members: 1, whatsapp_integration: true },
-    recursos: RECURSOS_PLUS_PESSOAL,
-  }),
-  plano({
-    id: 'personal_plus_yearly', chaveCakto: 'pessoal_plus_anual', familia: 'personal_plus',
-    nome: 'Plus Pessoal', nomeCompleto: 'Plus Pessoal - Anual', tipo: 'personal', nivel: 'plus',
-    periodo: 'yearly', duracaoDias: 365, preco: 159.9, checkoutUrl: 'https://pay.cakto.com.br/39r822v',
-    limites: { max_dashboards: 1, ai_requests_per_month: -1, team_members: 1, whatsapp_integration: true },
-    recursos: RECURSOS_PLUS_PESSOAL,
-  }),
-  plano({
-    id: 'personal_pro_monthly', chaveCakto: 'pessoal_pro_mensal', familia: 'personal_pro',
-    nome: 'Pro Pessoal', nomeCompleto: 'Pro Pessoal - Mensal', tipo: 'personal', nivel: 'pro',
-    periodo: 'monthly', duracaoDias: 30, preco: 34.9, checkoutUrl: 'https://pay.cakto.com.br/rtfgu9x_511525',
-    limites: { max_dashboards: 3, ai_requests_per_month: -1, team_members: 1, whatsapp_integration: true, advanced_analytics: true, priority_support: true },
-    recursos: RECURSOS_COMPLETOS,
-  }),
-  plano({
-    id: 'personal_pro_yearly', chaveCakto: 'pessoal_pro_anual', familia: 'personal_pro',
-    nome: 'Pro Pessoal', nomeCompleto: 'Pro Pessoal - Anual', tipo: 'personal', nivel: 'pro',
-    periodo: 'yearly', duracaoDias: 365, preco: 279.9, checkoutUrl: 'https://pay.cakto.com.br/jtvtbzy',
-    limites: { max_dashboards: 3, ai_requests_per_month: -1, team_members: 1, whatsapp_integration: true, advanced_analytics: true, priority_support: true },
-    recursos: RECURSOS_COMPLETOS,
-  }),
-  plano({
-    id: 'business_plus_monthly', chaveCakto: 'empresarial_plus_mensal', familia: 'business_plus',
-    nome: 'Plus Empresarial', nomeCompleto: 'Plus Empresarial - Mensal', tipo: 'business', nivel: 'plus',
-    periodo: 'monthly', duracaoDias: 30, preco: 44.9, checkoutUrl: 'https://pay.cakto.com.br/izhudpq_590408',
-    limites: { max_dashboards: 1, ai_requests_per_month: -1, team_members: 5, whatsapp_integration: true, advanced_reports: true, priority_support: true },
-    recursos: RECURSOS_COMPLETOS,
-  }),
-  plano({
-    id: 'business_plus_yearly', chaveCakto: 'empresarial_plus_anual', familia: 'business_plus',
-    nome: 'Plus Empresarial', nomeCompleto: 'Plus Empresarial - Anual', tipo: 'business', nivel: 'plus',
-    periodo: 'yearly', duracaoDias: 365, preco: 360, checkoutUrl: 'https://pay.cakto.com.br/cx7b7r6_590691',
-    limites: { max_dashboards: 1, ai_requests_per_month: -1, team_members: 5, whatsapp_integration: true, advanced_reports: true, priority_support: true },
-    recursos: RECURSOS_COMPLETOS,
-  }),
-  plano({
-    id: 'business_pro_monthly', chaveCakto: 'empresarial_pro_mensal', familia: 'business_pro',
-    nome: 'PRO Empresarial', nomeCompleto: 'PRO Empresarial - Mensal', tipo: 'business', nivel: 'pro',
-    periodo: 'monthly', duracaoDias: 30, preco: 97, checkoutUrl: 'https://pay.cakto.com.br/f7d9hvg_506809',
-    limites: { max_dashboards: 2, ai_requests_per_month: -1, team_members: -1, whatsapp_integration: true, advanced_reports: true, advanced_analytics: true, priority_support: true, custom_categories: true },
-    recursos: RECURSOS_COMPLETOS,
-  }),
-  plano({
-    id: 'business_pro_yearly', chaveCakto: 'empresarial_pro_anual', familia: 'business_pro',
-    nome: 'PRO Empresarial', nomeCompleto: 'PRO Empresarial - Anual', tipo: 'business', nivel: 'pro',
-    periodo: 'yearly', duracaoDias: 365, preco: 770, checkoutUrl: 'https://pay.cakto.com.br/36ffsgo_590699',
-    limites: { max_dashboards: 2, ai_requests_per_month: -1, team_members: -1, whatsapp_integration: true, advanced_reports: true, advanced_analytics: true, priority_support: true, custom_categories: true },
-    recursos: RECURSOS_COMPLETOS,
-  }),
-  plano({
-    id: 'business_enterprise_monthly', chaveCakto: 'empresarial_enterprise_mensal', familia: 'business_enterprise',
-    nome: 'Super Company', nomeCompleto: 'Super Company - Mensal', tipo: 'business', nivel: 'enterprise',
-    periodo: 'monthly', duracaoDias: 30, preco: 147, checkoutUrl: 'https://pay.cakto.com.br/3ei5eox_590705',
-    limites: { max_dashboards: 10, ai_requests_per_month: -1, team_members: -1, whatsapp_integration: true, advanced_reports: true, advanced_analytics: true, priority_support: true, custom_categories: true, export_data: true },
-    recursos: RECURSOS_COMPLETOS,
-  }),
-  plano({
-    id: 'business_enterprise_yearly', chaveCakto: 'empresarial_enterprise_anual', familia: 'business_enterprise',
-    nome: 'Super Company', nomeCompleto: 'Super Company - Anual', tipo: 'business', nivel: 'enterprise',
-    periodo: 'yearly', duracaoDias: 365, preco: 1170, checkoutUrl: 'https://pay.cakto.com.br/t2cpi2a_590702',
-    limites: { max_dashboards: 10, ai_requests_per_month: -1, team_members: -1, whatsapp_integration: true, advanced_reports: true, advanced_analytics: true, priority_support: true, custom_categories: true, export_data: true },
-    recursos: RECURSOS_COMPLETOS,
-  }),
+// ---------------------------------------------------------------------------------------------
+// Planos novos (spec §6.2)
+// ---------------------------------------------------------------------------------------------
+
+interface DefinicaoFamilia {
+  id: FamiliaId;
+  /** Prefixo do id (plan_id). */
+  prefixo: string;
+  /** Prefixo da chave da Cakto (diferente do id para não colidir com as chaves antigas). */
+  chave: string;
+  nome: string;
+  tipo: TipoPlano;
+  pessoais: number;
+  empresas: number;
+  /** Preços: mensal, trimestral, anual. */
+  precos: Record<PeriodoPlano, number>;
+  recursos: Recurso[];
+  descricao: string;
+  selo?: string;
+  destaque?: 'recomendado' | 'popular';
+}
+
+const DEFINICOES: readonly DefinicaoFamilia[] = [
+  {
+    id: 'pessoal', prefixo: 'pessoal', chave: 'pessoal', nome: 'Pessoal', tipo: 'personal', pessoais: 1, empresas: 0,
+    precos: { monthly: 24.9, quarterly: 59.9, yearly: 179.9 }, recursos: [],
+    descricao: 'Controle financeiro pessoal completo',
+  },
+  {
+    id: 'pessoal_plus', prefixo: 'pessoal_plus', chave: 'pessoal_mais', nome: 'Pessoal Plus', tipo: 'personal', pessoais: 3, empresas: 0,
+    precos: { monthly: 39.9, quarterly: 97.9, yearly: 299.9 }, recursos: ['ia_avancada'],
+    descricao: 'Para casais e famílias, com IA avançada', selo: 'Popular', destaque: 'popular',
+  },
+  {
+    id: 'empresa', prefixo: 'empresa', chave: 'empresa', nome: 'Empresa', tipo: 'business', pessoais: 1, empresas: 1,
+    precos: { monthly: 59.9, quarterly: 149.9, yearly: 499.9 }, recursos: [],
+    descricao: 'Gestão da empresa e das finanças pessoais', selo: 'Recomendado', destaque: 'recomendado',
+  },
+  {
+    id: 'empresa_pro', prefixo: 'empresa_pro', chave: 'empresa_pro', nome: 'Empresa Pro', tipo: 'business', pessoais: 1, empresas: 3,
+    precos: { monthly: 119.9, quarterly: 299.9, yearly: 999.9 }, recursos: ['ia_avancada', 'exportacao_contador'],
+    descricao: 'Várias empresas, IA avançada e pacote para o contador',
+  },
 ];
 
-/** Cards da tela de planos (textos que já estavam em produção). */
-export const FAMILIAS: readonly FamiliaPlano[] = [
-  {
-    id: 'personal_plus', tipo: 'personal', titulo: 'Plus', descricao: 'Controle financeiro pessoal completo',
-    selo: 'Recomendado', destaque: 'recomendado',
-    itens: [
-      { nome: 'Receitas/Despesas', valor: 'ILIMITADAS' },
-      { nome: 'IA no WhatsApp', valor: 'ILIMITADA (texto, áudio, foto)' },
-      { nome: 'Dashboard Pessoal', valor: 'Básico' },
-      { nome: 'Contas Pessoais', valor: 'Até 1' },
-      { nome: 'Suporte', valor: 'Email/WhatsApp' },
-    ],
-  },
-  {
-    id: 'personal_pro', tipo: 'personal', titulo: 'Pro', descricao: 'Ideal para casais', selo: 'Popular',
-    destaque: 'popular',
-    itens: [
-      { nome: 'Receitas/Despesas', valor: 'ILIMITADAS' },
-      { nome: 'IA no WhatsApp', valor: 'ILIMITADA (texto, áudio, foto)' },
-      { nome: 'Dashboard Pessoal', valor: 'Avançado' },
-      { nome: 'Contas Pessoais', valor: 'Até 3' },
-      { nome: 'Suporte', valor: 'Email/WhatsApp 24/7' },
-    ],
-  },
-  {
-    id: 'business_plus', tipo: 'business', titulo: 'Plus', descricao: 'Gestão empresarial completa',
-    selo: 'Recomendado', destaque: 'recomendado',
-    itens: [
-      { nome: 'Receitas/Despesas', valor: 'ILIMITADAS' },
-      { nome: 'IA no WhatsApp', valor: 'ILIMITADA (texto, áudio, foto)' },
-      { nome: 'Ferramentas empresariais', valor: 'ILIMITADAS' },
-      { nome: 'Empresas', valor: 'Até 1' },
-      { nome: 'Suporte', valor: 'Email/WhatsApp 24/7' },
-    ],
-  },
-  {
-    id: 'business_pro', tipo: 'business', titulo: 'PRO', descricao: 'Finanças pessoais e empresariais juntas',
-    selo: 'Popular', destaque: 'popular',
-    itens: [
-      { nome: 'Receitas/Despesas', valor: 'ILIMITADAS' },
-      { nome: 'IA no WhatsApp', valor: 'ILIMITADA (texto, áudio, foto)' },
-      { nome: 'Ferramentas empresariais', valor: 'ILIMITADAS' },
-      { nome: 'Empresas/Perfis', valor: 'Até 2' },
-      { nome: 'Suporte', valor: 'Email/WhatsApp 24/7' },
-    ],
-  },
-  {
-    id: 'business_enterprise', tipo: 'business', titulo: 'Super Company', descricao: 'Solução empresarial premium',
-    itens: [
-      { nome: 'Receitas/Despesas', valor: 'ILIMITADAS' },
-      { nome: 'IA no WhatsApp', valor: 'ILIMITADA (texto, áudio, foto)' },
-      { nome: 'Ferramentas empresariais', valor: 'ILIMITADAS' },
-      { nome: 'Empresas/Perfis', valor: 'Até 10' },
-      { nome: 'Suporte', valor: 'Email/WhatsApp 24/7' },
-    ],
-  },
+function limitesDe(d: DefinicaoFamilia): LimitesPlano {
+  return {
+    max_dashboards: d.pessoais + d.empresas,
+    max_perfis_pessoais: d.pessoais,
+    max_empresas: d.empresas,
+    ai_requests_per_month: -1,
+    // Uso interno: equipe só nas famílias empresariais. Nunca aparece como "ilimitado" nos textos de venda.
+    team_members: d.tipo === 'business' ? -1 : 1,
+    whatsapp_integration: true,
+  };
+}
+
+const NOVOS: Plano[] = DEFINICOES.flatMap((d) =>
+  PERIODOS.map(({ id: periodo }) =>
+    plano({
+      id: `${d.prefixo}_${periodo}`, chaveCakto: `${d.chave}_${SUFIXO_CAKTO[periodo]}`, familia: d.id, nome: d.nome,
+      nomeCompleto: `${d.nome} - ${NOME_DO_PERIODO[periodo]}`, tipo: d.tipo, periodo, duracaoDias: DURACAO_DIAS[periodo],
+      preco: d.precos[periodo], checkoutUrl: '', limites: limitesDe(d), recursos: [...d.recursos], legado: false,
+    }),
+  ),
+);
+
+// ---------------------------------------------------------------------------------------------
+// Planos antigos: id, chave, nome completo, URL e oferta de produção; limites e nome do equivalente
+// ---------------------------------------------------------------------------------------------
+
+interface DefinicaoLegado {
+  id: string;
+  chaveCakto: string;
+  nomeCompleto: string;
+  periodo: PeriodoPlano;
+  preco: number;
+  checkoutUrl: string;
+  /** Plano novo cujos limites ele recebe. */
+  equivalente: string;
+  /** Recursos que o plano antigo já liberava e o equivalente não (nenhum plano antigo perde recurso). */
+  recursosExtras?: Recurso[];
+}
+
+const DEFINICOES_LEGADAS: readonly DefinicaoLegado[] = [
+  { id: 'personal_plus_monthly', chaveCakto: 'pessoal_plus_mensal', nomeCompleto: 'Plus Pessoal - Mensal', periodo: 'monthly', preco: 19.9, checkoutUrl: 'https://pay.cakto.com.br/gbmkspq_506803', equivalente: 'pessoal_monthly' },
+  { id: 'personal_plus_yearly', chaveCakto: 'pessoal_plus_anual', nomeCompleto: 'Plus Pessoal - Anual', periodo: 'yearly', preco: 159.9, checkoutUrl: 'https://pay.cakto.com.br/39r822v', equivalente: 'pessoal_yearly' },
+  { id: 'personal_pro_monthly', chaveCakto: 'pessoal_pro_mensal', nomeCompleto: 'Pro Pessoal - Mensal', periodo: 'monthly', preco: 34.9, checkoutUrl: 'https://pay.cakto.com.br/rtfgu9x_511525', equivalente: 'pessoal_plus_monthly' },
+  { id: 'personal_pro_yearly', chaveCakto: 'pessoal_pro_anual', nomeCompleto: 'Pro Pessoal - Anual', periodo: 'yearly', preco: 279.9, checkoutUrl: 'https://pay.cakto.com.br/jtvtbzy', equivalente: 'pessoal_plus_yearly' },
+  { id: 'business_plus_monthly', chaveCakto: 'empresarial_plus_mensal', nomeCompleto: 'Plus Empresarial - Mensal', periodo: 'monthly', preco: 44.9, checkoutUrl: 'https://pay.cakto.com.br/izhudpq_590408', equivalente: 'empresa_monthly', recursosExtras: ['ia_avancada'] },
+  { id: 'business_plus_yearly', chaveCakto: 'empresarial_plus_anual', nomeCompleto: 'Plus Empresarial - Anual', periodo: 'yearly', preco: 360, checkoutUrl: 'https://pay.cakto.com.br/cx7b7r6_590691', equivalente: 'empresa_yearly', recursosExtras: ['ia_avancada'] },
+  { id: 'business_pro_monthly', chaveCakto: 'empresarial_pro_mensal', nomeCompleto: 'PRO Empresarial - Mensal', periodo: 'monthly', preco: 97, checkoutUrl: 'https://pay.cakto.com.br/f7d9hvg_506809', equivalente: 'empresa_pro_monthly' },
+  { id: 'business_pro_yearly', chaveCakto: 'empresarial_pro_anual', nomeCompleto: 'PRO Empresarial - Anual', periodo: 'yearly', preco: 770, checkoutUrl: 'https://pay.cakto.com.br/36ffsgo_590699', equivalente: 'empresa_pro_yearly' },
+  { id: 'business_enterprise_monthly', chaveCakto: 'empresarial_enterprise_mensal', nomeCompleto: 'Super Company - Mensal', periodo: 'monthly', preco: 147, checkoutUrl: 'https://pay.cakto.com.br/3ei5eox_590705', equivalente: 'empresa_pro_monthly' },
+  { id: 'business_enterprise_yearly', chaveCakto: 'empresarial_enterprise_anual', nomeCompleto: 'Super Company - Anual', periodo: 'yearly', preco: 1170, checkoutUrl: 'https://pay.cakto.com.br/t2cpi2a_590702', equivalente: 'empresa_pro_yearly' },
 ];
+
+const LEGADOS: Plano[] = DEFINICOES_LEGADAS.map((d) => {
+  const novo = NOVOS.find((p) => p.id === d.equivalente);
+  if (!novo) throw new Error(`Plano equivalente inexistente: ${d.equivalente}`);
+  return plano({
+    id: d.id, chaveCakto: d.chaveCakto, familia: novo.familia, nome: novo.nome, nomeCompleto: d.nomeCompleto, tipo: novo.tipo,
+    periodo: d.periodo, duracaoDias: DURACAO_DIAS[d.periodo], preco: d.preco, checkoutUrl: d.checkoutUrl,
+    limites: { ...novo.limites }, recursos: Array.from(new Set([...novo.recursos, ...(d.recursosExtras ?? [])])),
+    legado: true, equivalente: novo.id,
+  });
+});
+
+/** Os 12 planos novos seguidos dos 10 antigos (reconhecidos, mas fora da venda). */
+export const PLANOS: readonly Plano[] = [...NOVOS, ...LEGADOS];
+export const PLANOS_A_VENDA: readonly Plano[] = NOVOS;
+
+// ---------------------------------------------------------------------------------------------
+// Cards da tela de planos
+// ---------------------------------------------------------------------------------------------
+
+function itensDaFamilia(d: DefinicaoFamilia): { nome: string; valor: string }[] {
+  const itens = [{ nome: 'Perfis pessoais', valor: String(d.pessoais) }];
+  if (d.empresas > 0) itens.push({ nome: 'Empresas', valor: String(d.empresas) });
+  itens.push(
+    { nome: 'WhatsApp', valor: 'lance por texto, áudio ou foto' },
+    { nome: 'Assistente de IA', valor: 'incluído (uso justo)' },
+  );
+  if (d.recursos.includes('ia_avancada')) itens.push({ nome: 'IA avançada', valor: 'resumo do mês e insights' });
+  if (d.recursos.includes('exportacao_contador')) itens.push({ nome: 'Exportação para o contador', valor: 'pacote do mês num arquivo só' });
+  return itens;
+}
+
+export const FAMILIAS: readonly FamiliaPlano[] = DEFINICOES.map((d) => ({
+  id: d.id, tipo: d.tipo, titulo: d.nome, descricao: d.descricao, selo: d.selo, destaque: d.destaque, itens: itensDaFamilia(d),
+}));
 
 const POR_ID = new Map(PLANOS.map((p) => [p.id, p]));
 const POR_CHAVE_CAKTO = new Map(PLANOS.map((p) => [p.chaveCakto, p]));
@@ -220,8 +230,18 @@ export function planoPorNomeCompleto(nome: string | null | undefined): Plano | n
   return (nome && POR_NOME_COMPLETO.get(nome.trim().toLowerCase())) || null;
 }
 
+/** Plano à venda de uma família num período (os antigos não entram: ficam fora da tela de planos). */
 export function planoDaFamilia(familia: string, periodo: PeriodoPlano): Plano | null {
-  return PLANOS.find((p) => p.familia === familia && p.periodo === periodo) ?? null;
+  return PLANOS_A_VENDA.find((p) => p.familia === familia && p.periodo === periodo) ?? null;
+}
+
+/** Percentual (inteiro) de desconto do período contra `meses` × o mensal da família. 0 no mensal e nos planos antigos. */
+export function economiaDoPeriodo(plano: Plano): number {
+  if (plano.legado) return 0;
+  const meses = PERIODOS.find((p) => p.id === plano.periodo)?.meses ?? 1;
+  const mensal = planoDaFamilia(plano.familia, 'monthly');
+  if (!mensal || meses <= 1) return 0;
+  return Math.round((1 - plano.preco / (meses * mensal.preco)) * 100);
 }
 
 /** Palavras de um texto sem acentos e em minúsculas ("PRO Empresarial - Anual" → pro, empresarial, anual). */
@@ -232,26 +252,28 @@ function palavrasDe(texto: string): Set<string> {
 }
 
 /**
- * Plano pelo nome, por palavras inteiras (nome de produto da Cakto, plan_name antigo). Nível: super/enterprise,
- * pro ou plus; empresarial por "empresarial/business/empresa/company/pj"; anual por "anual/annual/yearly/ano".
+ * Plano NOVO pelo nome, por palavras inteiras (nome de produto da Cakto, plan_name sem correspondência exata).
+ * Empresarial por "empresa/empresarial/business/company/pj" (ou super/enterprise); topo da família por
+ * "pro/plus/mais/super/enterprise"; período trimestral por "trimestral/trimestre/quarterly" e anual por
+ * "anual/annual/yearly/ano". Sem nenhuma palavra de tipo ou de nível, não chuta.
  */
 export function planoPorNomeAproximado(texto: string | null | undefined): Plano | null {
   if (!texto) return null;
   const palavras = palavrasDe(texto);
   const tem = (...ps: string[]) => ps.some((p) => palavras.has(p));
-  let nivel: NivelPlano | null = null;
-  if (tem('super', 'enterprise')) nivel = 'enterprise';
-  else if (tem('pro')) nivel = 'pro';
-  else if (tem('plus')) nivel = 'plus';
-  if (!nivel) return null;
-  const tipo: TipoPlano = nivel === 'enterprise' || tem('empresarial', 'business', 'empresa', 'empresas', 'company', 'pj') ? 'business' : 'personal';
-  const periodo: PeriodoPlano = tem('anual', 'annual', 'yearly', 'ano', 'anuais') ? 'yearly' : 'monthly';
-  return PLANOS.find((p) => p.tipo === tipo && p.nivel === nivel && p.periodo === periodo) ?? null;
+  const topo = tem('pro', 'plus', 'mais', 'super', 'enterprise');
+  const empresarial = tem('empresarial', 'business', 'empresa', 'empresas', 'company', 'pj', 'super', 'enterprise');
+  if (!topo && !empresarial && !tem('pessoal', 'personal')) return null;
+  const familia: FamiliaId = empresarial ? (topo ? 'empresa_pro' : 'empresa') : topo ? 'pessoal_plus' : 'pessoal';
+  const periodo: PeriodoPlano = tem('trimestral', 'trimestre', 'trimestrais', 'quarterly')
+    ? 'quarterly'
+    : tem('anual', 'annual', 'yearly', 'ano', 'anuais') ? 'yearly' : 'monthly';
+  return planoDaFamilia(familia, periodo);
 }
 
-/** Nomes comerciais (sem período) dos planos que liberam o recurso, na ordem do catálogo. */
+/** Nomes comerciais (sem período) dos planos à venda que liberam o recurso, na ordem do catálogo. */
 export function planosComRecurso(recurso: Recurso): string[] {
-  return Array.from(new Set(PLANOS.filter((p) => p.recursos.includes(recurso)).map((p) => p.nome)));
+  return Array.from(new Set(PLANOS_A_VENDA.filter((p) => p.recursos.includes(recurso)).map((p) => p.nome)));
 }
 
 /** "A, B e C" */
@@ -259,17 +281,20 @@ export function listaEmPortugues(itens: string[]): string {
   return itens.length <= 1 ? itens.join('') : `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`;
 }
 
-/** Nome exibido ao usuário, com período: "Plus Pessoal (anual)". */
+/** Nome exibido ao usuário, com período: "Pessoal Plus (trimestral)". */
 export function nomeComercial(plano: Plano): string {
-  return `${plano.nome} (${plano.periodo === 'yearly' ? 'anual' : 'mensal'})`;
+  return `${plano.nome} (${NOME_DO_PERIODO[plano.periodo].toLowerCase()})`;
 }
 
-/** Uma linha por família com preços e limite de perfis/empresas (texto para os assistentes de suporte). */
+const UNIDADE_DO_PERIODO: Record<PeriodoPlano, string> = { monthly: 'mês', quarterly: 'trimestre', yearly: 'ano' };
+
+/** Uma linha por família à venda com preços e limite de perfis/empresas (texto para os assistentes de suporte). */
 export function resumoDosPlanos(formatarPreco: (valor: number) => string): string {
   return FAMILIAS.map((familia) => {
-    const planos = PLANOS.filter((p) => p.familia === familia.id);
-    const precos = planos.map((p) => `${formatarPreco(p.preco)}/${p.periodo === 'yearly' ? 'ano' : 'mês'}`).join(' ou ');
-    const limite = familia.itens.find((i) => /Contas|Empresas/.test(i.nome));
-    return `- ${planos[0]?.nome ?? familia.titulo} (${familia.descricao}): ${precos}${limite ? `; ${limite.nome}: ${limite.valor}` : ''}`;
+    const planos = PLANOS_A_VENDA.filter((p) => p.familia === familia.id);
+    const precos = planos.map((p) => `${formatarPreco(p.preco)}/${UNIDADE_DO_PERIODO[p.periodo]}`).join(' ou ');
+    const { max_perfis_pessoais: pessoais, max_empresas: empresas } = planos[0].limites;
+    const limites = empresas > 0 ? `perfis pessoais: ${pessoais}; empresas: ${empresas}` : `perfis pessoais: ${pessoais}`;
+    return `- ${familia.titulo} (${familia.descricao}): ${precos}; ${limites}`;
   }).join('\n');
 }

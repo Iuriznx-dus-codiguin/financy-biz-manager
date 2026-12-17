@@ -4,7 +4,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { toast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { 
   CreditCard, 
@@ -29,24 +28,33 @@ import {
 import { useAuth } from '@/features/auth/useAuth';
 
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
-import { FAMILIAS, type LimitesPlano, planoDaFamilia } from '@/features/assinatura/regras';
+import {
+  economiaDoPeriodo, FAMILIAS, type FamiliaId, PERIODOS, type PeriodoPlano, planoDaFamilia, PLANOS_A_VENDA,
+} from '@/features/assinatura/regras';
 import { formatarBRL } from '@/shared/lib/dinheiro';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 
 const Assinatura: React.FC = () => {
-  const [isAnnual, setIsAnnual] = useState(false);
+  const [periodo, setPeriodo] = useState<PeriodoPlano>('monthly');
   const [planType, setPlanType] = useState<'personal' | 'business'>('personal');
   
   const { user } = useAuth();
   const {
-    assinatura: subscription, carregando: loading, ativa, plano, nomePlano, situacao, limiteDashboards, podeCriarEmpresa,
+    assinatura: subscription, carregando: loading, ativa, plano, nomePlano, situacao, limiteDashboards, limitesPerfis,
+    podeCriarEmpresa, temRecurso,
   } = useAssinatura();
-  const limites = (plano?.limites ?? subscription?.features ?? null) as Partial<LimitesPlano> | null;
+  const mesesDoPeriodo = PERIODOS.find((p) => p.id === periodo)?.meses ?? 1;
+  const textoDoPeriodo = (p: PeriodoPlano | string | null | undefined) =>
+    p === 'yearly' ? 'Anual' : p === 'quarterly' ? 'Trimestral' : 'Mensal';
+  const unidadeDoPeriodo = (p: PeriodoPlano | string | null | undefined) =>
+    p === 'yearly' ? 'ano' : p === 'quarterly' ? 'trimestre' : 'mês';
+  // Maior desconto entre os planos à venda (selo do banner), calculado do catálogo.
+  const maiorEconomia = Math.max(0, ...PLANOS_A_VENDA.map(economiaDoPeriodo));
 
   // Links de checkout do catálogo único (os mesmos que o webhook reconhece).
-  const handlePayment = (planId: string, period: string) => {
-    const url = planoDaFamilia(planId.replace('-', '_'), period === 'annual' ? 'yearly' : 'monthly')?.checkoutUrl;
+  const handlePayment = (familiaId: FamiliaId) => {
+    const url = planoDaFamilia(familiaId, periodo)?.checkoutUrl;
     if (url) {
       window.open(url, '_blank', 'noopener,noreferrer');
     } else {
@@ -54,45 +62,34 @@ const Assinatura: React.FC = () => {
     }
   };
 
-  const getPrice = (monthlyPrice: number, annualPrice: number) => {
-    if (isAnnual) {
-      return {
-        price: annualPrice,
-        monthlyEquivalent: annualPrice / 12,
-        period: '/ano',
-        originalMonthly: monthlyPrice
-      };
-    }
-    return {
-      price: monthlyPrice,
-      monthlyEquivalent: monthlyPrice,
-      period: '/mês',
-      originalMonthly: monthlyPrice
-    };
-  };
-
-  const icones: Record<string, React.ReactNode> = {
-    personal_plus: <TrendingUp className="h-6 w-6" />,
-    personal_pro: <Flame className="h-6 w-6" />,
-    business_plus: <Sparkles className="h-6 w-6" />,
-    business_pro: <Flame className="h-6 w-6" />,
-    business_enterprise: <Shield className="h-6 w-6" />,
+  const icones: Record<FamiliaId, React.ReactNode> = {
+    pessoal: <TrendingUp className="h-6 w-6" />,
+    pessoal_plus: <Flame className="h-6 w-6" />,
+    empresa: <Sparkles className="h-6 w-6" />,
+    empresa_pro: <Shield className="h-6 w-6" />,
   };
 
   // Cards montados do catálogo (supabase/functions/_shared/planos.ts): preços e textos em um lugar só.
   const cardsDoTipo = (tipo: 'personal' | 'business') =>
-    FAMILIAS.filter((familia) => familia.tipo === tipo).map((familia) => ({
-      id: familia.id.replace('_', '-'),
-      name: familia.titulo,
-      monthlyPrice: planoDaFamilia(familia.id, 'monthly')?.preco ?? 0,
-      annualPrice: planoDaFamilia(familia.id, 'yearly')?.preco ?? 0,
-      icon: icones[familia.id],
-      description: familia.descricao,
-      badge: familia.selo,
-      recommended: familia.destaque === 'recomendado',
-      popular: familia.destaque === 'popular',
-      features: familia.itens.map((item) => ({ name: item.nome, value: item.valor })),
-    }));
+    FAMILIAS.filter((familia) => familia.tipo === tipo).map((familia) => {
+      const planoDoPeriodo = planoDaFamilia(familia.id, periodo);
+      const preco = planoDoPeriodo?.preco ?? 0;
+      return {
+        id: familia.id,
+        name: familia.titulo,
+        price: preco,
+        monthlyEquivalent: preco / mesesDoPeriodo,
+        monthlyPrice: planoDaFamilia(familia.id, 'monthly')?.preco ?? 0,
+        economia: planoDoPeriodo ? economiaDoPeriodo(planoDoPeriodo) : 0,
+        emBreve: !planoDoPeriodo?.checkoutUrl,
+        icon: icones[familia.id],
+        description: familia.descricao,
+        badge: familia.selo,
+        recommended: familia.destaque === 'recomendado',
+        popular: familia.destaque === 'popular',
+        features: familia.itens.map((item) => ({ name: item.nome, value: item.valor })),
+      };
+    });
 
   const personalPlans = cardsDoTipo('personal');
   const businessPlans = cardsDoTipo('business');
@@ -137,7 +134,7 @@ const Assinatura: React.FC = () => {
                 <p className="text-sm text-muted-foreground">Plano Atual</p>
                 <p className="text-2xl sm:text-3xl font-bold text-foreground font-display tracking-tight">{plano?.nome ?? nomePlano}</p>
                 <Badge variant="outline" className="mt-2">
-                  {(plano?.periodo ?? subscription.billing_period) === 'yearly' ? 'Anual' : 'Mensal'}
+                  {textoDoPeriodo(plano?.periodo ?? subscription.billing_period)}
                 </Badge>
               </div>
               
@@ -160,7 +157,7 @@ const Assinatura: React.FC = () => {
                   {formatarBRL(subscription.amount || plano?.preco || 0)}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  /{(plano?.periodo ?? subscription.billing_period) === 'yearly' ? 'ano' : 'mês'}
+                  /{unidadeDoPeriodo(plano?.periodo ?? subscription.billing_period)}
                 </p>
               </div>
             </div>
@@ -177,37 +174,37 @@ const Assinatura: React.FC = () => {
                       <div className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg">
                         <Check className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
                         <div>
-                          <p className="font-medium">Perfis/Empresas</p>
+                          <p className="font-medium">{limitesPerfis ? 'Perfis' : 'Perfis/Empresas'}</p>
                           <p className="text-sm text-muted-foreground">
-                            {limiteDashboards === -1 ? 'Ilimitados' : `Até ${limiteDashboards}`}
+                            {limitesPerfis
+                              ? `Perfis pessoais: ${limitesPerfis.pessoais === -1 ? 'sem limite' : limitesPerfis.pessoais} · Empresas: ${limitesPerfis.empresas === -1 ? 'sem limite' : limitesPerfis.empresas}`
+                              : limiteDashboards === -1 ? 'Sem limite' : `Até ${limiteDashboards}`}
                           </p>
                         </div>
                       </div>
                     )}
-                    {limites?.whatsapp_integration && (
+                    <div className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg">
+                      <Check className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-medium">WhatsApp</p>
+                        <p className="text-sm text-muted-foreground">Lance por texto, áudio ou foto</p>
+                      </div>
+                    </div>
+                    {temRecurso('ia_avancada') && (
                       <div className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg">
                         <Check className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
                         <div>
-                          <p className="font-medium">WhatsApp IA</p>
-                          <p className="text-sm text-muted-foreground">ILIMITADA (texto, áudio, foto)</p>
+                          <p className="font-medium">IA avançada</p>
+                          <p className="text-sm text-muted-foreground">Resumo do mês e insights</p>
                         </div>
                       </div>
                     )}
-                    {limites?.advanced_analytics && (
+                    {temRecurso('exportacao_contador') && (
                       <div className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg">
                         <Check className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
                         <div>
-                          <p className="font-medium">Dashboard Avançado</p>
-                          <p className="text-sm text-muted-foreground">Análises completas</p>
-                        </div>
-                      </div>
-                    )}
-                    {limites?.export_data && (
-                      <div className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg">
-                        <Check className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
-                        <div>
-                          <p className="font-medium">Exportação de Dados</p>
-                          <p className="text-sm text-muted-foreground">Excel, PDF, CSV</p>
+                          <p className="font-medium">Exportação para o contador</p>
+                          <p className="text-sm text-muted-foreground">Pacote do mês num arquivo só</p>
                         </div>
                       </div>
                     )}
@@ -287,17 +284,17 @@ const Assinatura: React.FC = () => {
               <Sparkles className="h-10 w-10 text-white animate-bounce" />
               <div className="text-left">
                 <div className="text-3xl md:text-4xl font-black text-white leading-tight">
-                  4 MESES GRÁTIS
+                  ECONOMIZE ATÉ {maiorEconomia}%
                 </div>
                 <div className="text-sm md:text-base text-white/90 font-medium">
-                  em todos os planos anuais
+                  nos planos trimestrais e anuais
                 </div>
               </div>
             </div>
             <div className="hidden md:block w-px h-12 bg-white/30"></div>
             <div className="text-white/95 text-center md:text-left">
-              <div className="text-lg font-semibold">Economize até 33%</div>
-              <div className="text-sm text-white/80">Escolha o plano anual</div>
+              <div className="text-lg font-semibold">Pague menos por mês</div>
+              <div className="text-sm text-white/80">Escolha o período do plano</div>
             </div>
           </div>
         </div>
@@ -322,33 +319,33 @@ const Assinatura: React.FC = () => {
           </Button>
         </div>
         
-        {/* Toggle Mensal/Anual */}
-        <div className="flex items-center justify-center space-x-4 bg-muted/50 rounded-lg p-4 max-w-md mx-auto">
-          <Label htmlFor="billing-toggle" className={`font-medium transition-colors ${!isAnnual ? 'text-primary' : 'text-muted-foreground'}`}>
-            Mensal
-          </Label>
-          <Switch
-            id="billing-toggle"
-            checked={isAnnual}
-            onCheckedChange={setIsAnnual}
-            className="data-[state=checked]:bg-primary"
-          />
-          <Label htmlFor="billing-toggle" className={`font-medium transition-colors ${isAnnual ? 'text-primary' : 'text-muted-foreground'}`}>
-            Anual
-          </Label>
-          {isAnnual && (
-            <Badge className="bg-green-500 text-white">
-              4 MESES GRÁTIS
-            </Badge>
-          )}
+        {/* Toggle Mensal/Trimestral/Anual */}
+        <div
+          role="radiogroup"
+          aria-label="Período de cobrança"
+          className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 bg-muted/50 rounded-lg p-4 max-w-md mx-auto"
+        >
+          {PERIODOS.map((p) => (
+            <Button
+              key={p.id}
+              type="button"
+              role="radio"
+              aria-checked={periodo === p.id}
+              variant={periodo === p.id ? 'default' : 'ghost'}
+              onClick={() => setPeriodo(p.id)}
+              className="font-medium min-h-[44px]"
+            >
+              {p.rotulo}
+            </Button>
+          ))}
         </div>
       </div>
 
       {/* Cards dos Planos */}
       <div className={`grid grid-cols-1 ${currentPlans.length === 2 ? 'md:grid-cols-2 max-w-3xl mx-auto' : 'md:grid-cols-3'} gap-6`}>
         {currentPlans.map((plan) => {
-          const pricing = getPrice(plan.monthlyPrice, plan.annualPrice);
-          
+          const comDesconto = periodo !== 'monthly';
+
           return (
             <Card 
               key={plan.id} 
@@ -376,31 +373,40 @@ const Assinatura: React.FC = () => {
                 <CardDescription>{plan.description}</CardDescription>
                 
                 <div className="space-y-2 pt-4">
-                  {isAnnual && (
+                  {comDesconto && (
                     <div className="text-sm text-muted-foreground line-through">
                       {formatarBRL(plan.monthlyPrice)}/mês
                     </div>
                   )}
                   <div className="text-2xl sm:text-3xl font-bold text-foreground font-display tracking-tight">
-                    {formatarBRL(isAnnual ? pricing.monthlyEquivalent : pricing.price)}
+                    {formatarBRL(plan.monthlyEquivalent)}
                   </div>
                   <div className="text-sm text-muted-foreground">
                     /mês
-                    {isAnnual && (
+                    {comDesconto && (
                       <div className="text-xs mt-1">
-                        Total anual: {formatarBRL(pricing.price)}
+                        Total {textoDoPeriodo(periodo).toLowerCase()}: {formatarBRL(plan.price)}
                       </div>
                     )}
                   </div>
+                  {plan.economia > 0 && (
+                    <Badge className="bg-green-500 text-white">economize {plan.economia}%</Badge>
+                  )}
                 </div>
 
-                <Button 
-                  onClick={() => handlePayment(plan.id, isAnnual ? 'annual' : 'monthly')}
-                  className="w-full mt-4 transition-all duration-300 bg-green-600 hover:bg-green-700 text-white shadow-lg"
-                >
-                  <Zap className="mr-2 h-4 w-4" />
-                  Assinar Agora
-                </Button>
+                {plan.emBreve ? (
+                  <Button disabled className="w-full mt-4">
+                    Em breve
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={() => handlePayment(plan.id)}
+                    className="w-full mt-4 transition-all duration-300 bg-green-600 hover:bg-green-700 text-white shadow-lg"
+                  >
+                    <Zap className="mr-2 h-4 w-4" />
+                    Assinar Agora
+                  </Button>
+                )}
               </CardHeader>
 
               <CardContent className="space-y-3">

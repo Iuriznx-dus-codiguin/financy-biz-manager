@@ -4,7 +4,10 @@
 // Contrato preservado: mesmos eventos aceitos, mesmos caminhos de leitura do payload (mais alguns novos).
 
 import { interpretarValor } from './dinheiro.ts';
-import { type LimitesPlano, type Plano, PLANOS, planoPorChaveCakto, planoPorId, planoPorNomeAproximado } from './planos.ts';
+import {
+  type LimitesPlano, type PeriodoPlano, type Plano, PLANOS, planoPorChaveCakto, planoPorId, planoPorNomeAproximado,
+  planoPorNomeCompleto,
+} from './planos.ts';
 
 // deno-lint-ignore no-explicit-any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload JSON de terceiros, navegado por caminho
@@ -14,7 +17,7 @@ export interface PlanConfig {
   subscription_type: 'personal' | 'business';
   plan_name: string;
   plan_id: string;
-  billing_period: 'monthly' | 'yearly';
+  billing_period: PeriodoPlano;
   duration_days: number;
   /** Preço de referência do catálogo, usado para validar a unidade do valor recebido. */
   price: number;
@@ -218,6 +221,10 @@ const ALIASES: Record<string, string> = {
   business_plus_annual: 'empresarial_plus_anual',
   business_pro_annual: 'empresarial_pro_anual',
   business_enterprise_annual: 'empresarial_enterprise_anual',
+  // Planos novos: "annual" no lugar de "yearly" (pessoal_plus_annual é alias do plano antigo)
+  pessoal_annual: 'pessoal_anual',
+  empresa_annual: 'empresa_anual',
+  empresa_pro_annual: 'empresa_pro_anual',
 };
 
 function planoPorChave(candidato: string): Plano | null {
@@ -236,12 +243,9 @@ function planoPorOferta(evento: NormalizedCaktoPayload): Plano | null {
 }
 
 /**
- * Identifica o plano pelo nome, comparando PALAVRAS inteiras (não substrings):
- * "Plano Plus Mensal" não é anual e "Produto Plus" não é Pro.
- */
-/**
- * Ordem de identificação: oferta da Cakto (id/URL de checkout) → chave ou plan_id explícito
- * (metadados) → nome do produto/oferta por palavras inteiras.
+ * Ordem de identificação: oferta da Cakto (id/URL de checkout) → chave ou plan_id explícito (metadados) →
+ * nome do produto/oferta: primeiro o nome completo exato (planos antigos como "Plus Pessoal - Mensal" seguem
+ * mapeados), depois as palavras inteiras ("Plano Plus Mensal" não é anual e "Produto Plus" não é Pro).
  */
 export function identifyPlan(event: NormalizedCaktoPayload): PlanConfig | null {
   const porOferta = planoPorOferta(event);
@@ -256,13 +260,13 @@ export function identifyPlan(event: NormalizedCaktoPayload): PlanConfig | null {
   }
 
   for (const nome of [event.offerName, event.productName, ...chaves].filter(Boolean)) {
-    const plano = planoPorNomeAproximado(nome);
+    const plano = planoPorNomeCompleto(nome) ?? planoPorNomeAproximado(nome);
     if (plano) return planConfigFrom(plano);
   }
   return null;
 }
 
-/** Tier gravado na tabela legada `subscribers` (mantido como estava). */
+/** Tier gravado na tabela legada `subscribers`: planos novos por família; antigos como estavam. */
 export function tierFromPlan(planId: string): string {
   const tierMapping: Record<string, string> = {
     personal_plus_monthly: 'plus',
@@ -276,7 +280,12 @@ export function tierFromPlan(planId: string): string {
     business_enterprise_monthly: 'enterprise',
     business_enterprise_yearly: 'enterprise',
   };
-  return tierMapping[planId] || 'premium';
+  if (tierMapping[planId]) return tierMapping[planId];
+  const familia = planoPorId(planId)?.familia;
+  if (familia === 'pessoal' || familia === 'empresa') return 'plus';
+  if (familia === 'pessoal_plus') return 'premium';
+  if (familia === 'empresa_pro') return 'enterprise';
+  return 'premium';
 }
 
 // ---------------------------------------------------------------------------------------------

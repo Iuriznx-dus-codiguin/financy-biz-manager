@@ -85,7 +85,7 @@ const Configuracoes = () => {
   const { theme, setTheme } = useTheme();
   const { user, signOut } = useAuth();
   const {
-    assinatura, ativa, desenvolvedor, situacao, nomePlano, diasParaExpirar, limiteDashboards,
+    assinatura, ativa, desenvolvedor, situacao, nomePlano, diasParaExpirar, limiteDashboards, limitesPerfis,
     carregando: subscriptionLoading,
   } = useAssinatura();
   const { isAdmin } = useIsAdmin();
@@ -119,7 +119,11 @@ const Configuracoes = () => {
   const [newTelefone, setNewTelefone] = useState('');
   const [userProfile, setUserProfile] = useState<{email?: string; telefone?: string} | null>(null);
 
-  const limiteDeDashboardsTexto = limiteDashboards === -1 ? 'Ilimitado' : String(limiteDashboards);
+  // Plano novo: limites por tipo de perfil; registro antigo: só o total. -1 só ocorre no desenvolvedor.
+  const textoLimite = (n: number) => (n === -1 ? 'sem limite' : String(n));
+  const limiteDeDashboardsTexto = limitesPerfis
+    ? `Perfis pessoais: ${textoLimite(limitesPerfis.pessoais)} · Empresas: ${textoLimite(limitesPerfis.empresas)}`
+    : `Perfis/Empresas: ${textoLimite(limiteDashboards)}`;
 
   // Buscar dados do perfil do usuário
   useEffect(() => {
@@ -943,7 +947,7 @@ const Configuracoes = () => {
             <div className="space-y-2">
               <span className="font-medium">Limites do Plano:</span>
               <div className="grid grid-cols-2 gap-2 text-sm">
-                <div>Perfis/Empresas: {limiteDeDashboardsTexto}</div>
+                <div>{limiteDeDashboardsTexto}</div>
                 <div>Receitas e despesas: {ativa ? 'Ilimitadas' : 'Exige assinatura'}</div>
                 <div>Metas: {ativa ? 'Ilimitadas' : 'Exige assinatura'}</div>
               </div>

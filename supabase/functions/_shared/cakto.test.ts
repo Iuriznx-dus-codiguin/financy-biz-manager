@@ -1,41 +1,81 @@
 import { describe, expect, it } from 'vitest';
-import { categoryFor, identifyPlan, isRefundEvent, normalizePayload, redactPayload, valorPago } from './cakto';
+import { categoryFor, identifyPlan, isRefundEvent, normalizePayload, redactPayload, tierFromPlan, valorPago } from './cakto';
 
 const evento = (dados: Record<string, unknown>, event = 'purchase_approved') => normalizePayload({ event, data: dados });
 
 describe('cakto: identificação do plano', () => {
-  it('reconhece o plan_id enviado nos metadados', () => {
+  it('reconhece o plan_id enviado nos metadados (novo e antigo)', () => {
+    expect(identifyPlan(evento({ metadata: { plan_id: 'empresa_pro_quarterly' } }))?.plan_id).toBe('empresa_pro_quarterly');
+    expect(identifyPlan(evento({ metadata: { plan_id: 'pessoal_mais_trimestral' } }))?.plan_id).toBe('pessoal_plus_quarterly');
     expect(identifyPlan(evento({ metadata: { plan_id: 'pessoal_plus_mensal' } }))?.plan_id).toBe('personal_plus_monthly');
+    expect(identifyPlan(evento({ metadata: { plan_id: 'personal_plus_annual' } }))?.plan_id).toBe('personal_plus_yearly');
   });
 
-  it('reconhece o nome comercial exato do plano', () => {
-    expect(identifyPlan(evento({ product: { name: 'Super Company - Anual' } }))?.plan_id).toBe('business_enterprise_yearly');
+  it('nome "Financy Empresa Pro - Trimestral" é trimestral de 90 dias', () => {
+    expect(identifyPlan(evento({ product: { name: 'Financy Empresa Pro - Trimestral' } }))).toMatchObject({
+      plan_id: 'empresa_pro_quarterly', billing_period: 'quarterly', duration_days: 90, subscription_type: 'business',
+    });
   });
 
-  it('reconhece a oferta pelo id ou pela URL de checkout', () => {
-    expect(identifyPlan(evento({ offer: { id: 'izhudpq' } }))?.plan_id).toBe('business_plus_monthly');
+  it('reconhece o nome exato de plano novo e de plano antigo', () => {
+    expect(identifyPlan(evento({ product: { name: 'Pessoal - Mensal' } }))?.plan_id).toBe('pessoal_monthly');
+    expect(identifyPlan(evento({ product: { name: 'Super Company - Anual' } }))).toMatchObject({
+      plan_id: 'business_enterprise_yearly', plan_name: 'Super Company - Anual', features: { max_empresas: 3 },
+    });
+    // nome exato antigo vence a regra por palavras ("Plus Pessoal" por palavras seria Pessoal Plus)
+    expect(identifyPlan(evento({ product: { name: 'Plus Pessoal - Mensal' } }))).toMatchObject({
+      plan_id: 'personal_plus_monthly', features: { max_perfis_pessoais: 1, max_empresas: 0 },
+    });
+  });
+
+  it('reconhece a oferta antiga pelo id ou pela URL e devolve os limites do plano equivalente', () => {
+    expect(identifyPlan(evento({ offer: { id: 'izhudpq' } }))).toMatchObject({
+      plan_id: 'business_plus_monthly', features: { max_perfis_pessoais: 1, max_empresas: 1, max_dashboards: 2 },
+    });
+    expect(identifyPlan(evento({ offer: { id: 'gbmkspq_506803' } }))).toMatchObject({
+      plan_id: 'personal_plus_monthly', features: { max_perfis_pessoais: 1, max_empresas: 0, max_dashboards: 1 },
+    });
     expect(identifyPlan(evento({ checkoutUrl: 'https://pay.cakto.com.br/t2cpi2a_590702' }))?.plan_id).toBe('business_enterprise_yearly');
   });
 
-  it('corrigido (A-12): "Plano Plus Mensal" é mensal — "plano" não é "ano"', () => {
-    expect(identifyPlan(evento({ product: { name: 'Plano Plus Mensal' } }))?.plan_id).toBe('personal_plus_monthly');
+  it('plano novo sem link não é identificado por oferta vazia', () => {
+    expect(identifyPlan(evento({ offer: { id: '' }, checkoutUrl: '' }))).toBeNull();
   });
 
-  it('corrigido (A-12): "Produto … Plus" é Plus — "produto" não é "pro"', () => {
-    expect(identifyPlan(evento({ product: { name: 'Produto Financy Plus Mensal' } }))?.plan_id).toBe('personal_plus_monthly');
+  it('corrigido (A-12): "Plano Plus Mensal" é mensal — "plano" não é "ano"', () => {
+    expect(identifyPlan(evento({ product: { name: 'Plano Plus Mensal' } }))?.plan_id).toBe('pessoal_plus_monthly');
+  });
+
+  it('corrigido (A-12): "Produto … Mensal" não é Pro — "produto" não é "pro"', () => {
+    expect(identifyPlan(evento({ product: { name: 'Produto Financy Pessoal Mensal' } }))?.plan_id).toBe('pessoal_monthly');
+    expect(identifyPlan(evento({ product: { name: 'Produto Financy Plus Mensal' } }))?.plan_id).toBe('pessoal_plus_monthly');
   });
 
   it('identifica período anual e plano empresarial por palavras', () => {
-    expect(identifyPlan(evento({ offer: { name: 'Financy PRO Empresarial Anual' } }))?.plan_id).toBe('business_pro_yearly');
+    expect(identifyPlan(evento({ offer: { name: 'Financy PRO Empresarial Anual' } }))?.plan_id).toBe('empresa_pro_yearly');
+    expect(identifyPlan(evento({ offer: { name: 'Financy Empresa Anual' } }))?.plan_id).toBe('empresa_yearly');
   });
 
   it('devolve limites e duração do catálogo', () => {
-    const plano = identifyPlan(evento({ metadata: { plan_id: 'empresarial_pro_mensal' } }));
-    expect(plano).toMatchObject({ duration_days: 30, price: 97, features: { max_dashboards: 2 } });
+    const plano = identifyPlan(evento({ metadata: { plan_id: 'empresa_pro_mensal' } }));
+    expect(plano).toMatchObject({
+      duration_days: 30, price: 119.9, features: { max_dashboards: 4, max_perfis_pessoais: 1, max_empresas: 3 },
+    });
   });
 
   it('não chuta quando não reconhece', () => {
     expect(identifyPlan(evento({ product: { name: 'Curso de Excel' } }))).toBeNull();
+  });
+});
+
+describe('cakto: tier da tabela legada', () => {
+  it('planos novos por família e antigos como antes', () => {
+    expect(tierFromPlan('pessoal_quarterly')).toBe('plus');
+    expect(tierFromPlan('empresa_yearly')).toBe('plus');
+    expect(tierFromPlan('pessoal_plus_monthly')).toBe('premium');
+    expect(tierFromPlan('empresa_pro_quarterly')).toBe('enterprise');
+    expect(tierFromPlan('personal_plus_monthly')).toBe('plus');
+    expect(tierFromPlan('business_pro_yearly')).toBe('premium');
   });
 });
 

@@ -8,8 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 const AgentesIA: React.FC = () => {
   const navigate = useNavigate();
-  const { temRecurso } = useAssinatura();
-  const hasAccess = temRecurso('inteligencia_basica');
+  const { ativa: hasAccess } = useAssinatura();
 
   if (!hasAccess) {
     return (

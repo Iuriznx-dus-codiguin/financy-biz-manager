@@ -31,10 +31,11 @@ const Dashboard: React.FC<DashboardProps> = ({ setActiveSection }) => {
   const { currentDashboard } = useDashboard();
   
   
-  const { temRecurso } = useAssinatura();
-  const hasBasicIntelligence = temRecurso('inteligencia_basica');
-  const hasAdvancedIntelligence = temRecurso('inteligencia_avancada');
-  const hasAdvancedDashboard = temRecurso('dashboard_avancado');
+  const { temRecurso, ativa } = useAssinatura();
+  const hasBasicIntelligence = ativa;
+  // Provisório: o painel avançado segue a IA avançada até a Tarefa 13 (Início comum) removê-lo.
+  const hasAdvancedIntelligence = temRecurso('ia_avancada');
+  const hasAdvancedDashboard = hasAdvancedIntelligence;
   
   // Usar cálculos otimizados
   const financialData = useMemo(() => ({ receitas, despesas, impostos }), [receitas, despesas, impostos]);
@@ -113,7 +114,7 @@ const Dashboard: React.FC<DashboardProps> = ({ setActiveSection }) => {
       <UpgradeCard
         feature="Dashboard Avançado"
         description="Gráficos interativos, métricas avançadas e insights com IA"
-        requiredPlan={`Disponível nos planos ${listaEmPortugues(planosComRecurso('dashboard_avancado'))}`}
+        requiredPlan={`Disponível nos planos ${listaEmPortugues(planosComRecurso('ia_avancada'))}`}
         onUpgrade={() => setActiveSection?.('assinatura')}
         dismissible={true}
       />

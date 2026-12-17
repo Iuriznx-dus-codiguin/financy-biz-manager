@@ -9,6 +9,7 @@ import { Building, User, AlertTriangle, Sparkles, Loader2 } from 'lucide-react';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { useToast } from '@/hooks/use-toast';
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
+import { podeCriarPerfil } from '@/features/assinatura/regras';
 import { mensagemDeErro } from '@/shared/lib/erros';
 import { celebrate } from '@/shared/lib/celebration';
 
@@ -60,7 +61,7 @@ function ensureUniqueName(desired: string, existing: string[]): string {
 export const DashboardCreateDialog: React.FC<DashboardCreateDialogProps> = ({ open, onOpenChange, dashboardType = null }) => {
   const { dashboards, createDashboard } = useDashboard();
   const { toast } = useToast();
-  const { limiteDashboards, podeCriarEmpresa, nomePlano } = useAssinatura();
+  const { limiteDashboards, limitesPerfis, podeCriarEmpresa, nomePlano } = useAssinatura();
   const navigate = useNavigate();
 
   const [selectedType, setSelectedType] = useState<'personal' | 'business'>(dashboardType ?? 'personal');
@@ -68,9 +69,21 @@ export const DashboardCreateDialog: React.FC<DashboardCreateDialogProps> = ({ op
   const [nomeDashboard, setNomeDashboard] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
 
-  const ilimitado = limiteDashboards === -1;
-  const dashboardsRestantes = ilimitado ? null : Math.max(limiteDashboards - dashboards.length, 0);
-  const isAtLimit = !ilimitado && dashboards.length >= limiteDashboards;
+  // Limites por tipo (plano novo) ou total (registro antigo, sem as chaves por tipo).
+  const contagem = useMemo(() => ({
+    pessoais: dashboards.filter((d) => d.type === 'personal').length,
+    empresas: dashboards.filter((d) => d.type === 'business').length,
+  }), [dashboards]);
+  const limiteDoTipo = limitesPerfis
+    ? (selectedType === 'business' ? limitesPerfis.empresas : limitesPerfis.pessoais)
+    : limiteDashboards;
+  const usadosDoTipo = limitesPerfis ? (selectedType === 'business' ? contagem.empresas : contagem.pessoais) : dashboards.length;
+  const ilimitado = limiteDoTipo === -1;
+  const dashboardsRestantes = ilimitado ? null : Math.max(limiteDoTipo - usadosDoTipo, 0);
+  const isAtLimit = !podeCriarPerfil(selectedType, contagem, limitesPerfis, limiteDashboards);
+  const mensagemDeLimite = limitesPerfis
+    ? `Seu plano permite ${limitesPerfis.pessoais} perfil(is) pessoal(is) e ${limitesPerfis.empresas} empresa(s). Faça upgrade para criar mais.`
+    : `Seu plano${nomePlano ? ` ${nomePlano}` : ''} permite ${limiteDashboards} perfil(is)/empresa(s). Faça upgrade para criar mais.`;
   const canCreateBusiness = podeCriarEmpresa;
 
   const presets = useMemo(
@@ -170,8 +183,50 @@ export const DashboardCreateDialog: React.FC<DashboardCreateDialogProps> = ({ op
 
         <div className="space-y-4">
           <div className="bg-muted/50 p-3 rounded-lg flex items-center justify-between">
-            <span className="text-sm font-medium">Dashboards restantes</span>
-            <span className="text-lg font-bold text-primary">{dashboardsRestantes ?? 'Ilimitados'}</span>
+            <span className="text-sm font-medium">
+              {selectedType === 'business' ? 'Empresas restantes' : 'Perfis pessoais restantes'}
+            </span>
+            <span className="text-lg font-bold text-primary">{dashboardsRestantes ?? 'Sem limite'}</span>
+          </div>
+
+          {/* Tipo */}
+          <div className="space-y-2">
+            <Label className="text-sm font-medium">Tipo</Label>
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                variant={selectedType === 'personal' ? 'default' : 'outline'}
+                size="lg"
+                className="h-16 flex-col gap-1"
+                onClick={() => { setSelectedType('personal'); setFinalidade(''); }}
+              >
+                <User className="h-5 w-5" />
+                <span className="text-sm">Perfil</span>
+              </Button>
+
+              {canCreateBusiness ? (
+                <Button
+                  variant={selectedType === 'business' ? 'default' : 'outline'}
+                  size="lg"
+                  className="h-16 flex-col gap-1"
+                  onClick={() => { setSelectedType('business'); setFinalidade(''); }}
+                >
+                  <Building className="h-5 w-5" />
+                  <span className="text-sm">Empresa</span>
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="h-16 flex-col gap-1 opacity-50 cursor-not-allowed"
+                  disabled
+                  title="Disponível apenas em planos empresariais"
+                >
+                  <Building className="h-5 w-5" />
+                  <span className="text-sm">Empresa</span>
+                  <span className="text-[10px] text-muted-foreground">Plano Empresarial</span>
+                </Button>
+              )}
+            </div>
           </div>
 
           {isAtLimit ? (
@@ -180,54 +235,12 @@ export const DashboardCreateDialog: React.FC<DashboardCreateDialogProps> = ({ op
                 <AlertTriangle className="h-5 w-5 mt-0.5 shrink-0" />
                 <div>
                   <p className="text-sm font-medium">Limite atingido</p>
-                  <p className="text-xs">
-                    Seu plano{nomePlano ? ` ${nomePlano}` : ''} permite {limiteDashboards} perfil(is)/empresa(s). Faça upgrade para criar mais.
-                  </p>
+                  <p className="text-xs">{mensagemDeLimite}</p>
                 </div>
               </div>
             </div>
           ) : (
             <>
-              {/* Tipo */}
-              <div className="space-y-2">
-                <Label className="text-sm font-medium">Tipo</Label>
-                <div className="grid grid-cols-2 gap-3">
-                  <Button
-                    variant={selectedType === 'personal' ? 'default' : 'outline'}
-                    size="lg"
-                    className="h-16 flex-col gap-1"
-                    onClick={() => { setSelectedType('personal'); setFinalidade(''); }}
-                  >
-                    <User className="h-5 w-5" />
-                    <span className="text-sm">Perfil</span>
-                  </Button>
-
-                  {canCreateBusiness ? (
-                    <Button
-                      variant={selectedType === 'business' ? 'default' : 'outline'}
-                      size="lg"
-                      className="h-16 flex-col gap-1"
-                      onClick={() => { setSelectedType('business'); setFinalidade(''); }}
-                    >
-                      <Building className="h-5 w-5" />
-                      <span className="text-sm">Empresa</span>
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="lg"
-                      className="h-16 flex-col gap-1 opacity-50 cursor-not-allowed"
-                      disabled
-                      title="Disponível apenas em planos empresariais"
-                    >
-                      <Building className="h-5 w-5" />
-                      <span className="text-sm">Empresa</span>
-                      <span className="text-[10px] text-muted-foreground">Plano Empresarial</span>
-                    </Button>
-                  )}
-                </div>
-              </div>
-
               {/* Finalidade — chips adaptativos */}
               <div className="space-y-2">
                 <Label className="text-sm font-medium flex items-center gap-1.5">
