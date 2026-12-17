@@ -103,7 +103,7 @@ suporte, tour, `docs/OPEN-FINANCE.md`, guia de deploy e prompt do Lovable (fase 
 
 ---
 
-### Tarefa 1: Catálogo de categorias com grupo DRE
+### Task 1: Catálogo de categorias com grupo DRE
 
 **Arquivos:**
 - Criar: `supabase/functions/_shared/categorias.ts`, `supabase/functions/_shared/categorias.test.ts`, `src/shared/lib/categorias.ts`
@@ -158,7 +158,7 @@ usados em `categories.ts` e `src/shared/ui/iconesCategoria.ts`. Categoria person
 
 ---
 
-### Tarefa 2: Regra financeira única
+### Task 2: Regra financeira única
 
 **Arquivos:**
 - Criar: `supabase/functions/_shared/financeiro.ts`, `supabase/functions/_shared/financeiro.test.ts`, `src/shared/lib/financeiro.ts`
@@ -211,7 +211,7 @@ Todo cálculo em centavos, e o retorno em reais.
 
 ---
 
-### Tarefa 3: Cartão de crédito — fatura, parcelas e resumo
+### Task 3: Cartão de crédito — fatura, parcelas e resumo
 
 **Arquivos:**
 - Criar: `supabase/functions/_shared/cartao.ts`, `supabase/functions/_shared/cartao.test.ts`, `src/shared/lib/cartao.ts`
@@ -274,7 +274,7 @@ Regras (spec §5.3):
 
 ---
 
-### Tarefa 4: Catálogo de planos novo, trimestral e limites por tipo
+### Task 4: Catálogo de planos novo, trimestral e limites por tipo
 
 **Arquivos:**
 - Modificar: `supabase/functions/_shared/planos.ts`, `cakto.ts`, `assinatura.ts` e seus `.test.ts`;
@@ -354,7 +354,7 @@ legados como hoje.
 
 ---
 
-### Tarefa 5: Banco — contas, transferências e colunas novas dos lançamentos
+### Task 5: Banco — contas, transferências e colunas novas dos lançamentos
 
 **Arquivos:**
 - Criar: `supabase/migrations/20261217120100_contas_e_lancamentos.sql`, `scripts/db/testes/60_contas.sql`,
@@ -425,7 +425,7 @@ legados como hoje.
 
 ---
 
-### Tarefa 6: Banco — RPCs de cartão e pagamento, limite por tipo, recorrência e segredo do cron
+### Task 6: Banco — RPCs de cartão e pagamento, limite por tipo, recorrência e segredo do cron
 
 **Arquivos:**
 - Criar: `supabase/migrations/20261217120200_rpcs_limites_recorrencia_cron.sql`, `scripts/db/testes/62_rpcs_cartao.sql`,
@@ -484,7 +484,7 @@ legados como hoje.
 
 ---
 
-### Tarefa 7: Banco — base de importação e Open Finance
+### Task 7: Banco — base de importação e Open Finance
 
 **Arquivos:**
 - Criar: `supabase/migrations/20261217120300_importacao_open_finance.sql`, `scripts/db/testes/64_importacao.sql`
@@ -523,7 +523,7 @@ legados como hoje.
 
 ---
 
-### Tarefa 8: Camada de dados do front (React Query)
+### Task 8: Camada de dados do front (React Query)
 
 **Arquivos:**
 - Criar: `src/shared/lib/tabelasNovas.ts`, `src/features/financeiro/modelo.ts`, `src/features/financeiro/modelo.test.ts`,
@@ -591,7 +591,7 @@ legados como hoje.
 
 ---
 
-### Tarefa 9: Tela Contas e cartões e capturas com o Supabase simulado
+### Task 9: Tela Contas e cartões e capturas com o Supabase simulado
 
 **Arquivos:**
 - Criar: `src/features/contas/ContasPage.tsx`, `src/features/contas/ContaDialog.tsx`, `src/features/contas/TransferenciaDialog.tsx`,
@@ -624,7 +624,7 @@ movimento mostra "Arquivar"; sem movimento, "Excluir". A principal não tem nenh
 
 ---
 
-### Tarefa 10: Lançamentos unificados e marcar como pago
+### Task 10: Lançamentos unificados e marcar como pago
 
 **Arquivos:**
 - Criar: `src/features/lancamentos/LancamentosPage.tsx`, `src/features/lancamentos/LancamentoForm.tsx`,
@@ -677,7 +677,7 @@ O rótulo segue o perfil ("Entrada"/"Gasto" no pessoal; "Receita"/"Despesa" no e
 
 ---
 
-### Tarefa 11: Lançamento rápido (texto ou foto)
+### Task 11: Lançamento rápido (texto ou foto)
 
 **Arquivos:**
 - Criar: `supabase/functions/_shared/rascunho.ts`, `supabase/functions/_shared/rascunho.test.ts`, `src/shared/lib/rascunho.ts`,
@@ -730,7 +730,7 @@ Componente: campo "Lançar: ex. almoço 35 no pix" + botão de foto (`accept="im
 
 ---
 
-### Tarefa 12: Importação de extrato OFX/CSV com revisão
+### Task 12: Importação de extrato OFX/CSV com revisão
 
 **Arquivos:**
 - Criar: `supabase/functions/_shared/ofx.ts`, `supabase/functions/_shared/ofx.test.ts`, `src/shared/lib/ofx.ts`,
@@ -791,7 +791,7 @@ selecionadas", "Ignorar". Resultado anunciado em `aria-live`.
 
 ---
 
-### Tarefa 13: Navegação por modo, barra inferior e Início comum
+### Task 13: Navegação por modo, barra inferior e Início comum
 
 **Arquivos:**
 - Criar: `supabase/functions/_shared/alertas.ts`, `supabase/functions/_shared/alertas.test.ts`, `src/shared/lib/alertas.ts`,
@@ -856,7 +856,7 @@ para não cobrir nada. Botão flutuante "+ Lançar" só no desktop (no celular o
 
 ---
 
-### Tarefa 14: Verificação da fase, revisão e push
+### Task 14: Verificação da fase, revisão e push
 
 **Arquivos:**
 - Modificar: `docs/superpowers/specs/2026-12-17-reestruturacao-produto-design.md` só se a implementação revelar um
