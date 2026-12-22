@@ -247,6 +247,7 @@ async function processApprovedPayment(supabase: SupabaseClient, event: Normalize
     forma_pagamento: event.paymentMethod || 'Cakto',
     dashboard_id: dashboardId,
     cakto_transaction_id: idempotencyKey,
+    origem: 'app',
   });
   if (receitaError && receitaError.code !== '23505') {
     log('error', 'cakto.receita_falhou', { codigo: receitaError.code, mensagem: receitaError.message });

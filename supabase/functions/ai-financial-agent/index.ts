@@ -72,7 +72,8 @@ Deno.serve(safeHandler(async (req) => {
           data: transaction.date,
           forma_pagamento: 'Dinheiro',
           fornecedor: 'Via IA',
-          status: 'paga'
+          status: 'paga',
+          origem: 'assistente'
         });
       } else {
         await supabase.from('receitas').insert({
@@ -84,7 +85,8 @@ Deno.serve(safeHandler(async (req) => {
           data: transaction.date,
           forma_pagamento: 'Dinheiro',
           cliente: 'Via IA',
-          status: 'paga'
+          status: 'paga',
+          origem: 'assistente'
         });
       }
 
