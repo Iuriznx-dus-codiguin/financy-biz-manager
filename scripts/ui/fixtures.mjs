@@ -128,7 +128,7 @@ export function criarFixtures(hoje, perfil = 'business') {
     ],
     user_subscriptions: [{
       id: 'bbbbbbbb-0000-4000-8000-000000000001', user_id: USUARIO_ID, email: usuario.email, plan_id: 'empresa_pro_monthly', plan_name: 'Empresa Pro',
-      subscription_type: 'business', status: 'active', billing_period: 'monthly', amount: 79.9, currency: 'BRL', features: {}, metadata: {},
+      subscription_type: 'business', status: 'active', billing_period: 'monthly', amount: 119.9, currency: 'BRL', features: {}, metadata: {},
       started_at: agora, renewed_at: agora, expires_at: dia(hoje, 25), cancelled_at: null, payment_method: 'credit_card',
       cakto_customer_id: null, cakto_subscription_id: null, created_at: agora, updated_at: agora,
     }],

@@ -137,7 +137,8 @@ try {
         const pagina = await contexto.newPage();
         pagina.on('pageerror', (e) => console.warn(`  erro na página: ${e.message}`));
         await pagina.goto(origem + rota, { waitUntil: 'networkidle' });
-        await pagina.waitForSelector('main h1', { timeout: 15000 });
+        // Espera o conteúdo da rota (um título de qualquer nível): a Assinatura de quem já assina não tem h1.
+        await pagina.waitForSelector('main :is(h1, h2, h3, h4, h5, h6)', { timeout: 15000 });
         await pagina.waitForTimeout(500);
         if (clique) {
           await pagina.getByRole('button', { name: new RegExp(clique, 'i') }).first().click();
