@@ -2,16 +2,20 @@
 -- Importação de extrato e base de Open Finance (reestruturação, fase 1 — spec §9.2, §10.1 e §10.3)
 -- =============================================================================
 -- 1. public.conexoes_bancarias: consentimentos de um agregador de Open Finance (provedor + id do item).
---    Fica vazia até o agregador ser contratado. contas_financeiras ganha conexao_id (a conta sincronizada).
+--    Fica vazia até o agregador ser contratado e só o backend (service_role) a grava: o par provedor + item é
+--    único no banco todo, e um usuário que gravasse o item de outra pessoa o tomaria para si. contas_financeiras
+--    ganha conexao_id (a conta sincronizada).
 -- 2. public.transacoes_externas: área de revisão comum a todas as origens (ofx, csv e, no futuro, o
 --    agregador). Valor com sinal (+ entrada, − saída). Único por (conta_id, provedor, id_externo): o mesmo
 --    extrato enviado de novo não duplica (insert com ON CONFLICT DO NOTHING). Dono e perfil vêm da conta
 --    quando não informados.
--- 3. RLS do dono com posse do perfil + policies restritivas do paywall nas duas tabelas (como em
---    20261217120100_contas_e_lancamentos.sql).
+-- 3. RLS do dono com posse do perfil (como em 20261217120100_contas_e_lancamentos.sql). transacoes_externas: o
+--    dono lê, grava, altera e apaga, com as policies restritivas do paywall. conexoes_bancarias: o dono só lê e
+--    apaga (desconecta); criar e alterar é do service_role.
 -- 4. public.confirmar_importacao(p_itens jsonb): transforma as transações pendentes escolhidas em receitas
 --    (valor > 0) ou despesas (valor < 0) pagas, na conta da transação, com origem importacao (ofx/csv) ou
---    open_finance, e as marca como importadas. Já importadas, ignoradas ou de outro dono são puladas.
+--    open_finance, e as marca como importadas. Já importadas (status ou lancamento_id), ignoradas ou de outro
+--    dono são puladas.
 --    SECURITY INVOKER: a RLS garante dono e assinatura; recusa antes, com insufficient_privilege, quem não
 --    tem assinatura ativa. Devolve quantos lançamentos criou.
 --
@@ -46,7 +50,7 @@ CREATE TABLE IF NOT EXISTS public.conexoes_bancarias (
 );
 
 COMMENT ON TABLE public.conexoes_bancarias IS
-  'Conexões com um agregador de Open Finance (provedor + id do item). Vazia até o agregador ser contratado.';
+  'Conexões com um agregador de Open Finance (provedor + id do item), gravadas só pelo backend. Vazia até o agregador ser contratado.';
 
 CREATE INDEX IF NOT EXISTS idx_conexoes_bancarias_dashboard ON public.conexoes_bancarias (dashboard_id);
 CREATE INDEX IF NOT EXISTS idx_conexoes_bancarias_user ON public.conexoes_bancarias (user_id);
@@ -186,8 +190,13 @@ CREATE TRIGGER update_transacoes_externas_updated_at
   BEFORE UPDATE ON public.transacoes_externas
   FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
 
--- 4. RLS e paywall (iguais aos de contas_financeiras e transferencias) -----------------------------
+-- 4. RLS, paywall e privilégios -------------------------------------------------------------------
 
+-- Leitura e exclusão do dono nas duas tabelas (iguais às de contas_financeiras e transferencias). Escrita do dono
+-- só em transacoes_externas (extrato enviado e revisão), com o paywall de receitas
+-- (20260927120100_assinatura_ativa_e_paywall.sql). Em conexoes_bancarias authenticated não tem INSERT nem UPDATE,
+-- então as policies de escrita e do paywall não se aplicam (removidas se uma versão anterior desta migração as
+-- criou num banco local).
 ALTER TABLE public.conexoes_bancarias ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transacoes_externas ENABLE ROW LEVEL SECURITY;
 
@@ -199,32 +208,30 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['conexoes_bancarias', 'transacoes_externas'] LOOP
     EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', 'Dono vê', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (%s)', 'Dono vê', t, v_dono);
-    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', 'Dono cria', t);
-    EXECUTE format('CREATE POLICY %I ON public.%I FOR INSERT TO authenticated WITH CHECK (%s)', 'Dono cria', t, v_dono);
-    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', 'Dono altera', t);
-    EXECUTE format('CREATE POLICY %I ON public.%I FOR UPDATE TO authenticated USING (%s) WITH CHECK (%s)',
-                   'Dono altera', t, v_dono, v_dono);
     EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', 'Dono apaga', t);
     EXECUTE format('CREATE POLICY %I ON public.%I FOR DELETE TO authenticated USING (%s)', 'Dono apaga', t, v_dono);
-
-    -- Paywall: iguais às de receitas (20260927120100_assinatura_ativa_e_paywall.sql).
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', 'Dono cria', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', 'Dono altera', t);
     EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', 'Assinatura ativa para inserir', t);
-    EXECUTE format(
-      'CREATE POLICY %I ON public.%I AS RESTRICTIVE FOR INSERT TO authenticated
-         WITH CHECK ((SELECT public.minha_assinatura_ativa()))',
-      'Assinatura ativa para inserir', t);
     EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', 'Assinatura ativa para alterar', t);
-    EXECUTE format(
-      'CREATE POLICY %I ON public.%I AS RESTRICTIVE FOR UPDATE TO authenticated
-         USING ((SELECT public.minha_assinatura_ativa()))
-         WITH CHECK ((SELECT public.minha_assinatura_ativa()))',
-      'Assinatura ativa para alterar', t);
-
     -- Os privilégios padrão do schema dão tudo (até TRUNCATE) a anon e authenticated.
     EXECUTE format('REVOKE ALL ON public.%I FROM anon, authenticated', t);
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON public.%I TO authenticated', t);
     EXECUTE format('GRANT ALL ON public.%I TO service_role', t);
   END LOOP;
+
+  EXECUTE format('CREATE POLICY %I ON public.transacoes_externas FOR INSERT TO authenticated WITH CHECK (%s)',
+                 'Dono cria', v_dono);
+  EXECUTE format('CREATE POLICY %I ON public.transacoes_externas FOR UPDATE TO authenticated USING (%s) WITH CHECK (%s)',
+                 'Dono altera', v_dono, v_dono);
+  CREATE POLICY "Assinatura ativa para inserir" ON public.transacoes_externas AS RESTRICTIVE FOR INSERT TO authenticated
+    WITH CHECK ((SELECT public.minha_assinatura_ativa()));
+  CREATE POLICY "Assinatura ativa para alterar" ON public.transacoes_externas AS RESTRICTIVE FOR UPDATE TO authenticated
+    USING ((SELECT public.minha_assinatura_ativa()))
+    WITH CHECK ((SELECT public.minha_assinatura_ativa()));
+  GRANT SELECT, INSERT, UPDATE, DELETE ON public.transacoes_externas TO authenticated;
+
+  -- Conexões: o usuário vê e desconecta (apaga); o backend (agregador) cria e atualiza.
+  GRANT SELECT, DELETE ON public.conexoes_bancarias TO authenticated;
 END;
 $$;
 
@@ -233,8 +240,9 @@ $$;
 -- p_itens = [{id, categoria, categoria_personalizada?, descricao?}, ...]. Cada transação pendente do chamador
 -- vira uma receita (valor > 0) ou despesa (abs(valor)) paga, na data e na conta da transação, com
 -- forma_pagamento 'transferencia', origem importacao (ofx/csv) ou open_finance e o id externo; a transação
--- fica importada com o tipo e o id do lançamento. A trava (FOR UPDATE) e o status pendente garantem que nem
--- chamadas simultâneas nem o mesmo id repetido na lista criem dois lançamentos. Erro em um item desfaz tudo.
+-- fica importada com o tipo e o id do lançamento. A trava (FOR UPDATE), o status pendente e o lancamento_id
+-- vazio garantem que nem chamadas simultâneas, nem o mesmo id repetido na lista, nem uma transação que o dono
+-- voltou para pendente criem dois lançamentos. Erro em um item desfaz tudo.
 CREATE OR REPLACE FUNCTION public.confirmar_importacao(p_itens jsonb)
 RETURNS integer
 LANGUAGE plpgsql
@@ -268,9 +276,10 @@ BEGIN
       RAISE EXCEPTION 'Transação inválida na lista de importação.' USING ERRCODE = 'check_violation';
     END IF;
 
-    -- A RLS só mostra (e só trava) transações do próprio usuário. Já importada, ignorada ou alheia: pula.
+    -- A RLS só mostra (e só trava) transações do próprio usuário. Já importada (pelo status ou pelo
+    -- lancamento_id, que fica mesmo se o dono voltar o status para pendente), ignorada ou alheia: pula.
     SELECT * INTO v_transacao FROM public.transacoes_externas
-    WHERE id = (v_item ->> 'id')::uuid AND status = 'pendente'
+    WHERE id = (v_item ->> 'id')::uuid AND status = 'pendente' AND lancamento_id IS NULL
     FOR UPDATE;
     CONTINUE WHEN NOT FOUND;
 

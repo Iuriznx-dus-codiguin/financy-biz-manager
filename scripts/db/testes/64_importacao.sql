@@ -1,7 +1,8 @@
 -- Fase 1 (Tarefa 7): conexões bancárias, transações externas (área de revisão da importação de extrato e do
 -- Open Finance) e confirmar_importacao, como os roles da API.
 
--- (dados de teste, pelo backend) segundo perfil de A com uma conta; transação de B (sem assinatura)
+-- (dados de teste, pelo backend) segundo perfil de A com uma conta; transação de B (sem assinatura); conexões de A
+-- nos dois perfis (só o backend cria conexão)
 SET ROLE service_role;
 SELECT set_config('request.jwt.claim.sub', '', false),
        set_config('request.jwt.claim.role', 'service_role', false);
@@ -12,21 +13,39 @@ VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-2222-0000-0000-0000000
 INSERT INTO public.transacoes_externas (conta_id, provedor, id_externo, data, descricao, valor)
 SELECT id, 'ofx', 'B1', '2026-12-05', 'Depósito de B', 70
 FROM public.contas_financeiras WHERE dashboard_id = 'bbbbbbbb-1111-0000-0000-000000000002' AND principal;
+INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo, instituicao)
+VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-1111-0000-0000-000000000001', 'pluggy', 'item-a1', 'Nubank'),
+       ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-2222-0000-0000-000000000001', 'pluggy', 'item-a2', NULL);
 SELECT set_config('teste.principal_c', (SELECT id::text FROM public.contas_financeiras
                                         WHERE dashboard_id = 'cccccccc-1111-0000-0000-000000000003' AND principal), false),
-       set_config('teste.conta_perfil2_a', (SELECT id::text FROM public.contas_financeiras WHERE nome = 'Conta do perfil 2'), false);
+       set_config('teste.conta_perfil2_a', (SELECT id::text FROM public.contas_financeiras WHERE nome = 'Conta do perfil 2'), false),
+       set_config('teste.conexao_a1', (SELECT id::text FROM public.conexoes_bancarias WHERE item_id_externo = 'item-a1'), false),
+       set_config('teste.conexao_perfil2', (SELECT id::text FROM public.conexoes_bancarias WHERE item_id_externo = 'item-a2'), false);
 
--- Privilégios: RPC só para authenticated; tabelas com RLS, sem nada para anon e sem TRUNCATE
+-- Privilégios: RPC só para authenticated; tabelas com RLS, sem nada para anon e sem TRUNCATE; conexões só leitura e
+-- exclusão para authenticated (o par provedor + item é único no banco todo: quem o gravasse tomaria o de outra pessoa)
 DO $$ BEGIN
   IF has_function_privilege('anon', 'public.confirmar_importacao(jsonb)', 'EXECUTE')
      OR NOT has_function_privilege('authenticated', 'public.confirmar_importacao(jsonb)', 'EXECUTE') THEN
     RAISE EXCEPTION 'FALHA: privilégios de confirmar_importacao';
   END IF;
-  IF EXISTS (SELECT 1 FROM unnest(ARRAY['transacoes_externas', 'conexoes_bancarias']) t,
-                           unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p
-             WHERE NOT has_table_privilege('authenticated', 'public.' || t, p)
-                OR has_table_privilege('anon', 'public.' || t, p)) THEN
+  IF EXISTS (SELECT 1 FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p
+             WHERE NOT has_table_privilege('authenticated', 'public.transacoes_externas', p)
+                OR has_table_privilege('anon', 'public.transacoes_externas', p)
+                OR has_table_privilege('anon', 'public.conexoes_bancarias', p)) THEN
     RAISE EXCEPTION 'FALHA: privilégios das tabelas para authenticated/anon';
+  END IF;
+  IF NOT has_table_privilege('authenticated', 'public.conexoes_bancarias', 'SELECT')
+     OR NOT has_table_privilege('authenticated', 'public.conexoes_bancarias', 'DELETE')
+     OR has_any_column_privilege('authenticated', 'public.conexoes_bancarias', 'INSERT')
+     OR has_any_column_privilege('authenticated', 'public.conexoes_bancarias', 'UPDATE')
+     OR NOT has_table_privilege('service_role', 'public.conexoes_bancarias', 'INSERT')
+     OR NOT has_table_privilege('service_role', 'public.conexoes_bancarias', 'UPDATE') THEN
+    RAISE EXCEPTION 'FALHA: conexões bancárias deveriam ser só leitura e exclusão para authenticated e escrita do backend';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'conexoes_bancarias'
+             AND cmd IN ('INSERT', 'UPDATE', 'ALL')) THEN
+    RAISE EXCEPTION 'FALHA: policy de escrita em conexoes_bancarias sem privilégio que a use';
   END IF;
   IF has_table_privilege('authenticated', 'public.transacoes_externas', 'TRUNCATE')
      OR has_table_privilege('authenticated', 'public.conexoes_bancarias', 'TRUNCATE') THEN
@@ -58,7 +77,6 @@ DECLARE
   v_r public.receitas;
   v_d public.despesas;
   v_c public.conexoes_bancarias;
-  v_c2 uuid;
 BEGIN
   SELECT id INTO v_principal FROM public.contas_financeiras WHERE dashboard_id = v_dash AND principal;
   INSERT INTO public.contas_financeiras (user_id, dashboard_id, nome, tipo)
@@ -195,56 +213,52 @@ BEGIN
     RAISE EXCEPTION 'FALHA: F1 confirmada de novo (devolveu %, receitas %)', v_criados,
       (SELECT count(*) FROM public.receitas WHERE id_externo = 'F1');
   END IF;
+  -- o dono pode voltar o status de F1 para pendente (a RLS deixa), mas o lancamento_id a mantém importada
+  UPDATE public.transacoes_externas SET status = 'pendente' WHERE id = v_f1;
+  IF NOT FOUND THEN RAISE EXCEPTION 'FALHA: A não voltou F1 para pendente'; END IF;
+  v_criados := public.confirmar_importacao(jsonb_build_array(jsonb_build_object('id', v_f1, 'categoria', 'vendas')));
+  IF v_criados IS DISTINCT FROM 0 OR (SELECT count(*) FROM public.receitas WHERE id_externo = 'F1') <> 1 THEN
+    RAISE EXCEPTION 'FALHA: F1 voltada para pendente foi importada de novo (devolveu %, receitas %)', v_criados,
+      (SELECT count(*) FROM public.receitas WHERE id_externo = 'F1');
+  END IF;
 
-  -- conexões bancárias
-  INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo, instituicao)
-  VALUES (auth.uid(), v_dash, 'pluggy', 'item-a1', 'Nubank') RETURNING * INTO v_c;
-  IF v_c.status <> 'ativa' OR v_c.ultimo_sync IS NOT NULL OR v_c.consentimento_expira_em IS NOT NULL THEN
-    RAISE EXCEPTION 'FALHA: conexão nova %', v_c;
+  -- conexões bancárias: A lê a sua (criada pelo backend), mas não cria nem altera conexão
+  SELECT * INTO v_c FROM public.conexoes_bancarias WHERE id = current_setting('teste.conexao_a1')::uuid;
+  IF v_c.id IS NULL OR v_c.status <> 'ativa' OR v_c.instituicao IS DISTINCT FROM 'Nubank'
+     OR v_c.ultimo_sync IS NOT NULL OR v_c.consentimento_expira_em IS NOT NULL THEN
+    RAISE EXCEPTION 'FALHA: A não lê a própria conexão como o backend a criou %', v_c;
   END IF;
   BEGIN
-    INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo, status)
-    VALUES (auth.uid(), v_dash, 'pluggy', 'item-a9', 'pausada');
-    RAISE EXCEPTION 'FALHA: status de conexão inválido aceito';
-  EXCEPTION WHEN check_violation THEN
-    IF SQLERRM NOT LIKE '%conexoes_bancarias_status_check%' THEN RAISE; END IF;
+    INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo)
+    VALUES (auth.uid(), v_dash, 'pluggy', 'item-a9');
+    RAISE EXCEPTION 'FALHA: A criou conexão bancária (só o backend cria)';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM NOT LIKE 'permission denied for table conexoes_bancarias%' THEN RAISE; END IF;
   END;
   BEGIN
-    INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo)
-    VALUES (auth.uid(), v_dash, 'pluggy', 'item-a1');
-    RAISE EXCEPTION 'FALHA: mesmo item do provedor conectado duas vezes';
-  EXCEPTION WHEN unique_violation THEN NULL;
+    UPDATE public.conexoes_bancarias SET status = 'expirada', ultimo_sync = now() WHERE id = v_c.id;
+    RAISE EXCEPTION 'FALHA: A alterou a conexão bancária (só o backend altera)';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM NOT LIKE 'permission denied for table conexoes_bancarias%' THEN RAISE; END IF;
   END;
-  BEGIN
-    INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo)
-    VALUES (auth.uid(), 'cccccccc-1111-0000-0000-000000000003', 'pluggy', 'item-a8');
-    RAISE EXCEPTION 'FALHA: A criou conexão no perfil de C';
-  EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM NOT LIKE 'Perfil não encontrado para esta conexão%' THEN RAISE; END IF;
-  END;
+  IF (SELECT (status, ultimo_sync) FROM public.conexoes_bancarias WHERE id = v_c.id)
+       IS DISTINCT FROM ('ativa'::text, NULL::timestamptz) THEN
+    RAISE EXCEPTION 'FALHA: a conexão mudou depois das tentativas de A';
+  END IF;
+  -- a conta de A pode ser vinculada à conexão do mesmo perfil, não à de outro perfil
   UPDATE public.contas_financeiras SET conexao_id = v_c.id WHERE id = v_conta;
   IF (SELECT conexao_id FROM public.contas_financeiras WHERE id = v_conta) IS DISTINCT FROM v_c.id THEN
     RAISE EXCEPTION 'FALHA: conta não ficou vinculada à conexão';
   END IF;
-  INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo)
-  VALUES (auth.uid(), v_dash2, 'pluggy', 'item-a2') RETURNING id INTO v_c2;
-  PERFORM set_config('teste.conexao_perfil2', v_c2::text, false);
   BEGIN
-    UPDATE public.contas_financeiras SET conexao_id = v_c2 WHERE id = v_conta;
+    UPDATE public.contas_financeiras SET conexao_id = current_setting('teste.conexao_perfil2')::uuid WHERE id = v_conta;
     RAISE EXCEPTION 'FALHA: conta vinculada à conexão de outro perfil';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM NOT LIKE 'A conexão bancária precisa ser do mesmo perfil da conta%' THEN RAISE; END IF;
   END;
-  BEGIN
-    UPDATE public.conexoes_bancarias SET dashboard_id = v_dash2 WHERE id = v_c.id;
-    RAISE EXCEPTION 'FALHA: conexão mudou de perfil';
-  EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM NOT LIKE 'Uma conexão bancária não pode mudar de perfil%' THEN RAISE; END IF;
-  END;
-  UPDATE public.conexoes_bancarias SET status = 'expirada', ultimo_sync = now() WHERE id = v_c.id;
-  IF NOT FOUND THEN RAISE EXCEPTION 'FALHA: A não atualizou a própria conexão'; END IF;
-  -- apagar a conexão desvincula a conta
+  -- apagar (desconectar) a própria conexão é permitido e desvincula a conta
   DELETE FROM public.conexoes_bancarias WHERE id = v_c.id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'FALHA: A não apagou a própria conexão'; END IF;
   IF (SELECT conexao_id FROM public.contas_financeiras WHERE id = v_conta) IS NOT NULL THEN
     RAISE EXCEPTION 'FALHA: conta ficou presa à conexão apagada';
   END IF;
@@ -270,6 +284,8 @@ BEGIN
   IF FOUND THEN RAISE EXCEPTION 'FALHA: C alterou a transação de A'; END IF;
   DELETE FROM public.transacoes_externas WHERE id = v_f3;
   IF FOUND THEN RAISE EXCEPTION 'FALHA: C apagou a transação de A'; END IF;
+  DELETE FROM public.conexoes_bancarias WHERE id = current_setting('teste.conexao_perfil2')::uuid;
+  IF FOUND THEN RAISE EXCEPTION 'FALHA: C apagou a conexão de A'; END IF;
   BEGIN
     INSERT INTO public.transacoes_externas (conta_id, provedor, id_externo, data, descricao, valor)
     VALUES (v_conta_a, 'ofx', 'C1', '2026-12-01', 'Na conta de A', 1);
@@ -424,8 +440,9 @@ BEGIN
   BEGIN
     INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo)
     VALUES (auth.uid(), v_dash, 'pluggy', 'item-b1');
-    RAISE EXCEPTION 'FALHA: B criou conexão sem assinatura';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
+    RAISE EXCEPTION 'FALHA: B criou conexão';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM NOT LIKE 'permission denied for table conexoes_bancarias%' THEN RAISE; END IF;
   END;
   UPDATE public.transacoes_externas SET status = 'ignorada' WHERE id = v_b1;
   IF FOUND THEN RAISE EXCEPTION 'FALHA: B alterou transação sem assinatura'; END IF;
@@ -440,7 +457,8 @@ BEGIN
   END IF;
 END $$;
 
--- Backend (futuro agregador): dono e perfil vêm da conta; dono trocado é recusado; apagar o perfil leva tudo
+-- Backend (futuro agregador): dono e perfil vêm da conta; dono trocado é recusado; cria e atualiza conexões com as
+-- regras da tabela; apagar o perfil leva tudo
 RESET ROLE; SET ROLE service_role;
 SELECT set_config('request.jwt.claim.sub', '', false),
        set_config('request.jwt.claim.role', 'service_role', false);
@@ -448,7 +466,9 @@ DO $$
 DECLARE
   v_dash2 constant uuid := 'aaaaaaaa-2222-0000-0000-000000000001';
   v_conta_perfil2 constant uuid := current_setting('teste.conta_perfil2_a')::uuid;
+  v_conexao2 constant uuid := current_setting('teste.conexao_perfil2')::uuid;
   v_t public.transacoes_externas;
+  v_c public.conexoes_bancarias;
 BEGIN
   INSERT INTO public.transacoes_externas (conta_id, provedor, id_externo, data, descricao, valor)
   VALUES (v_conta_perfil2, 'pluggy', 'P9', '2026-12-08', 'PIX ENVIADO', -12.5) RETURNING * INTO v_t;
@@ -462,7 +482,44 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM NOT LIKE 'A conta da transação não pertence a este perfil%' THEN RAISE; END IF;
   END;
-  UPDATE public.contas_financeiras SET conexao_id = current_setting('teste.conexao_perfil2')::uuid WHERE id = v_conta_perfil2;
+
+  -- conexões: status válido, um item do provedor uma vez só, perfil do próprio dono e sem mudar de perfil
+  INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo, instituicao)
+  VALUES ('aaaaaaaa-0000-0000-0000-000000000001', v_dash2, 'pluggy', 'item-a3', 'Itaú') RETURNING * INTO v_c;
+  IF v_c.status <> 'ativa' OR v_c.ultimo_sync IS NOT NULL OR v_c.consentimento_expira_em IS NOT NULL THEN
+    RAISE EXCEPTION 'FALHA: conexão nova pelo backend %', v_c;
+  END IF;
+  BEGIN
+    INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo, status)
+    VALUES ('aaaaaaaa-0000-0000-0000-000000000001', v_dash2, 'pluggy', 'item-a9', 'pausada');
+    RAISE EXCEPTION 'FALHA: status de conexão inválido aceito';
+  EXCEPTION WHEN check_violation THEN
+    IF SQLERRM NOT LIKE '%conexoes_bancarias_status_check%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo)
+    VALUES ('cccccccc-0000-0000-0000-000000000003', 'cccccccc-1111-0000-0000-000000000003', 'pluggy', 'item-a2');
+    RAISE EXCEPTION 'FALHA: mesmo item do provedor conectado duas vezes';
+  EXCEPTION WHEN unique_violation THEN
+    IF SQLERRM NOT LIKE '%conexoes_bancarias_provedor_item_key%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    INSERT INTO public.conexoes_bancarias (user_id, dashboard_id, provedor, item_id_externo)
+    VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'cccccccc-1111-0000-0000-000000000003', 'pluggy', 'item-a8');
+    RAISE EXCEPTION 'FALHA: conexão de A no perfil de C';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'Perfil não encontrado para esta conexão%' THEN RAISE; END IF;
+  END;
+  BEGIN
+    UPDATE public.conexoes_bancarias SET dashboard_id = 'aaaaaaaa-1111-0000-0000-000000000001' WHERE id = v_conexao2;
+    RAISE EXCEPTION 'FALHA: conexão mudou de perfil';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM NOT LIKE 'Uma conexão bancária não pode mudar de perfil%' THEN RAISE; END IF;
+  END;
+  UPDATE public.conexoes_bancarias SET status = 'expirada', ultimo_sync = now() WHERE id = v_conexao2;
+  IF NOT FOUND THEN RAISE EXCEPTION 'FALHA: backend não atualizou a conexão'; END IF;
+
+  UPDATE public.contas_financeiras SET conexao_id = v_conexao2 WHERE id = v_conta_perfil2;
   IF NOT FOUND THEN RAISE EXCEPTION 'FALHA: backend não vinculou a conta do perfil 2 à conexão'; END IF;
 
   DELETE FROM public.user_dashboards WHERE id = v_dash2;
