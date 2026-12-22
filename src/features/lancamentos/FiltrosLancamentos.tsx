@@ -49,7 +49,8 @@ export function FiltrosLancamentos({ filtro, aoMudar, contas, categorias, rotulo
       {filtro.todoPeriodo ? (
         // Aberto por um alerta ou pelo "Ver todas" do Início: sem limite de mês, com volta para o mês atual.
         <div role="group" aria-labelledby="filtro-periodo" className="space-y-2">
-          <p id="filtro-periodo" className="text-sm font-medium leading-none">Período</p>
+          {/* span (inline, como o Label dos outros campos) para o título ficar na mesma altura. */}
+          <span id="filtro-periodo" className="text-sm font-medium leading-none">Período</span>
           <div className="flex gap-2">
             <p className="flex h-11 min-w-0 flex-1 items-center rounded-md border bg-muted/40 px-3 text-sm sm:h-10">
               Todo o período
