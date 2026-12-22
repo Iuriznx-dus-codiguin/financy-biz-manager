@@ -12,8 +12,7 @@ export interface TourStep {
 export type TourId =
   | 'general'
   | 'dashboard'
-  | 'receitas'
-  | 'despesas'
+  | 'lancamentos'
   | 'categorias'
   | 'metas'
   | 'relatorios'
@@ -57,19 +56,11 @@ const generalDesktop: TourStep[] = [
     position: 'right',
   },
   {
-    id: 'g-receitas',
-    target: '[data-tutorial="nav-receitas"]',
-    title: '💰 Receitas',
+    id: 'g-lancamentos',
+    target: '[data-tutorial="nav-lancamentos"]',
+    title: '💸 Lançamentos',
     content:
-      'Onde você registra todas as entradas (salário, vendas, freelas). Clique no item para abrir e use o botão de novo lançamento.',
-    position: 'right',
-  },
-  {
-    id: 'g-despesas',
-    target: '[data-tutorial="nav-despesas"]',
-    title: '💸 Despesas',
-    content:
-      'Lance seus gastos por categoria, fornecedor e forma de pagamento. Marque como recorrente para gerar automaticamente.',
+      'Entradas e gastos na mesma lista, com filtros, parcelas, recorrência e "marcar como pago". Use o botão de novo lançamento para registrar.',
     position: 'right',
   },
   {
@@ -167,9 +158,9 @@ const generalMobile: TourStep[] = [
   {
     id: 'gm-fluxo-info',
     target: null,
-    title: '💰 Receitas e 💸 Despesas',
+    title: '💸 Lançamentos',
     content:
-      'Pelo menu lateral você acessa Receitas (entradas) e Despesas (gastos). O botão de novo lançamento em cada tela registra novas transações.',
+      'Pelo menu lateral você acessa Lançamentos, com entradas e gastos na mesma lista. O botão de novo lançamento registra novas transações.',
     position: 'center',
   },
   {
@@ -236,49 +227,26 @@ const sectionTours: Record<Exclude<TourId, 'general'>, TourStep[]> = {
       position: 'bottom',
     },
   ],
-  receitas: [
+  lancamentos: [
     {
-      id: 'receitas-add',
-      target: '[data-tutorial="add-receita-btn"]',
-      title: 'Registre suas entradas',
-      content: 'Clique para adicionar uma receita: valor, data, categoria e (opcional) cliente.',
+      id: 'lancamentos-add',
+      target: '[data-tutorial="add-lancamento-btn"]',
+      title: 'Registre entradas e gastos',
+      content: 'Informe valor, descrição, categoria, data e conta. Em "Mais opções" ficam parcelas, recorrência e competência.',
       position: 'bottom',
     },
     {
-      id: 'receitas-filter',
-      target: '[data-tutorial="filter-receitas"]',
-      title: 'Filtre por período',
-      content: 'Veja receitas de hoje, da semana, do mês ou de um período personalizado.',
+      id: 'lancamentos-filter',
+      target: '[data-tutorial="filter-lancamentos"]',
+      title: 'Filtre a lista',
+      content: 'Escolha o mês e filtre por tipo, situação (pendentes e vencidas), conta, categoria ou busca.',
       position: 'bottom',
     },
     {
-      id: 'receitas-tip',
+      id: 'lancamentos-tip',
       target: null,
-      title: 'Edite com 1 clique',
-      content: 'Qualquer receita da lista pode ser editada ou marcada como paga/pendente.',
-      position: 'center',
-    },
-  ],
-  despesas: [
-    {
-      id: 'despesas-add',
-      target: '[data-tutorial="add-despesa-btn"]',
-      title: 'Registre seus gastos',
-      content: 'Adicione despesas com categoria, fornecedor e forma de pagamento.',
-      position: 'bottom',
-    },
-    {
-      id: 'despesas-filter',
-      target: '[data-tutorial="filter-despesas"]',
-      title: 'Despesas recorrentes',
-      content: 'Marque uma despesa como recorrente (aluguel, assinaturas) e ela será lançada todo mês automaticamente.',
-      position: 'bottom',
-    },
-    {
-      id: 'despesas-tip',
-      target: null,
-      title: 'Tudo agrupado por categoria',
-      content: 'Suas despesas alimentam os gráficos do painel e os insights da IA.',
+      title: 'Contas a pagar e a receber',
+      content: 'Lançamentos pendentes aparecem com o selo "Pendente" ou "Vencida". Use "Marcar como pago" com a data e a conta.',
       position: 'center',
     },
   ],

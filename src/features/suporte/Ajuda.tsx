@@ -22,8 +22,7 @@ const Ajuda = () => {
   // and falls back to the centered "floating box" mode.
   const tourRouteSection: Record<Exclude<TourId, 'general'>, string> = {
     dashboard: 'dashboard',
-    receitas: 'receitas',
-    despesas: 'despesas',
+    lancamentos: 'lancamentos',
     categorias: 'categorias',
     metas: 'metas',
     relatorios: 'relatorios',
@@ -357,27 +356,13 @@ const Ajuda = () => {
             <Button 
               variant="outline" 
               className="w-full justify-start h-auto py-4"
-              onClick={() => restartTutorial('receitas')}
+              onClick={() => restartTutorial('lancamentos')}
             >
               <div className="flex items-center gap-3">
                 <TrendingUp className="w-5 h-5 text-success" />
                 <div className="text-left">
-                  <div className="font-semibold">Receitas</div>
-                  <div className="text-xs text-muted-foreground">Registrar entradas</div>
-                </div>
-              </div>
-            </Button>
-
-            <Button 
-              variant="outline" 
-              className="w-full justify-start h-auto py-4"
-              onClick={() => restartTutorial('despesas')}
-            >
-              <div className="flex items-center gap-3">
-                <TrendingDown className="w-5 h-5 text-destructive" />
-                <div className="text-left">
-                  <div className="font-semibold">Despesas</div>
-                  <div className="text-xs text-muted-foreground">Registrar saídas</div>
+                  <div className="font-semibold">Lançamentos</div>
+                  <div className="text-xs text-muted-foreground">Entradas e gastos</div>
                 </div>
               </div>
             </Button>

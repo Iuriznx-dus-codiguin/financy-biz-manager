@@ -1,0 +1,108 @@
+// Filtro, agrupamento por dia e estado na URL da tela de Lançamentos. Funções puras (testadas em filtro.test.ts).
+import type { Lancamento } from '@/features/financeiro/modelo';
+import { deCentavos, paraCentavos } from '@/shared/lib/dinheiro';
+import { ehDataISO, fimDoMes, inicioDoMes } from '@/shared/lib/datas';
+
+export interface FiltroLancamentos {
+  tipo?: 'receita' | 'despesa';
+  situacao?: 'paga' | 'pendente' | 'vencida';
+  contaId?: string;
+  /** Slug do catálogo ou nome da categoria personalizada. */
+  categoria?: string;
+  /** Início e fim do período, inclusivos (AAAA-MM-DD). */
+  inicio: string;
+  fim: string;
+  busca?: string;
+}
+
+/** Minúsculas e sem acento, para a busca. */
+const normalizar = (texto: string): string => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/**
+ * Aplica o filtro. "Vencida" = pendente com data anterior a hoje. Lançamento sem conta pertence à principal
+ * (é para onde o banco o leva), então o filtro pela principal também o inclui.
+ */
+export function filtrarLancamentos(
+  ls: Lancamento[], f: FiltroLancamentos, hoje: string, contaPrincipalId?: string | null,
+): Lancamento[] {
+  const termo = f.busca ? normalizar(f.busca) : '';
+  return ls.filter((l) => {
+    if (l.data < f.inicio || l.data > f.fim) return false;
+    if (f.tipo && l.tipo !== f.tipo) return false;
+    if (f.situacao === 'paga' && l.status !== 'paga') return false;
+    if (f.situacao === 'pendente' && l.status !== 'pendente') return false;
+    if (f.situacao === 'vencida' && !(l.status === 'pendente' && l.data < hoje)) return false;
+    if (f.contaId) {
+      const conta = l.contaId ?? contaPrincipalId ?? null;
+      if (conta !== f.contaId) return false;
+    }
+    if (f.categoria && l.categoria !== f.categoria && l.categoriaPersonalizada !== f.categoria) return false;
+    if (termo) {
+      const alvo = normalizar([l.descricao, l.contraparte, l.categoria, l.categoriaPersonalizada].filter(Boolean).join(' '));
+      if (!alvo.includes(termo)) return false;
+    }
+    return true;
+  });
+}
+
+export interface GrupoDoDia {
+  data: string;
+  itens: Lancamento[];
+  /** Entradas menos saídas do dia, em centavos. */
+  saldoDoDia: number;
+}
+
+/** Agrupa por data (mais recente primeiro); dentro do dia mantém a ordem recebida. */
+export function agruparPorDia(ls: Lancamento[]): GrupoDoDia[] {
+  const grupos = new Map<string, GrupoDoDia>();
+  for (const l of ls) {
+    const grupo = grupos.get(l.data) ?? { data: l.data, itens: [], saldoDoDia: 0 };
+    grupo.itens.push(l);
+    grupo.saldoDoDia += (l.tipo === 'receita' ? 1 : -1) * paraCentavos(l.valor);
+    grupos.set(l.data, grupo);
+  }
+  return [...grupos.values()].sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+}
+
+/** Entradas, saídas e resultado (reais) do que está na lista. */
+export function resumoDoFiltro(ls: Lancamento[]): { entradas: number; saidas: number; resultado: number } {
+  let entradas = 0;
+  let saidas = 0;
+  for (const l of ls) {
+    if (l.tipo === 'receita') entradas += paraCentavos(l.valor);
+    else saidas += paraCentavos(l.valor);
+  }
+  return { entradas: deCentavos(entradas), saidas: deCentavos(saidas), resultado: deCentavos(entradas - saidas) };
+}
+
+const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Lê o filtro da URL (`tipo`, `situacao`, `conta`, `categoria`, `busca`, `mes=AAAA-MM`); sem mês, o de hoje. */
+export function filtroDaUrl(params: URLSearchParams, hoje: string): FiltroLancamentos {
+  const mes = params.get('mes');
+  const dia1 = mes && MES.test(mes) ? `${mes}-01` : inicioDoMes(hoje);
+  const f: FiltroLancamentos = { inicio: dia1, fim: fimDoMes(dia1) };
+  const tipo = params.get('tipo');
+  if (tipo === 'receita' || tipo === 'despesa') f.tipo = tipo;
+  const situacao = params.get('situacao');
+  if (situacao === 'paga' || situacao === 'pendente' || situacao === 'vencida') f.situacao = situacao;
+  const conta = params.get('conta');
+  if (conta) f.contaId = conta;
+  const categoria = params.get('categoria');
+  if (categoria) f.categoria = categoria;
+  const busca = params.get('busca');
+  if (busca?.trim()) f.busca = busca;
+  return f;
+}
+
+/** Inverso de `filtroDaUrl`: o período vai como o mês de `inicio`; só entra o que foi filtrado. */
+export function urlDoFiltro(f: FiltroLancamentos): URLSearchParams {
+  const params = new URLSearchParams();
+  if (f.tipo) params.set('tipo', f.tipo);
+  if (f.situacao) params.set('situacao', f.situacao);
+  if (f.contaId) params.set('conta', f.contaId);
+  if (f.categoria) params.set('categoria', f.categoria);
+  if (ehDataISO(f.inicio)) params.set('mes', f.inicio.slice(0, 7));
+  if (f.busca?.trim()) params.set('busca', f.busca);
+  return params;
+}

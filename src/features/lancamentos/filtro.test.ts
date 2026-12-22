@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import type { Lancamento } from '@/features/financeiro/modelo';
+import { agruparPorDia, filtrarLancamentos, filtroDaUrl, urlDoFiltro, type FiltroLancamentos } from './filtro';
+
+const base: Lancamento = {
+  id: 1, tipo: 'despesa', descricao: 'Mercado', valor: 50, categoria: 'alimentacao', categoriaPersonalizada: null,
+  data: '2026-12-10', dataPagamento: '2026-12-10', competencia: '2026-12-01', status: 'paga', contaId: 'c1',
+  contraparte: null, formaPagamento: 'pix', origem: 'app', parcela: null, recorrente: false, tipoRecorrencia: null,
+  statusRecorrencia: null, dashboardId: 'd1',
+};
+const lanc = (extra: Partial<Lancamento>): Lancamento => ({ ...base, ...extra });
+
+const HOJE = '2026-12-17';
+const filtro: FiltroLancamentos = { inicio: '2026-12-01', fim: '2026-12-31' };
+
+describe('filtrarLancamentos', () => {
+  const lista = [
+    lanc({ id: 1, tipo: 'receita', descricao: 'Salário', valor: 3000, categoria: 'salario' }),
+    lanc({ id: 2, descricao: 'Aluguel', status: 'pendente', dataPagamento: null, data: '2026-12-05' }),
+    lanc({ id: 3, descricao: 'Internet', status: 'pendente', dataPagamento: null, data: '2026-12-20' }),
+    lanc({ id: 4, descricao: 'Café da manhã', data: '2026-12-17' }),
+    lanc({ id: 5, descricao: 'Antigo', data: '2026-11-30' }),
+  ];
+  const ids = (ls: Lancamento[]) => ls.map((l) => l.id);
+
+  it('respeita o período, inclusive nas pontas', () => {
+    expect(ids(filtrarLancamentos(lista, filtro, HOJE))).toEqual([1, 2, 3, 4]);
+    expect(ids(filtrarLancamentos(lista, { inicio: '2026-12-05', fim: '2026-12-17' }, HOJE))).toEqual([1, 2, 4]);
+  });
+
+  it('filtra por tipo', () => {
+    expect(ids(filtrarLancamentos(lista, { ...filtro, tipo: 'receita' }, HOJE))).toEqual([1]);
+  });
+
+  it('"vencida" é pendente com data anterior a hoje; "pendente" inclui as que ainda vão vencer', () => {
+    expect(ids(filtrarLancamentos(lista, { ...filtro, situacao: 'vencida' }, HOJE))).toEqual([2]);
+    expect(ids(filtrarLancamentos(lista, { ...filtro, situacao: 'pendente' }, HOJE))).toEqual([2, 3]);
+    expect(ids(filtrarLancamentos(lista, { ...filtro, situacao: 'paga' }, HOJE))).toEqual([1, 4]);
+  });
+
+  it('pendente com vencimento hoje não é vencida', () => {
+    const l = [lanc({ id: 9, status: 'pendente', dataPagamento: null, data: HOJE })];
+    expect(filtrarLancamentos(l, { ...filtro, situacao: 'vencida' }, HOJE)).toEqual([]);
+  });
+
+  it('busca ignora maiúsculas e acentos e olha descrição, contraparte e categoria', () => {
+    expect(ids(filtrarLancamentos(lista, { ...filtro, busca: 'CAFE' }, HOJE))).toEqual([4]);
+    const l = [lanc({ id: 8, descricao: 'Pedido', contraparte: 'Padaria São João' })];
+    expect(ids(filtrarLancamentos(l, { ...filtro, busca: 'sao joao' }, HOJE))).toEqual([8]);
+    expect(ids(filtrarLancamentos(l, { ...filtro, busca: '   ' }, HOJE))).toEqual([8]);
+  });
+
+  it('filtra por categoria (slug ou personalizada)', () => {
+    const l = [
+      lanc({ id: 1, categoria: 'alimentacao' }),
+      lanc({ id: 2, categoria: 'outros', categoriaPersonalizada: 'Pets' }),
+    ];
+    expect(ids(filtrarLancamentos(l, { ...filtro, categoria: 'alimentacao' }, HOJE))).toEqual([1]);
+    expect(ids(filtrarLancamentos(l, { ...filtro, categoria: 'Pets' }, HOJE))).toEqual([2]);
+  });
+
+  it('filtro pela conta principal inclui os sem conta; por outra conta, não', () => {
+    const l = [lanc({ id: 1, contaId: 'principal' }), lanc({ id: 2, contaId: null }), lanc({ id: 3, contaId: 'outra' })];
+    expect(ids(filtrarLancamentos(l, { ...filtro, contaId: 'principal' }, HOJE, 'principal'))).toEqual([1, 2]);
+    expect(ids(filtrarLancamentos(l, { ...filtro, contaId: 'outra' }, HOJE, 'principal'))).toEqual([3]);
+    expect(ids(filtrarLancamentos(l, { ...filtro, contaId: 'principal' }, HOJE))).toEqual([1]);
+  });
+});
+
+describe('agruparPorDia', () => {
+  it('ordena do dia mais recente para o mais antigo e soma o dia em centavos', () => {
+    const grupos = agruparPorDia([
+      lanc({ id: 1, data: '2026-12-10', valor: 0.1 }),
+      lanc({ id: 2, data: '2026-12-12', tipo: 'receita', valor: 100 }),
+      lanc({ id: 3, data: '2026-12-10', tipo: 'receita', valor: 0.2 }),
+      lanc({ id: 4, data: '2026-12-12', valor: 30.5 }),
+    ]);
+    expect(grupos.map((g) => g.data)).toEqual(['2026-12-12', '2026-12-10']);
+    expect(grupos[0].saldoDoDia).toBe(6950);
+    expect(grupos[1].saldoDoDia).toBe(10); // 0,20 - 0,10, sem erro de ponto flutuante
+    expect(grupos[0].itens.map((l) => l.id)).toEqual([2, 4]);
+  });
+
+  it('lista vazia não gera grupos', () => {
+    expect(agruparPorDia([])).toEqual([]);
+  });
+});
+
+describe('filtroDaUrl / urlDoFiltro', () => {
+  it('vai e volta sem perder nada', () => {
+    const f: FiltroLancamentos = {
+      tipo: 'despesa', situacao: 'vencida', contaId: 'abc', categoria: 'alimentacao',
+      inicio: '2026-02-01', fim: '2026-02-28', busca: 'café',
+    };
+    expect(filtroDaUrl(urlDoFiltro(f), HOJE)).toEqual(f);
+  });
+
+  it('mes=2026-02 vira o mês inteiro, inclusive bissexto', () => {
+    expect(filtroDaUrl(new URLSearchParams('mes=2026-02'), HOJE)).toEqual({ inicio: '2026-02-01', fim: '2026-02-28' });
+    expect(filtroDaUrl(new URLSearchParams('mes=2028-02'), HOJE)).toEqual({ inicio: '2028-02-01', fim: '2028-02-29' });
+  });
+
+  it('sem parâmetros usa o mês de hoje; valores inválidos são ignorados', () => {
+    expect(filtroDaUrl(new URLSearchParams(), HOJE)).toEqual({ inicio: '2026-12-01', fim: '2026-12-31' });
+    expect(filtroDaUrl(new URLSearchParams('tipo=x&situacao=y&mes=2026-13'), HOJE)).toEqual({ inicio: '2026-12-01', fim: '2026-12-31' });
+  });
+
+  it('só grava na URL o que foi filtrado (o mês sempre)', () => {
+    expect(urlDoFiltro({ inicio: '2026-12-01', fim: '2026-12-31' }).toString()).toBe('mes=2026-12');
+    expect(filtroDaUrl(new URLSearchParams('tipo=receita&situacao=pendente&conta=c1'), HOJE))
+      .toEqual({ tipo: 'receita', situacao: 'pendente', contaId: 'c1', inicio: '2026-12-01', fim: '2026-12-31' });
+  });
+});

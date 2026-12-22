@@ -57,6 +57,13 @@ describe('paraLinha', () => {
     expect(recorrente).toMatchObject({ recorrente: true, tipo_recorrencia: 'mensal', status_recorrencia: 'pendente' });
   });
 
+  it('envia proxima_data só quando informada (null encerra a recorrência)', () => {
+    expect(paraLinha(novo)).not.toHaveProperty('proxima_data');
+    expect(paraLinha({ ...novo, recorrente: true, tipoRecorrencia: 'mensal', statusRecorrencia: 'paga', proximaData: '2027-01-10' }))
+      .toMatchObject({ proxima_data: '2027-01-10' });
+    expect(paraLinha({ ...novo, proximaData: null })).toMatchObject({ proxima_data: null });
+  });
+
   it('omite a conta quando não foi escolhida (o gatilho usa a principal)', () => {
     expect(paraLinha({ ...novo, contaId: null })).not.toHaveProperty('conta_id');
   });

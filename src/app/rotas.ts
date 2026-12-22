@@ -16,8 +16,7 @@ export interface MenuItem {
 // Mapeamento de seção para rota
 export const SECTION_TO_ROUTE: Record<string, string> = {
   'painel': '/dashboard',
-  'receitas': '/receitas',
-  'despesas': '/despesas',
+  'lancamentos': '/lancamentos',
   'contas': '/contas',
   'categorias': '/categorias',
   'impostos': '/impostos',
@@ -46,8 +45,7 @@ export const BUSINESS_ONLY_SECTIONS = ['equipe', 'fechamento'] as const;
 // Menu items compartilhados entre AppSidebar e MobileSidebar
 export const MENU_ITEMS: MenuItem[] = [
   { id: 'painel', label: 'Painel', businessOnly: false },
-  { id: 'receitas', label: 'Receitas', labelPessoal: 'Entradas', businessOnly: false },
-  { id: 'despesas', label: 'Despesas', labelPessoal: 'Gastos', businessOnly: false },
+  { id: 'lancamentos', label: 'Lançamentos', businessOnly: false },
   { id: 'contas', label: 'Contas e cartões', businessOnly: false },
   { id: 'categorias', label: 'Categorias', businessOnly: false },
   { id: 'impostos', label: 'Impostos e Taxas', labelPessoal: 'Contas e Compromissos', businessOnly: false },

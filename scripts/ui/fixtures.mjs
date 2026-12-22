@@ -77,13 +77,15 @@ export function criarFixtures(hoje) {
   const receitas = [
     receita({ descricao: 'Vendas da semana', valor: 5200, data: dia(hoje, -9), conta_id: CONTA.principal, cliente: 'Clientes diversos' }),
     receita({ descricao: 'Serviço de consultoria', valor: 1800, data: dia(hoje, 7), status: 'pendente', conta_id: CONTA.principal, cliente: 'Studio Aurora' }),
-    receita({ descricao: 'Venda lançada pelo WhatsApp', valor: 150, data: dia(hoje, -2), origem: 'whatsapp' }),
+    receita({ descricao: 'Venda lançada pelo WhatsApp', valor: 150, data: dia(hoje, -2), origem: 'whatsapp', categoria: 'vendas-balcao-xyz' }),
   ];
   const despesas = [
     despesa({ descricao: 'Aluguel da sala', valor: 1800, data: dia(hoje, -8), conta_id: CONTA.principal, categoria: 'aluguel', fornecedor: 'Imobiliária Centro' }),
     despesa({ descricao: 'Mercado do escritório', valor: 320, data: dia(hoje, 3), status: 'pendente', conta_id: CONTA.principal, categoria: 'alimentacao' }),
     despesa({ descricao: 'Software de gestão', valor: 450, data: dia(hoje, -5), conta_id: CONTA.digital, categoria: 'tecnologia' }),
     despesa({ descricao: 'Almoço com cliente (WhatsApp)', valor: 38.9, data: dia(hoje, -1), origem: 'whatsapp', categoria: 'alimentacao' }),
+    despesa({ descricao: 'Conta de luz (vencida)', valor: 210.4, data: dia(hoje, -4), status: 'pendente', conta_id: CONTA.principal, categoria: 'energia-agua-internet' }),
+    despesa({ descricao: 'Curso online (2/6)', valor: 150, data: dia(hoje, -3), conta_id: CONTA.cartao, forma_pagamento: 'cartao_credito', categoria: 'tecnologia', parcela_numero: 2, parcela_total: 6, grupo_parcelamento: '66666666-6666-4666-8666-666666666666' }),
     // Cartão: duas compras na fatura que já fechou, uma de hoje na atual e um parcelado em 3x.
     despesa({ descricao: 'Material de escritório', valor: 420, data: dia(mesAnterior, 1), conta_id: CONTA.cartao, forma_pagamento: 'cartao_credito', categoria: 'outros' }),
     despesa({ descricao: 'Anúncios online', valor: 180, data: dia(mesAnterior, 1), conta_id: CONTA.cartao, forma_pagamento: 'cartao_credito', categoria: 'marketing' }),
@@ -118,8 +120,8 @@ export function criarFixtures(hoje) {
       salary_range: null, saldo_conta: 0, saldo_carteira: 0, receita_extra: 0, dividas_atuais: 0, how_did_you_know: 'indicacao',
       termos_aceitos: true, created_at: agora,
     }],
-    payment_notifications: [], section_tutorials: [], impostos: [], metas: [], equipe_membros: [],
-    contas_financeiras, transferencias, receitas, despesas,
+    payment_notifications: [], section_tutorials: ['business:lancamentos', 'business:dashboard'].map((n) => ({ section_name: n, user_id: USUARIO_ID })), impostos: [], metas: [], equipe_membros: [],
+    contas_financeiras, transferencias, receitas, despesas, categorias_personalizadas: [],
   };
 
   const rpcs = { ensure_user_has_subscription: null, processar_transacoes_recorrentes_usuario: null, pagar_fatura: 'dddddddd-0000-4000-8000-000000000001' };

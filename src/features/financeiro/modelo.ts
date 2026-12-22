@@ -26,7 +26,11 @@ export interface Lancamento {
   dashboardId: string;
 }
 
-export type NovoLancamento = Omit<Lancamento, 'id' | 'dataPagamento' | 'origem' | 'parcela'> & { parcelas?: number };
+export type NovoLancamento = Omit<Lancamento, 'id' | 'dataPagamento' | 'origem' | 'parcela'> & {
+  parcelas?: number;
+  /** Próxima cópia da recorrência (o banco gera a partir dela). Ausente = não mexe; null = encerra a recorrência. */
+  proximaData?: string | null;
+};
 
 type Linha = Record<string, unknown>;
 
@@ -84,6 +88,7 @@ export function paraLinha(l: NovoLancamento): Linha {
   if (l.contaId) linha.conta_id = l.contaId;
   if (l.competencia) linha.competencia = l.competencia;
   if (l.recorrente) linha.status_recorrencia = l.statusRecorrencia;
+  if (l.proximaData !== undefined) linha.proxima_data = l.proximaData;
   return linha;
 }
 

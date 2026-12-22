@@ -5,8 +5,9 @@ import iconLogoLight from '@/assets/financy-icon-light.png';
 import financyLogoDark from '@/assets/financy-logo-new-dark.png';
 import iconLogoDark from '@/assets/financy-icon-dark.png';
 import {
-  Layout, TrendingUp, TrendingDown, Receipt, PieChart, Settings, HelpCircle,
-  CreditCard, Calculator, Users, Sun, Moon, Target, Bot, Folder, Wallet
+  Layout, Receipt, PieChart, Settings, HelpCircle,
+  CreditCard, Calculator, Users, Sun, Moon, Target, Bot, Folder, Wallet,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { MENU_ITEMS, getRouteForSection, getSectionForRoute, isSectionAllowedWhenBlocked, rotuloDoMenu } from '@/app/rotas';
 import { useDashboard } from '@/features/dashboards/useDashboard';
@@ -20,7 +21,7 @@ import {
 
 // Icon mapping - mantém associação id → ícone sem duplicar labels
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  'painel': Layout, 'receitas': TrendingUp, 'despesas': TrendingDown,
+  'painel': Layout, 'lancamentos': ArrowLeftRight,
   'contas': Wallet, 'categorias': Folder, 'impostos': Receipt, 'equipe': Users,
   'metas': Target, 'relatorios': PieChart, 'fechamento': Calculator,
   'agentes-ia': Bot, 'assinatura': CreditCard, 'configuracoes': Settings,

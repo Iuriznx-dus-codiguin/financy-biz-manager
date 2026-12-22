@@ -47,7 +47,9 @@ export function CategorySelector({ tipo, value, onChange, placeholder, className
 
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    // O formulário vive num portal: sem isto o envio subiria até o formulário de fora (o do lançamento).
+    e.stopPropagation();
+
     try {
       await adicionarCategoria({
         ...novaCategoria,
@@ -76,7 +78,7 @@ export function CategorySelector({ tipo, value, onChange, placeholder, className
       <Label htmlFor="categoria">Categoria</Label>
       <div className="flex gap-2">
         <Select value={value} onValueChange={onChange}>
-          <SelectTrigger className="rounded-xl flex-1 bg-background">
+          <SelectTrigger id="categoria" className="h-11 flex-1 rounded-xl bg-background sm:h-10">
             <SelectValue placeholder={placeholder || "Selecione uma categoria"} />
           </SelectTrigger>
           <SelectContent className="bg-background z-50">
@@ -114,8 +116,8 @@ export function CategorySelector({ tipo, value, onChange, placeholder, className
         {/* Botão para criar nova categoria */}
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button type="button" variant="outline" size="icon" className="rounded-xl shrink-0">
-              <Plus className="h-4 w-4" />
+            <Button type="button" variant="outline" size="icon" aria-label="Criar categoria" title="Criar categoria" className="h-11 w-11 shrink-0 rounded-xl sm:h-10 sm:w-10">
+              <Plus aria-hidden="true" className="h-4 w-4" />
             </Button>
           </DialogTrigger>
           <DialogContent className="bg-background">
@@ -145,6 +147,8 @@ export function CategorySelector({ tipo, value, onChange, placeholder, className
                     <button
                       key={cor}
                       type="button"
+                      aria-label={`Cor ${cor}`}
+                      aria-pressed={novaCategoria.cor === cor}
                       className={`w-8 h-8 rounded-full border-2 ${
                         novaCategoria.cor === cor ? 'border-primary' : 'border-transparent'
                       }`}

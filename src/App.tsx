@@ -14,8 +14,7 @@ import { CarregandoPagina } from "@/app/CarregandoPagina";
 const NotFound = carregarPagina(() => import("@/app/NotFound"));
 const LoginPage = carregarPagina(() => import("@/features/auth/LoginPage"));
 const DashboardPage = carregarPagina(() => import("@/features/painel/DashboardPage"));
-const ReceitasPage = carregarPagina(() => import("@/features/lancamentos/ReceitasPage"));
-const DespesasPage = carregarPagina(() => import("@/features/lancamentos/DespesasPage"));
+const LancamentosPage = carregarPagina(() => import("@/features/lancamentos/LancamentosPage"));
 const ContasPage = carregarPagina(() => import("@/features/contas/ContasPage"));
 const CategoriasPage = carregarPagina(() => import("@/features/categorias/CategoriasPage"));
 const ImpostosPage = carregarPagina(() => import("@/features/impostos/ImpostosPage"));
@@ -59,8 +58,10 @@ const App = () => (
               </AuthGuard>
             }>
               <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/receitas" element={<ReceitasPage />} />
-              <Route path="/despesas" element={<DespesasPage />} />
+              <Route path="/lancamentos" element={<LancamentosPage />} />
+              {/* Telas antigas: os endereços continuam valendo e abrem a lista única já filtrada. */}
+              <Route path="/receitas" element={<Navigate to="/lancamentos?tipo=receita" replace />} />
+              <Route path="/despesas" element={<Navigate to="/lancamentos?tipo=despesa" replace />} />
               <Route path="/contas" element={<ContasPage />} />
               <Route path="/categorias" element={<CategoriasPage />} />
               <Route path="/impostos" element={<ImpostosPage />} />

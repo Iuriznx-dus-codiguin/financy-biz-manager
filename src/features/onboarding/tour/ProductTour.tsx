@@ -8,8 +8,7 @@ import { ROUTE_TO_SECTION } from '@/app/rotas';
 
 const ROUTE_TO_TOUR: Record<string, TourId> = {
   '/dashboard': 'dashboard',
-  '/receitas': 'receitas',
-  '/despesas': 'despesas',
+  '/lancamentos': 'lancamentos',
   '/categorias': 'categorias',
   '/metas': 'metas',
   '/relatorios': 'relatorios',
