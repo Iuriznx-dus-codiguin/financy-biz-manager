@@ -108,7 +108,7 @@ export default function InicioPage() {
               {formatarBRL(indicadores.faturas)}
             </Indicador>
             <Indicador
-              titulo={empresarial ? 'Resultado do mês (caixa)' : 'Sobrou no mês'}
+              titulo={empresarial ? 'Resultado do mês' : 'Sobrou no mês'}
               nota={`Entradas pagas menos gastos pagos em ${mes}.`}
             >
               <ValorComSinal valor={indicadores.doMes.resultado} rotuloNegativo="Resultado negativo: " />
