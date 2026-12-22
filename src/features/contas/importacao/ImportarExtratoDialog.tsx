@@ -70,8 +70,8 @@ interface Props {
 export function ImportarExtratoDialog({ aberto, onAberto, contas, lancamentos, aoEnviar }: Props) {
   return (
     <Dialog open={aberto} onOpenChange={onAberto}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="px-6 pb-3 pt-6 pr-12">
           <DialogTitle>Importar extrato</DialogTitle>
           <DialogDescription>
             Envie o arquivo do banco (OFX, CSV ou planilha). As transações vão para uma revisão antes de virarem lançamentos.
@@ -90,7 +90,7 @@ function Formulario({ contas, lancamentos, aoEnviar, aoCancelar }: {
   const { currentDashboard } = useDashboard();
   const perfil = currentDashboard?.type === 'business' ? 'business' : 'personal';
   const [contaId, setContaId] = useState(contas.find((c) => c.principal)?.id ?? contas[0]?.id ?? '');
-  const { enviar, ocupado } = useImportacao(contaId);
+  const { enviar, ocupado } = useImportacao(contaId, false);
   const [arquivo, setArquivo] = useState<Arquivo | null>(null);
   const [colunas, setColunas] = useState<Colunas | null>(null);
   const [lendo, setLendo] = useState(false);
@@ -164,7 +164,7 @@ function Formulario({ contas, lancamentos, aoEnviar, aoCancelar }: {
 
   if (contas.length === 0) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 px-6 pb-6">
         <p className="text-sm text-muted-foreground">Cadastre uma conta (que não seja cartão) para importar o extrato nela.</p>
         <DialogFooter><Button type="button" className="h-11 sm:h-10" onClick={aoCancelar}>Entendi</Button></DialogFooter>
       </div>
@@ -186,7 +186,8 @@ function Formulario({ contas, lancamentos, aoEnviar, aoCancelar }: {
   );
 
   return (
-    <form onSubmit={enviarParaRevisao} className="space-y-4" noValidate>
+    <form onSubmit={enviarParaRevisao} className="flex min-h-0 flex-1 flex-col" noValidate>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-2">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="importar-conta">Conta do extrato</Label>
@@ -274,8 +275,9 @@ function Formulario({ contas, lancamentos, aoEnviar, aoCancelar }: {
       )}
 
       {erro && <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">{erro}</p>}
+      </div>
 
-      <DialogFooter className="gap-2 sm:gap-0">
+      <DialogFooter className="gap-2 border-t bg-background px-6 py-3 sm:gap-0">
         <Button type="button" variant="outline" className="h-11 sm:h-10" onClick={aoCancelar}>Cancelar</Button>
         <Button type="submit" className="h-11 sm:h-10" disabled={ocupado || lendo || !leitura || leitura.transacoes.length === 0}>
           {ocupado ? 'Enviando...' : 'Enviar para revisão'}

@@ -122,6 +122,11 @@ describe('catálogo de categorias', () => {
     for (const c of pessoais) expect(c.grupoDre).toBeNull();
   });
 
+  it('nomeDaCategoria: slug nao-classificado mostra "Não classificado"', () => {
+    expect(nomeDaCategoria('business', 'despesa', 'nao-classificado')).toBe('Não classificado');
+    expect(ehNaoClassificada('business', 'despesa', 'nao-classificado')).toBe(true);
+  });
+
   it('nomeDaCategoria: catálogo, personalizada ou o próprio texto', () => {
     expect(nomeDaCategoria('business', 'despesa', 'frete')).toBe('Frete');
     expect(nomeDaCategoria('business', 'despesa', 'outros', 'Software')).toBe('Software');

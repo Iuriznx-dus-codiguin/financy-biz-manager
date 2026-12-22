@@ -1,5 +1,5 @@
 // Contas e cartões do perfil atual: saldos, faturas, transferência e pagamento de fatura.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, FileUp, Plus, Receipt } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -48,12 +48,25 @@ export default function ContasPage() {
   const arquivar = useArquivarConta();
   const excluir = useExcluirConta();
   const [dialogo, setDialogo] = useState<Dialogo>(null);
+  const botaoImportar = useRef<HTMLButtonElement>(null);
+  // O aviso "N transações para revisar" some quando tudo é importado ou ignorado, e com ele o botão que tinha o foco:
+  // depois que o diálogo fecha, o foco vai para "Importar extrato" em vez de cair no corpo da página.
+  const tinhaAviso = useRef(false);
+  const focoPerdido = useRef(false);
   const [paraExcluir, setParaExcluir] = useState<ContaFinanceira | null>(null);
 
   const contas = useMemo(() => contasQ.data ?? [], [contasQ.data]);
   const transferencias = useMemo(() => transfQ.data ?? [], [transfQ.data]);
   const lancamentos = useMemo(() => lancQ.data ?? [], [lancQ.data]);
   const hoje = hojeISO();
+  useEffect(() => {
+    if (tinhaAviso.current && paraRevisar === 0) focoPerdido.current = true;
+    tinhaAviso.current = paraRevisar > 0;
+    if (focoPerdido.current && dialogo === null) {
+      focoPerdido.current = false;
+      botaoImportar.current?.focus();
+    }
+  }, [paraRevisar, dialogo]);
 
   const calculos = useMemo(() => {
     const regras = lancamentos.map(paraRegra);
@@ -146,7 +159,7 @@ export default function ContasPage() {
           <Button variant="outline" className="h-11 sm:h-10" onClick={() => setDialogo({ tipo: 'fatura', cartaoId: null })} disabled={cartoes.length === 0}>
             <Receipt aria-hidden="true" className="mr-2 h-4 w-4" />Pagar fatura
           </Button>
-          <Button variant="outline" className="h-11 sm:h-10" onClick={() => setDialogo({ tipo: 'importar' })}>
+          <Button ref={botaoImportar} variant="outline" className="h-11 sm:h-10" onClick={() => setDialogo({ tipo: 'importar' })}>
             <FileUp aria-hidden="true" className="mr-2 h-4 w-4" />Importar extrato
           </Button>
         </div>

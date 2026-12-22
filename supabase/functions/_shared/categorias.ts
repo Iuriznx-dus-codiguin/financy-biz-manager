@@ -139,11 +139,15 @@ export function grupoDreDe(
   return categoriaDoCatalogo('business', tipo, slug)?.grupoDre ?? 'nao_classificado';
 }
 
+/** Slug de quem entra sem categoria (importação de extrato); não existe no catálogo, então conta como não classificado. */
+export const SLUG_NAO_CLASSIFICADO = 'nao-classificado';
+
 /** Nome para exibir: a personalizada (quando houver), o nome do catálogo ou o próprio texto. */
 export function nomeDaCategoria(
   perfil: TipoPerfil, tipo: TipoLancamento, slug: string, personalizada?: string | null,
 ): string {
   if (personalizada) return personalizada;
+  if (slug === SLUG_NAO_CLASSIFICADO) return ROTULO_GRUPO_DRE.nao_classificado;
   // Slug de outro perfil (ex.: lançamento do WhatsApp ou antigo) mostra o nome do catálogo dele, não o slug cru.
   const outro: TipoPerfil = perfil === 'personal' ? 'business' : 'personal';
   return categoriaDoCatalogo(perfil, tipo, slug)?.nome ?? categoriaDoCatalogo(outro, tipo, slug)?.nome ?? slug;

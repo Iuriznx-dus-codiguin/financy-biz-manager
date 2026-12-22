@@ -61,12 +61,12 @@ function dividir<T>(itens: readonly T[], tamanho: number): T[][] {
 }
 
 /** Pendentes de uma conta (`contaId`) ou do perfil inteiro (sem `contaId`), da data mais recente para a mais antiga. */
-function usePendentesExternas(contaId: string | null): UseQueryResult<TransacaoExterna[]> {
+function usePendentesExternas(contaId: string | null, habilitado = true): UseQueryResult<TransacaoExterna[]> {
   const { currentDashboard } = useDashboard();
   const dashboardId = currentDashboard?.id;
   return useQuery({
     queryKey: ['transacoes_externas', dashboardId, 'pendentes', contaId ?? 'todas'],
-    enabled: !!dashboardId,
+    enabled: !!dashboardId && habilitado,
     queryFn: async () => {
       try {
         const linhas = await buscarTodas<Linha>((de, ate) => {
@@ -89,12 +89,13 @@ export function usePendentesDoPerfil(): UseQueryResult<TransacaoExterna[]> {
   return usePendentesExternas(null);
 }
 
-export function useImportacao(contaId: string) {
+/** `carregarPendentes: false` para quem só envia/confirma e não mostra a lista (evita a consulta). */
+export function useImportacao(contaId: string, carregarPendentes = true) {
   const { currentDashboard } = useDashboard();
   const queryClient = useQueryClient();
   const aposMutacao = useAposMutacao();
   const dashboardId = currentDashboard?.id;
-  const pendentes = usePendentesExternas(contaId || null);
+  const pendentes = usePendentesExternas(contaId || null, carregarPendentes && !!contaId);
   const atualizarRevisao = () => queryClient.invalidateQueries({ queryKey: ['transacoes_externas', dashboardId] });
 
   const envio = useMutation({

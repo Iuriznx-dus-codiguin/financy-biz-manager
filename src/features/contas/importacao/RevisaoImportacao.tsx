@@ -27,6 +27,7 @@ import { useImportacao, usePendentesDoPerfil } from './useImportacao';
 
 const CAMPO = 'h-11 sm:h-10';
 const BOTAO = 'h-11 sm:h-10';
+const POR_PARTE = 50;
 const SELO = 'gap-1 whitespace-nowrap font-medium';
 
 interface Props {
@@ -42,8 +43,8 @@ interface Props {
 export function RevisaoImportacao({ aberto, onAberto, contas, contaInicialId, lancamentos }: Props) {
   return (
     <Dialog open={aberto} onOpenChange={onAberto}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        <DialogHeader className="px-6 pb-3 pt-6 pr-12">
           <DialogTitle>Revisar extrato importado</DialogTitle>
           <DialogDescription>
             Confira as categorias e marque o que deve virar lançamento. Nada é lançado antes de você confirmar.
@@ -72,6 +73,8 @@ function Conteudo({ contas, contaInicialId, lancamentos, aoFechar }: {
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [confirmandoIgnorar, setConfirmandoIgnorar] = useState(false);
+  // A lista aparece em partes de 50 linhas; contagens, "selecionar todas" e o padrão de duplicados valem para todas.
+  const [visiveis, setVisiveis] = useState(POR_PARTE);
 
   const contagemPorConta = useMemo(() => {
     const mapa = new Map<string, number>();
@@ -121,11 +124,12 @@ function Conteudo({ contas, contaInicialId, lancamentos, aoFechar }: {
   };
 
   return (
-    <div className="space-y-4">
+    <>
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-2">
       {contas.length > 1 && (
         <div className="space-y-2">
           <Label htmlFor="revisao-conta">Conta</Label>
-          <Select value={contaAtiva} onValueChange={(v) => { setEscolhida(v); setErro(null); setAviso(null); }}>
+          <Select value={contaAtiva} onValueChange={(v) => { setEscolhida(v); setVisiveis(POR_PARTE); setErro(null); setAviso(null); }}>
             <SelectTrigger id="revisao-conta" className={CAMPO}><SelectValue placeholder="Escolha a conta" /></SelectTrigger>
             <SelectContent>
               {contas.map((c) => {
@@ -170,11 +174,10 @@ function Conteudo({ contas, contaInicialId, lancamentos, aoFechar }: {
               />
               <Label htmlFor="revisao-todas" className="cursor-pointer">Selecionar todas</Label>
             </div>
-            <p className="text-sm text-muted-foreground">{selecionadas.length} {selecionadas.length === 1 ? 'selecionada' : 'selecionadas'}</p>
           </div>
 
           <ul className="divide-y rounded-lg border" aria-label="Transações para revisar">
-            {lista.map((t) => {
+            {lista.slice(0, visiveis).map((t) => {
               const receita = tipoDoValor(t.valor) === 'receita';
               const Icone = receita ? TrendingUp : TrendingDown;
               const opcoes = categoriasDo(perfil, tipoDoValor(t.valor));
@@ -220,22 +223,39 @@ function Conteudo({ contas, contaInicialId, lancamentos, aoFechar }: {
             })}
           </ul>
 
+          {lista.length > visiveis && (
+            <Button variant="outline" className={`${BOTAO} w-full`} onClick={() => setVisiveis((v) => v + POR_PARTE)}>
+              Mostrar mais ({lista.length - visiveis} {lista.length - visiveis === 1 ? 'restante' : 'restantes'})
+            </Button>
+          )}
+
           {semCategoria > 0 && (
             <p className="text-sm text-muted-foreground">
               {semCategoria} {semCategoria === 1 ? 'transação selecionada entra' : 'transações selecionadas entram'} como "Não classificado"; dá para reclassificar depois em Lançamentos.
             </p>
           )}
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-            <Button variant="outline" className={BOTAO} disabled={ocupado || selecionadas.length === 0} onClick={() => setConfirmandoIgnorar(true)}>
-              Ignorar selecionadas
-            </Button>
-            <Button className={BOTAO} disabled={ocupado || selecionadas.length === 0} onClick={() => void importar()}>
-              {ocupado ? 'Processando...' : `Importar selecionadas (${selecionadas.length})`}
-            </Button>
-          </div>
         </>
       )}
+
+
+    </div>
+
+    {lista.length > 0 && !pendentes.isLoading && !pendentes.error && (
+      <div className="flex flex-col gap-2 border-t bg-background px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm font-medium" aria-live="polite">
+          {selecionadas.length} de {lista.length} {selecionadas.length === 1 ? 'selecionada' : 'selecionadas'}
+        </p>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button variant="outline" className={BOTAO} disabled={ocupado || selecionadas.length === 0} onClick={() => setConfirmandoIgnorar(true)}>
+            Ignorar selecionadas
+          </Button>
+          <Button className={BOTAO} disabled={ocupado || selecionadas.length === 0} onClick={() => void importar()}>
+            {ocupado ? 'Processando...' : `Importar selecionadas (${selecionadas.length})`}
+          </Button>
+        </div>
+      </div>
+    )}
 
       <AlertDialog open={confirmandoIgnorar} onOpenChange={setConfirmandoIgnorar}>
         <AlertDialogContent>
@@ -251,6 +271,6 @@ function Conteudo({ contas, contaInicialId, lancamentos, aoFechar }: {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }

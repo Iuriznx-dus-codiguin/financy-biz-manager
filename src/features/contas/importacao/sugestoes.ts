@@ -1,11 +1,11 @@
 // Sugestão de categoria e detecção de duplicados para a revisão (puras; as regras de texto vivem em _shared/ofx.ts).
 import type { Lancamento } from '@/features/financeiro/modelo';
-import { categoriasDo, type TipoLancamento, type TipoPerfil } from '@/shared/lib/categorias';
+import { categoriasDo, SLUG_NAO_CLASSIFICADO, type TipoLancamento, type TipoPerfil } from '@/shared/lib/categorias';
 import { paraCentavos } from '@/shared/lib/dinheiro';
 import { possivelDuplicado, sugerirCategoria } from '@/shared/lib/ofx';
 
 /** Slug de quem entra sem categoria escolhida; a lista de lançamentos o mostra como "Não classificado" para reclassificar. */
-export const CATEGORIA_NAO_CLASSIFICADA = 'nao-classificado';
+export const CATEGORIA_NAO_CLASSIFICADA = SLUG_NAO_CLASSIFICADO;
 
 export const tipoDoValor = (valor: number): TipoLancamento => (valor > 0 ? 'receita' : 'despesa');
 
