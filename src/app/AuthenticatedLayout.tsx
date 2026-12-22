@@ -4,6 +4,7 @@ import { useAuth } from '@/features/auth/useAuth';
 import { useOnboarding } from '@/features/onboarding/useOnboarding';
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
 import { useDashboard } from '@/features/dashboards/useDashboard';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { usePaymentSuccess } from '@/features/assinatura/usePaymentSuccess';
 import { AppSidebar } from '@/app/navegacao/AppSidebar';
 import { MobileSidebar } from '@/app/navegacao/MobileSidebar';
@@ -31,6 +32,7 @@ export const AuthenticatedLayout = () => {
   const { currentDashboard, reloadDashboards } = useDashboard();
   const navigate = useNavigate();
   const location = useLocation();
+  const isMobile = useIsMobile();
 
   usePaymentSuccess(isBlocked);
 
@@ -129,7 +131,8 @@ export const AuthenticatedLayout = () => {
         </div>
       </SidebarProvider>
       <ProductTour />
-      {activeSection !== 'suporte' && <FloatingSupportButton />}
+      {/* No celular o suporte fica no menu ("Suporte", grupo Conta): o botão flutuante cobriria o conteúdo e a barra inferior. */}
+      {!isMobile && activeSection !== 'suporte' && <FloatingSupportButton />}
     </div>
   );
 };

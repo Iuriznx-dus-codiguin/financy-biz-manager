@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Menu, Sun, Moon, Layout, Receipt,
   PieChart, Settings, HelpCircle, CreditCard, Calculator, Users, Target, Bot, Folder, Wallet, X, LogOut,
-  ArrowLeftRight,
+  ArrowLeftRight, LifeBuoy,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
@@ -23,7 +23,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   'contas': Wallet, 'categorias': Folder, 'impostos': Receipt, 'equipe': Users,
   'metas': Target, 'relatorios': PieChart, 'fechamento': Calculator,
   'agentes-ia': Bot, 'assinatura': CreditCard, 'configuracoes': Settings,
-  'ajuda': HelpCircle,
+  'ajuda': HelpCircle, 'suporte': LifeBuoy,
 };
 
 // Agrupamento semântico
@@ -32,7 +32,7 @@ const MENU_GROUPS = [
   { label: 'Financeiro', ids: ['lancamentos', 'contas', 'categorias', 'impostos'] },
   { label: 'Gestão', ids: ['equipe', 'metas', 'relatorios', 'fechamento'] },
   { label: 'Ferramentas', ids: ['agentes-ia'] },
-  { label: 'Conta', ids: ['assinatura', 'configuracoes', 'ajuda'] },
+  { label: 'Conta', ids: ['assinatura', 'configuracoes', 'ajuda', 'suporte'] },
 ];
 
 interface MobileSidebarProps {
