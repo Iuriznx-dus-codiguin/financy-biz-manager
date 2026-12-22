@@ -1,7 +1,7 @@
 // Lançamento rápido: o usuário digita uma frase ("almoço 35 no pix") ou fotografa um comprovante, a IA monta um
 // rascunho e o LancamentoForm abre preenchido para confirmar. Nada é salvo antes da confirmação.
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { Camera, Loader2, Plus, Send } from 'lucide-react';
+import { Camera, Loader2, Plus, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -121,6 +121,12 @@ function BarraDeEntrada({ aoEnviar }: { aoEnviar: (texto: string, foto: File | n
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  const removerFoto = () => {
+    setFoto(null);
+    setErro(null);
+    if (arquivoRef.current) arquivoRef.current.value = '';
+  };
+
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
     if (enviando) return;
@@ -145,7 +151,7 @@ function BarraDeEntrada({ aoEnviar }: { aoEnviar: (texto: string, foto: File | n
           placeholder="Lançar: ex. almoço 35 no pix"
           maxLength={LIMITE_TEXTO}
           value={texto}
-          onChange={(e) => setTexto(e.target.value)}
+          onChange={(e) => { setTexto(e.target.value); setErro(null); }}
           disabled={enviando}
           autoComplete="off"
         />
@@ -158,7 +164,7 @@ function BarraDeEntrada({ aoEnviar }: { aoEnviar: (texto: string, foto: File | n
           className="sr-only"
           tabIndex={-1}
           aria-label="Foto do comprovante"
-          onChange={(e) => setFoto(e.target.files?.[0] ?? null)}
+          onChange={(e) => { setFoto(e.target.files?.[0] ?? null); setErro(null); }}
         />
         <Button
           type="button"
@@ -175,7 +181,15 @@ function BarraDeEntrada({ aoEnviar }: { aoEnviar: (texto: string, foto: File | n
           {enviando ? 'Interpretando…' : 'Enviar'}
         </Button>
       </div>
-      {foto && <p className="text-xs text-muted-foreground">Foto anexada: {foto.name}</p>}
+      {foto && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="min-w-0 truncate">Foto anexada: {foto.name}</span>
+          <Button type="button" variant="ghost" className="h-11 shrink-0 gap-1 px-3 text-xs sm:h-10" onClick={removerFoto} disabled={enviando}>
+            <X className="h-4 w-4" aria-hidden="true" />
+            Remover foto
+          </Button>
+        </div>
+      )}
       <p role="alert" className={erro ? 'text-sm text-destructive' : 'sr-only'}>{erro ?? ''}</p>
     </form>
   );
