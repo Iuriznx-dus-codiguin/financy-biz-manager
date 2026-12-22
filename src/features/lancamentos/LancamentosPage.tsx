@@ -80,11 +80,12 @@ export default function LancamentosPage() {
     [lancQ.data, filtro, hoje, principalId],
   );
   const grupos = useMemo(() => agruparPorDia(visiveis), [visiveis]);
-  const resumo = useMemo(() => resumoDoFiltro(visiveis), [visiveis]);
-  const pendentes = visiveis.filter((l) => l.status === 'pendente').length;
+  const resumo = useMemo(() => resumoDoFiltro(visiveis, filtro.inicio, filtro.fim, hoje), [visiveis, filtro.inicio, filtro.fim, hoje]);
 
   const rotuloReceita = getLabel('receita', perfil);
   const rotuloDespesa = getLabel('despesa', perfil);
+  const rotuloRecebido = perfil === 'personal' ? 'Entradas recebidas' : 'Receitas recebidas';
+  const rotuloPago = perfil === 'personal' ? 'Gastos pagos' : 'Despesas pagas';
 
   const opcoesCategoria = useMemo<OpcaoCategoria[]>(() => {
     const tipos = filtro.tipo ? [filtro.tipo] : (['receita', 'despesa'] as const);
@@ -128,15 +129,19 @@ export default function LancamentosPage() {
     const { validos, ignoradas } = lancamentosDaPlanilha(linhas, currentDashboard.id, filtro.tipo);
     let inseridos = 0;
     let puladas = ignoradas;
+    let motivo: string | undefined;
     for (const tipo of ['receita', 'despesa'] as const) {
       const doTipo = validos.filter((v) => v.tipo === tipo);
       for (let i = 0; i < doTipo.length; i += 100) {
         const lote = doTipo.slice(i, i + 100);
         const { error } = await tabelaDeLancamentos(tipo).insert(lote.map((v) => ({ ...paraLinha(v), user_id: user.id })));
-        if (error) puladas += lote.length;
-        else inseridos += lote.length;
+        if (error) {
+          puladas += lote.length;
+          motivo ??= mensagemDeErro(error);
+        } else inseridos += lote.length;
       }
     }
+    if (motivo) toast({ title: 'Parte da planilha não foi importada', description: motivo, variant: 'destructive' });
     await aposMutacao();
     return { inserted: inseridos, skipped: puladas };
   };
@@ -215,24 +220,34 @@ export default function LancamentosPage() {
         />
       </div>
 
-      <section aria-label="Resumo do filtro" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card><CardContent className="p-4">
-          <p className="text-sm text-muted-foreground">{getLabel('receitas', perfil)}</p>
-          <p className="flex items-center gap-1 text-xl font-bold tabular-nums text-green-700 dark:text-green-400">
-            <TrendingUp aria-hidden="true" className="h-4 w-4" />{formatarBRL(resumo.entradas)}
+      <section aria-label="Resumo do filtro" className="space-y-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Card><CardContent className="p-4">
+            <p className="text-sm text-muted-foreground">{rotuloRecebido}</p>
+            <p className="flex items-center gap-1 text-xl font-bold tabular-nums text-green-700 dark:text-green-400">
+              <TrendingUp aria-hidden="true" className="h-4 w-4" />{formatarBRL(resumo.recebido)}
+            </p>
+          </CardContent></Card>
+          <Card><CardContent className="p-4">
+            <p className="text-sm text-muted-foreground">{rotuloPago}</p>
+            <p className="flex items-center gap-1 text-xl font-bold tabular-nums text-red-600 dark:text-red-400">
+              <TrendingDown aria-hidden="true" className="h-4 w-4" />{formatarBRL(resumo.pago)}
+            </p>
+          </CardContent></Card>
+          <Card><CardContent className="p-4">
+            <p className="text-sm text-muted-foreground">Resultado (só pagos)</p>
+            <p className="text-xl font-bold"><ValorComSinal valor={resumo.resultado} rotuloNegativo="Resultado negativo: " /></p>
+          </CardContent></Card>
+        </div>
+        {(resumo.aReceber > 0 || resumo.aPagar > 0) && (
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {[
+              resumo.aReceber > 0 && `A receber ${formatarBRL(resumo.aReceber)}`,
+              resumo.aPagar > 0 && `A pagar ${formatarBRL(resumo.aPagar)}`,
+              resumo.vencidas > 0 && `${resumo.vencidas} ${resumo.vencidas === 1 ? 'vencida' : 'vencidas'}`,
+            ].filter(Boolean).join(' · ')}
           </p>
-        </CardContent></Card>
-        <Card><CardContent className="p-4">
-          <p className="text-sm text-muted-foreground">{getLabel('despesas', perfil)}</p>
-          <p className="flex items-center gap-1 text-xl font-bold tabular-nums text-red-600 dark:text-red-400">
-            <TrendingDown aria-hidden="true" className="h-4 w-4" />{formatarBRL(resumo.saidas)}
-          </p>
-        </CardContent></Card>
-        <Card><CardContent className="p-4">
-          <p className="text-sm text-muted-foreground">Resultado</p>
-          <p className="text-xl font-bold"><ValorComSinal valor={resumo.resultado} rotuloNegativo="Resultado negativo: " /></p>
-          {pendentes > 0 && <p className="text-xs text-muted-foreground">Inclui {pendentes} {pendentes === 1 ? 'pendente' : 'pendentes'}.</p>}
-        </CardContent></Card>
+        )}
       </section>
 
       {grupos.length === 0 ? (
@@ -253,7 +268,7 @@ export default function LancamentosPage() {
               <div className="mb-2 flex items-baseline justify-between gap-3">
                 <h2 id={`dia-${g.data}`} className="font-display text-base font-semibold first-letter:uppercase">{tituloDoDia(g.data)}</h2>
                 <p className="text-sm text-muted-foreground">
-                  Saldo do dia: <ValorComSinal valor={g.saldoDoDia / 100} rotuloNegativo="Negativo: " className="font-medium" />
+                  Total do dia: <ValorComSinal valor={g.saldoDoDia / 100} rotuloNegativo="Negativo: " className="font-medium" />
                 </p>
               </div>
               <ul className="divide-y rounded-lg border">

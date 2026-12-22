@@ -144,7 +144,9 @@ export function nomeDaCategoria(
   perfil: TipoPerfil, tipo: TipoLancamento, slug: string, personalizada?: string | null,
 ): string {
   if (personalizada) return personalizada;
-  return categoriaDoCatalogo(perfil, tipo, slug)?.nome ?? slug;
+  // Slug de outro perfil (ex.: lançamento do WhatsApp ou antigo) mostra o nome do catálogo dele, não o slug cru.
+  const outro: TipoPerfil = perfil === 'personal' ? 'business' : 'personal';
+  return categoriaDoCatalogo(perfil, tipo, slug)?.nome ?? categoriaDoCatalogo(outro, tipo, slug)?.nome ?? slug;
 }
 
 /**

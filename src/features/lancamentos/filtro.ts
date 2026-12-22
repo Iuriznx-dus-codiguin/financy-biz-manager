@@ -1,5 +1,6 @@
 // Filtro, agrupamento por dia e estado na URL da tela de Lançamentos. Funções puras (testadas em filtro.test.ts).
-import type { Lancamento } from '@/features/financeiro/modelo';
+import { paraRegra, type Lancamento } from '@/features/financeiro/modelo';
+import { resultadoDoPeriodo } from '@/shared/lib/financeiro';
 import { deCentavos, paraCentavos } from '@/shared/lib/dinheiro';
 import { ehDataISO, fimDoMes, inicioDoMes } from '@/shared/lib/datas';
 
@@ -64,15 +65,30 @@ export function agruparPorDia(ls: Lancamento[]): GrupoDoDia[] {
   return [...grupos.values()].sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
 }
 
-/** Entradas, saídas e resultado (reais) do que está na lista. */
-export function resumoDoFiltro(ls: Lancamento[]): { entradas: number; saidas: number; resultado: number } {
-  let entradas = 0;
-  let saidas = 0;
+export interface ResumoDoFiltro {
+  /** Receitas pagas, despesas pagas e o resultado (regra única `resultadoDoPeriodo`, spec §5.2). */
+  recebido: number;
+  pago: number;
+  resultado: number;
+  /** Pendentes à parte; nunca entram no resultado. */
+  aReceber: number;
+  aPagar: number;
+  vencidas: number;
+}
+
+/** Resumo do que está na lista: só pagos entram no resultado; pendentes viram "a receber / a pagar". */
+export function resumoDoFiltro(ls: Lancamento[], inicio: string, fim: string, hoje: string): ResumoDoFiltro {
+  const { receitas, despesas, resultado } = resultadoDoPeriodo(ls.map(paraRegra), inicio, fim);
+  let aReceber = 0;
+  let aPagar = 0;
+  let vencidas = 0;
   for (const l of ls) {
-    if (l.tipo === 'receita') entradas += paraCentavos(l.valor);
-    else saidas += paraCentavos(l.valor);
+    if (l.status !== 'pendente') continue;
+    if (l.tipo === 'receita') aReceber += paraCentavos(l.valor);
+    else aPagar += paraCentavos(l.valor);
+    if (l.data < hoje) vencidas++;
   }
-  return { entradas: deCentavos(entradas), saidas: deCentavos(saidas), resultado: deCentavos(entradas - saidas) };
+  return { recebido: receitas, pago: despesas, resultado, aReceber: deCentavos(aReceber), aPagar: deCentavos(aPagar), vencidas };
 }
 
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;

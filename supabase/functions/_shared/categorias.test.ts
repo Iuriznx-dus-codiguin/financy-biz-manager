@@ -126,6 +126,10 @@ describe('catálogo de categorias', () => {
     expect(nomeDaCategoria('business', 'despesa', 'frete')).toBe('Frete');
     expect(nomeDaCategoria('business', 'despesa', 'outros', 'Software')).toBe('Software');
     expect(nomeDaCategoria('business', 'despesa', 'Mercado livre')).toBe('Mercado livre');
+    // Slug do outro perfil: usa o nome do catálogo dele; "não classificada" continua valendo.
+    expect(nomeDaCategoria('business', 'despesa', 'alimentacao')).toBe(categoriasDo('personal', 'despesa').find((c) => c.slug === 'alimentacao')?.nome);
+    expect(nomeDaCategoria('business', 'despesa', 'alimentacao')).not.toBe('alimentacao');
+    expect(ehNaoClassificada('business', 'despesa', 'alimentacao')).toBe(true);
   });
 
   it('categoriasDo filtra por perfil e tipo, sem slugs repetidos', () => {

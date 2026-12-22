@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Lancamento } from '@/features/financeiro/modelo';
-import { agruparPorDia, filtrarLancamentos, filtroDaUrl, urlDoFiltro, type FiltroLancamentos } from './filtro';
+import { paraRegra } from '@/features/financeiro/modelo';
+import { resultadoDoPeriodo } from '@/shared/lib/financeiro';
+import { agruparPorDia, filtrarLancamentos, filtroDaUrl, resumoDoFiltro, urlDoFiltro, type FiltroLancamentos } from './filtro';
 
 const base: Lancamento = {
   id: 1, tipo: 'despesa', descricao: 'Mercado', valor: 50, categoria: 'alimentacao', categoriaPersonalizada: null,
@@ -109,5 +111,28 @@ describe('filtroDaUrl / urlDoFiltro', () => {
     expect(urlDoFiltro({ inicio: '2026-12-01', fim: '2026-12-31' }).toString()).toBe('mes=2026-12');
     expect(filtroDaUrl(new URLSearchParams('tipo=receita&situacao=pendente&conta=c1'), HOJE))
       .toEqual({ tipo: 'receita', situacao: 'pendente', contaId: 'c1', inicio: '2026-12-01', fim: '2026-12-31' });
+  });
+});
+
+describe('resumoDoFiltro', () => {
+  const lista = [
+    lanc({ id: 1, tipo: 'receita', valor: 1000 }),
+    lanc({ id: 2, valor: 300.1 }),
+    lanc({ id: 3, tipo: 'receita', valor: 500, status: 'pendente', dataPagamento: null, data: '2026-12-20' }),
+    lanc({ id: 4, valor: 80.2, status: 'pendente', dataPagamento: null, data: '2026-12-05' }),
+  ];
+
+  it('resultado é o de resultadoDoPeriodo (só pagos); pendentes vão para a receber / a pagar', () => {
+    const r = resumoDoFiltro(lista, '2026-12-01', '2026-12-31', HOJE);
+    const regra = resultadoDoPeriodo(lista.map(paraRegra), '2026-12-01', '2026-12-31');
+    expect(r.resultado).toBe(regra.resultado);
+    expect(r).toMatchObject({ recebido: 1000, pago: 300.1, resultado: 699.9, aReceber: 500, aPagar: 80.2, vencidas: 1 });
+  });
+
+  it('um pendente nunca altera o resultado', () => {
+    const sem = resumoDoFiltro(lista.filter((l) => l.status === 'paga'), '2026-12-01', '2026-12-31', HOJE);
+    const com = resumoDoFiltro(lista, '2026-12-01', '2026-12-31', HOJE);
+    expect(com.resultado).toBe(sem.resultado);
+    expect(sem).toMatchObject({ aReceber: 0, aPagar: 0, vencidas: 0 });
   });
 });
