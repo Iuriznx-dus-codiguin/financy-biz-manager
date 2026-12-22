@@ -79,13 +79,13 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
   const [data, setData] = useState(inicial?.data ?? hojeISO());
   const [contaEscolhida, setContaEscolhida] = useState(inicial?.contaId ?? '');
   const [status, setStatus] = useState<'paga' | 'pendente'>(inicial?.status ?? 'paga');
-  const [parcelas, setParcelas] = useState('1');
+  const [parcelas, setParcelas] = useState(inicial?.parcelas && inicial.parcelas > 1 ? String(inicial.parcelas) : '1');
   const [recorrencia, setRecorrencia] = useState(inicial?.recorrente && inicial.tipoRecorrencia ? inicial.tipoRecorrencia : SEM_RECORRENCIA);
   const [statusRecorrencia, setStatusRecorrencia] = useState<'paga' | 'pendente'>(inicial?.statusRecorrencia ?? 'pendente');
   const [competencia, setCompetencia] = useState(inicial?.competencia?.slice(0, 7) ?? '');
   const [contraparte, setContraparte] = useState(inicial?.contraparte ?? '');
   const [forma, setForma] = useState<string | null>(inicial?.formaPagamento ?? null);
-  const [maisOpcoes, setMaisOpcoes] = useState(false);
+  const [maisOpcoes, setMaisOpcoes] = useState(!!inicial?.parcelas && inicial.parcelas > 1);
   const [erro, setErro] = useState<string | null>(null);
 
   const contaId = contaEscolhida || principalId;

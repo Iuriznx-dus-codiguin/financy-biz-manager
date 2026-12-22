@@ -84,7 +84,8 @@ servir('ai-agent', async (req) => {
   const pessoal = corpo.dashboardType === 'personal';
   const tipoUsuario = typeof corpo.userType === 'string' ? corpo.userType.slice(0, 30) : contexto.userType;
   const sistema: MensagemIA = { role: 'system', content: montarPrompt(contexto, pessoal, tipoUsuario) };
-  const ultimaMensagem = historico[historico.length - 1].content ?? '';
+  const conteudoFinal = historico[historico.length - 1].content;
+  const ultimaMensagem = typeof conteudoFinal === 'string' ? conteudoFinal : '';
 
   const escolha: EscolhaIA = await chamarIA({
     messages: [sistema, ...historico],
