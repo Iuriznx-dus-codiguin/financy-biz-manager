@@ -26,6 +26,12 @@ export interface Lancamento {
   dashboardId: string;
 }
 
+/**
+ * Pontas do "todo o período": cobrem qualquer data de lançamento. Início e Contas leem o histórico inteiro com elas
+ * (saldo e parcelas futuras) e Lançamentos as usa em `periodo=todos`, com a mesma chave de cache.
+ */
+export const TODO_PERIODO = { inicio: '1900-01-01', fim: '2999-12-31' } as const;
+
 export type NovoLancamento = Omit<Lancamento, 'id' | 'dataPagamento' | 'origem' | 'parcela'> & {
   parcelas?: number;
   /** Próxima cópia da recorrência (o banco gera a partir dela). Ausente = não mexe; null = encerra a recorrência. */

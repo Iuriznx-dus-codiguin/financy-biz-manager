@@ -23,10 +23,10 @@ describe('alertasBasicos', () => {
     expect(alertas.map((a) => a.tipo)).toEqual(['contas_vencidas', 'vencendo_3_dias', 'fatura_fechando']);
 
     const [vencidas, vencendo, fatura] = alertas;
-    expect(vencidas).toMatchObject({ quantidade: 2, valor: 1900, rota: '/lancamentos?situacao=vencida' });
+    expect(vencidas).toMatchObject({ quantidade: 2, valor: 1900, rota: '/lancamentos?situacao=vencida&periodo=todos' });
     expect(vencidas.titulo).toBe('2 contas vencidas');
     expect(vencidas.detalhe).toBe(formatarBRL(1900));
-    expect(vencendo).toMatchObject({ quantidade: 2, valor: 500, rota: '/lancamentos?situacao=pendente' });
+    expect(vencendo).toMatchObject({ quantidade: 2, valor: 500, rota: '/lancamentos?situacao=pendente&periodo=todos' });
     expect(vencendo.titulo).toBe('2 contas vencem em até 3 dias');
     expect(fatura).toMatchObject({ quantidade: 1, valor: 0, rota: '/contas' });
     expect(fatura.titulo).toBe('Fatura do Nubank fecha em 2 dias');

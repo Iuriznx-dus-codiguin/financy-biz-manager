@@ -15,7 +15,7 @@ export interface Alerta {
   quantidade: number;
   /** Soma em reais das contas do alerta; 0 no alerta de fatura (o valor da fatura aparece no cartão). */
   valor: number;
-  /** Rota do app onde o usuário resolve o alerta. */
+  /** Rota do app onde o usuário resolve o alerta (Lançamentos em todo o período: a conta pode ser de outro mês). */
   rota: string;
 }
 
@@ -58,7 +58,7 @@ export function alertasBasicos(ctx: ContextoDeAlertas): Alerta[] {
       titulo: `${vencidas.quantidade} ${vencidas.quantidade === 1 ? 'conta vencida' : 'contas vencidas'}`,
       detalhe: formatarBRL(vencidas.valor),
       ...vencidas,
-      rota: '/lancamentos?situacao=vencida',
+      rota: '/lancamentos?situacao=vencida&periodo=todos',
     });
   }
 
@@ -69,7 +69,7 @@ export function alertasBasicos(ctx: ContextoDeAlertas): Alerta[] {
       titulo: `${vencendo.quantidade} ${vencendo.quantidade === 1 ? 'conta vence' : 'contas vencem'} em até ${JANELA_EM_DIAS} dias`,
       detalhe: formatarBRL(vencendo.valor),
       ...vencendo,
-      rota: '/lancamentos?situacao=pendente',
+      rota: '/lancamentos?situacao=pendente&periodo=todos',
     });
   }
 

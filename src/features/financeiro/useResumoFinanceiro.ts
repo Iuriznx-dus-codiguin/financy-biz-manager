@@ -5,11 +5,8 @@ import { useContas, useTransferencias } from '@/features/contas/useContas';
 import { useLancamentos } from '@/features/lancamentos/useLancamentos';
 import { hojeISO } from '@/shared/lib/datas';
 import type { ContaFinanceira, Transferencia } from '@/shared/lib/tabelasNovas';
-import type { Lancamento } from './modelo';
+import { TODO_PERIODO, type Lancamento } from './modelo';
 import { calcularResumo, type ResumoFinanceiro } from './resumo';
-
-// Saldo e cartões precisam de todo o histórico (parcelas futuras ocupam o limite), então a leitura não tem período.
-export const TODO_PERIODO = { inicio: '1900-01-01', fim: '2999-12-31' };
 
 export interface UsoDoResumoFinanceiro extends ResumoFinanceiro {
   hoje: string;
@@ -24,6 +21,7 @@ export interface UsoDoResumoFinanceiro extends ResumoFinanceiro {
 export function useResumoFinanceiro(): UsoDoResumoFinanceiro {
   const contasQ = useContas();
   const transfQ = useTransferencias();
+  // Saldo e cartões precisam de todo o histórico (parcelas futuras ocupam o limite), então a leitura não tem período.
   const lancQ = useLancamentos(TODO_PERIODO);
   const contas = useMemo(() => contasQ.data ?? [], [contasQ.data]);
   const transferencias = useMemo(() => transfQ.data ?? [], [transfQ.data]);

@@ -1,4 +1,5 @@
 // "Próximas contas (7 dias)": pendentes de hoje até daqui a 7 dias, com "Marcar como pago/recebido" direto no Início.
+// `pendentes` são todas as pendentes do perfil (o "Ver todas" as conta).
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, TrendingDown, TrendingUp } from 'lucide-react';
@@ -28,6 +29,8 @@ export function ProximasContas({ pendentes, contas, hoje }: Props) {
     .filter((l) => l.status === 'pendente' && l.data >= hoje && l.data <= limite)
     .sort((a, b) => (a.data === b.data ? a.id - b.id : a.data < b.data ? -1 : 1));
   const visiveis = proximas.slice(0, LIMITE_NA_TELA);
+  // "Ver todas" abre Lançamentos com todas as pendentes, de qualquer data (vencidas e depois dos 7 dias também).
+  const totalPendentes = pendentes.filter((l) => l.status === 'pendente').length;
 
   // A linha paga some da lista e leva o botão que tinha o foco: se o foco caiu no corpo, vai para o título do cartão.
   const aoFechar = () => {
@@ -77,10 +80,10 @@ export function ProximasContas({ pendentes, contas, hoje }: Props) {
             })}
           </ul>
         )}
-        {proximas.length > visiveis.length && (
+        {totalPendentes > visiveis.length && (
           <p className="mt-3 text-sm">
-            <Link to="/lancamentos?situacao=pendente" className="inline-flex min-h-11 items-center font-medium text-green-700 underline-offset-4 dark:text-green-400 hover:underline sm:min-h-0">
-              Ver todas as pendentes ({proximas.length})
+            <Link to="/lancamentos?situacao=pendente&periodo=todos" className="inline-flex min-h-11 items-center font-medium text-green-700 underline-offset-4 dark:text-green-400 hover:underline sm:min-h-0">
+              Ver todas as pendentes ({totalPendentes})
             </Link>
           </p>
         )}

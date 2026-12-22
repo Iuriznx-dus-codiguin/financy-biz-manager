@@ -1,5 +1,5 @@
 // Filtro, agrupamento por dia e estado na URL da tela de Lançamentos. Funções puras (testadas em filtro.test.ts).
-import { paraRegra, type Lancamento } from '@/features/financeiro/modelo';
+import { TODO_PERIODO, paraRegra, type Lancamento } from '@/features/financeiro/modelo';
 import { resultadoDoPeriodo } from '@/shared/lib/financeiro';
 import { deCentavos, paraCentavos } from '@/shared/lib/dinheiro';
 import { ehDataISO, fimDoMes, inicioDoMes } from '@/shared/lib/datas';
@@ -10,9 +10,11 @@ export interface FiltroLancamentos {
   contaId?: string;
   /** Slug do catálogo ou nome da categoria personalizada. */
   categoria?: string;
-  /** Início e fim do período, inclusivos (AAAA-MM-DD). */
+  /** Início e fim do período, inclusivos (AAAA-MM-DD). No todo o período, as pontas de TODO_PERIODO. */
   inicio: string;
   fim: string;
+  /** Sem limite de mês (`periodo=todos` na URL): os alertas e o "Ver todas" do Início abrem assim. */
+  todoPeriodo?: boolean;
   busca?: string;
 }
 
@@ -93,11 +95,19 @@ export function resumoDoFiltro(ls: Lancamento[], inicio: string, fim: string, ho
 
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-/** Lê o filtro da URL (`tipo`, `situacao`, `conta`, `categoria`, `busca`, `mes=AAAA-MM`); sem mês, o de hoje. */
+/**
+ * Lê o filtro da URL (`tipo`, `situacao`, `conta`, `categoria`, `busca`, `mes=AAAA-MM` ou `periodo=todos`); sem
+ * período, o mês de hoje. `periodo=todos` prevalece sobre `mes`.
+ */
 export function filtroDaUrl(params: URLSearchParams, hoje: string): FiltroLancamentos {
-  const mes = params.get('mes');
-  const dia1 = mes && MES.test(mes) ? `${mes}-01` : inicioDoMes(hoje);
-  const f: FiltroLancamentos = { inicio: dia1, fim: fimDoMes(dia1) };
+  let f: FiltroLancamentos;
+  if (params.get('periodo') === 'todos') {
+    f = { inicio: TODO_PERIODO.inicio, fim: TODO_PERIODO.fim, todoPeriodo: true };
+  } else {
+    const mes = params.get('mes');
+    const dia1 = mes && MES.test(mes) ? `${mes}-01` : inicioDoMes(hoje);
+    f = { inicio: dia1, fim: fimDoMes(dia1) };
+  }
   const tipo = params.get('tipo');
   if (tipo === 'receita' || tipo === 'despesa') f.tipo = tipo;
   const situacao = params.get('situacao');
@@ -111,14 +121,15 @@ export function filtroDaUrl(params: URLSearchParams, hoje: string): FiltroLancam
   return f;
 }
 
-/** Inverso de `filtroDaUrl`: o período vai como o mês de `inicio`; só entra o que foi filtrado. */
+/** Inverso de `filtroDaUrl`: o período vai como `periodo=todos` ou o mês de `inicio`; só entra o que foi filtrado. */
 export function urlDoFiltro(f: FiltroLancamentos): URLSearchParams {
   const params = new URLSearchParams();
   if (f.tipo) params.set('tipo', f.tipo);
   if (f.situacao) params.set('situacao', f.situacao);
   if (f.contaId) params.set('conta', f.contaId);
   if (f.categoria) params.set('categoria', f.categoria);
-  if (ehDataISO(f.inicio)) params.set('mes', f.inicio.slice(0, 7));
+  if (f.todoPeriodo) params.set('periodo', 'todos');
+  else if (ehDataISO(f.inicio)) params.set('mes', f.inicio.slice(0, 7));
   if (f.busca?.trim()) params.set('busca', f.busca);
   return params;
 }

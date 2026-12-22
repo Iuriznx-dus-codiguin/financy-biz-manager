@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { fimDoMes, somarMeses } from '@/shared/lib/datas';
+import { fimDoMes, hojeISO, somarMeses } from '@/shared/lib/datas';
 import type { ContaFinanceira } from '@/shared/lib/tabelasNovas';
 import type { FiltroLancamentos } from './filtro';
 
@@ -37,7 +37,7 @@ export function FiltrosLancamentos({ filtro, aoMudar, contas, categorias, rotulo
   const irPara = (novoMes: string) => {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(novoMes)) return;
     const inicio = `${novoMes}-01`;
-    aoMudar({ ...filtro, inicio, fim: fimDoMes(inicio) });
+    aoMudar({ ...filtro, todoPeriodo: undefined, inicio, fim: fimDoMes(inicio) });
   };
   const mover = (n: number) => irPara(somarMeses(filtro.inicio, n, 1).slice(0, 7));
   const mudar = (parcial: Partial<FiltroLancamentos>) => aoMudar({ ...filtro, ...parcial });
@@ -46,18 +46,33 @@ export function FiltrosLancamentos({ filtro, aoMudar, contas, categorias, rotulo
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" role="search" aria-label="Filtros de lançamentos">
-      <div className="space-y-2">
-        <Label htmlFor="filtro-mes">Mês</Label>
-        <div className="flex gap-2">
-          <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0 sm:h-10 sm:w-10" aria-label="Mês anterior" onClick={() => mover(-1)}>
-            <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-          </Button>
-          <Input id="filtro-mes" type="month" className={CAMPO} value={mes} onChange={(e) => irPara(e.target.value)} />
-          <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0 sm:h-10 sm:w-10" aria-label="Próximo mês" onClick={() => mover(1)}>
-            <ChevronRight aria-hidden="true" className="h-4 w-4" />
-          </Button>
+      {filtro.todoPeriodo ? (
+        // Aberto por um alerta ou pelo "Ver todas" do Início: sem limite de mês, com volta para o mês atual.
+        <div role="group" aria-labelledby="filtro-periodo" className="space-y-2">
+          <p id="filtro-periodo" className="text-sm font-medium leading-none">Período</p>
+          <div className="flex gap-2">
+            <p className="flex h-11 min-w-0 flex-1 items-center rounded-md border bg-muted/40 px-3 text-sm sm:h-10">
+              Todo o período
+            </p>
+            <Button type="button" variant="outline" className="h-11 shrink-0 sm:h-10" onClick={() => irPara(hojeISO().slice(0, 7))}>
+              Ver por mês
+            </Button>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="space-y-2">
+          <Label htmlFor="filtro-mes">Mês</Label>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0 sm:h-10 sm:w-10" aria-label="Mês anterior" onClick={() => mover(-1)}>
+              <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+            </Button>
+            <Input id="filtro-mes" type="month" className={CAMPO} value={mes} onChange={(e) => irPara(e.target.value)} />
+            <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0 sm:h-10 sm:w-10" aria-label="Próximo mês" onClick={() => mover(1)}>
+              <ChevronRight aria-hidden="true" className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="space-y-2">
         <Label htmlFor="filtro-tipo">Tipo</Label>

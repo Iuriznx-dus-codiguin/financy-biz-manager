@@ -59,6 +59,7 @@ export default function LancamentosPage() {
   const filtro = useMemo(() => filtroDaUrl(params, hoje), [params, hoje]);
   const mudarFiltro = useCallback((f: FiltroLancamentos) => setParams(urlDoFiltro(f), { replace: true }), [setParams]);
 
+  // No todo o período as pontas são as de TODO_PERIODO: mesma chave de cache do Início, que já lê o histórico inteiro.
   const lancQ = useLancamentos({ inicio: filtro.inicio, fim: filtro.fim });
   const contasQ = useContas();
   const { categorias: personalizadas, getCategoriasParaTipo } = useCategoriasPersonalizadas();
@@ -181,6 +182,7 @@ export default function LancamentosPage() {
   }
 
   const semFiltro = !filtro.tipo && !filtro.situacao && !filtro.contaId && !filtro.categoria && !filtro.busca;
+  const periodo = filtro.todoPeriodo ? 'todo o período' : `${formatarData(filtro.inicio)} a ${formatarData(filtro.fim)}`;
 
   return (
     <div className="space-y-6">
@@ -252,13 +254,19 @@ export default function LancamentosPage() {
 
       {grupos.length === 0 ? (
         <Card><CardContent className="space-y-3 p-6">
-          <p className="font-medium">{semFiltro ? 'Nenhum lançamento neste mês.' : 'Nenhum lançamento encontrado com esses filtros.'}</p>
+          <p className="font-medium">
+            {!semFiltro ? 'Nenhum lançamento encontrado com esses filtros.' : filtro.todoPeriodo ? 'Nenhum lançamento ainda.' : 'Nenhum lançamento neste mês.'}
+          </p>
           <p className="text-sm text-muted-foreground">
-            {semFiltro ? 'Registre o primeiro ou mude o mês.' : 'Tente ajustar ou limpar os filtros.'}
+            {!semFiltro ? 'Tente ajustar ou limpar os filtros.' : filtro.todoPeriodo ? 'Registre o primeiro.' : 'Registre o primeiro ou mude o mês.'}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button className={BOTAO} onClick={abrirNovo}>Novo lançamento</Button>
-            {!semFiltro && <Button variant="outline" className={BOTAO} onClick={() => mudarFiltro({ inicio: filtro.inicio, fim: filtro.fim })}>Limpar filtros</Button>}
+            {!semFiltro && (
+              <Button variant="outline" className={BOTAO} onClick={() => mudarFiltro({ inicio: filtro.inicio, fim: filtro.fim, todoPeriodo: filtro.todoPeriodo })}>
+                Limpar filtros
+              </Button>
+            )}
           </div>
         </CardContent></Card>
       ) : (
@@ -290,7 +298,7 @@ export default function LancamentosPage() {
               </ul>
             </section>
           ))}
-          <p className="text-xs text-muted-foreground">{visiveis.length} {visiveis.length === 1 ? 'lançamento' : 'lançamentos'} · datas: {formatarData(filtro.inicio)} a {formatarData(filtro.fim)}</p>
+          <p className="text-xs text-muted-foreground">{visiveis.length} {visiveis.length === 1 ? 'lançamento' : 'lançamentos'} · datas: {periodo}</p>
         </div>
       )}
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Lancamento } from '@/features/financeiro/modelo';
 import { paraRegra } from '@/features/financeiro/modelo';
+import { alertasBasicos } from '@/shared/lib/alertas';
 import { resultadoDoPeriodo } from '@/shared/lib/financeiro';
 import { agruparPorDia, filtrarLancamentos, filtroDaUrl, resumoDoFiltro, urlDoFiltro, type FiltroLancamentos } from './filtro';
 
@@ -107,10 +108,74 @@ describe('filtroDaUrl / urlDoFiltro', () => {
     expect(filtroDaUrl(new URLSearchParams('tipo=x&situacao=y&mes=2026-13'), HOJE)).toEqual({ inicio: '2026-12-01', fim: '2026-12-31' });
   });
 
+  it('todo o período (periodo=todos) vai e volta e não grava mês', () => {
+    const f: FiltroLancamentos = { situacao: 'vencida', todoPeriodo: true, inicio: '1900-01-01', fim: '2999-12-31' };
+    expect(urlDoFiltro(f).toString()).toBe('situacao=vencida&periodo=todos');
+    expect(filtroDaUrl(urlDoFiltro(f), HOJE)).toEqual(f);
+    // periodo=todos prevalece sobre um mês esquecido na URL; outro valor de periodo é ignorado
+    expect(filtroDaUrl(new URLSearchParams('mes=2026-02&periodo=todos'), HOJE))
+      .toEqual({ todoPeriodo: true, inicio: '1900-01-01', fim: '2999-12-31' });
+    expect(filtroDaUrl(new URLSearchParams('periodo=ano'), HOJE)).toEqual({ inicio: '2026-12-01', fim: '2026-12-31' });
+  });
+
+  it('voltar para um mês tira o todo o período da URL', () => {
+    const f: FiltroLancamentos = { situacao: 'pendente', todoPeriodo: undefined, inicio: '2026-12-01', fim: '2026-12-31' };
+    expect(urlDoFiltro(f).toString()).toBe('situacao=pendente&mes=2026-12');
+  });
+
   it('só grava na URL o que foi filtrado (o mês sempre)', () => {
     expect(urlDoFiltro({ inicio: '2026-12-01', fim: '2026-12-31' }).toString()).toBe('mes=2026-12');
     expect(filtroDaUrl(new URLSearchParams('tipo=receita&situacao=pendente&conta=c1'), HOJE))
       .toEqual({ tipo: 'receita', situacao: 'pendente', contaId: 'c1', inicio: '2026-12-01', fim: '2026-12-31' });
+  });
+});
+
+describe('vencidas e pendentes sem mês (links dos alertas e "Ver todas")', () => {
+  const lista = [
+    lanc({ id: 1, descricao: 'IPTU de outubro', status: 'pendente', dataPagamento: null, data: '2026-10-05' }),
+    lanc({ id: 2, descricao: 'Aluguel', status: 'pendente', dataPagamento: null, data: '2026-12-05' }),
+    lanc({ id: 3, descricao: 'Internet', status: 'pendente', dataPagamento: null, data: '2026-12-20' }),
+    lanc({ id: 4, descricao: 'Escola de janeiro', status: 'pendente', dataPagamento: null, data: '2027-01-02' }),
+    lanc({ id: 5, descricao: 'Mercado', data: '2026-11-10' }),
+  ];
+  const ids = (ls: Lancamento[]) => ls.map((l) => l.id);
+  const alerta = (hoje: string, tipo: string) =>
+    alertasBasicos({ hoje, pendentes: lista.map(paraRegra), cartoes: [] }).find((a) => a.tipo === tipo);
+  const filtroDoLink = (rota: string, hoje: string) => {
+    const url = new URL(rota, 'https://app.exemplo');
+    expect(url.pathname).toBe('/lancamentos');
+    return filtroDaUrl(url.searchParams, hoje);
+  };
+
+  it('situacao=vencida&periodo=todos traz as vencidas de qualquer mês', () => {
+    const f = filtroDaUrl(new URLSearchParams('situacao=vencida&periodo=todos'), HOJE);
+    expect(ids(filtrarLancamentos(lista, f, HOJE))).toEqual([1, 2]);
+  });
+
+  it('situacao=pendente&periodo=todos traz as pendentes de qualquer data, inclusive do mês seguinte', () => {
+    const f = filtroDaUrl(new URLSearchParams('situacao=pendente&periodo=todos'), HOJE);
+    expect(ids(filtrarLancamentos(lista, f, HOJE))).toEqual([1, 2, 3, 4]);
+  });
+
+  it('o link do alerta de vencidas lista exatamente as contas que ele conta', () => {
+    const a = alerta(HOJE, 'contas_vencidas');
+    expect(a?.quantidade).toBe(2);
+    const visiveis = filtrarLancamentos(lista, filtroDoLink(a?.rota ?? '', HOJE), HOJE);
+    expect(visiveis).toHaveLength(a?.quantidade ?? -1);
+    expect(resumoDoFiltro(visiveis, '1900-01-01', '2999-12-31', HOJE).aPagar).toBe(a?.valor);
+  });
+
+  it('perto do fim do mês, o link de "vencem em até 3 dias" inclui a conta do mês seguinte', () => {
+    const hoje = '2026-12-30';
+    const a = alerta(hoje, 'vencendo_3_dias');
+    expect(a?.quantidade).toBe(1);
+    expect(ids(filtrarLancamentos(lista, filtroDoLink(a?.rota ?? '', hoje), hoje))).toContain(4);
+  });
+
+  it('o resumo do todo o período conta os pagos de qualquer data no resultado', () => {
+    const f = filtroDaUrl(new URLSearchParams('periodo=todos'), HOJE);
+    const r = resumoDoFiltro(filtrarLancamentos(lista, f, HOJE), f.inicio, f.fim, HOJE);
+    expect(r).toMatchObject({ pago: 50, resultado: -50, aPagar: 200, vencidas: 2 });
   });
 });
 
