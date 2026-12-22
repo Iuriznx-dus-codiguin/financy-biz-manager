@@ -12,7 +12,7 @@ import {
   ESQUEMA_RASCUNHO, EntradaInvalida, NOME_FERRAMENTA, promptDoSistema, rascunhoDaResposta, validarEntrada,
   type ContaDoRascunho,
 } from '../_shared/rascunho.ts';
-import { clienteServico } from '../_shared/supabase.ts';
+import { clienteDoUsuario, clienteServico } from '../_shared/supabase.ts';
 
 const LIMITE_DIARIO = 60;
 
@@ -41,9 +41,11 @@ servir('interpretar-lancamento', async (req) => {
   await exigirDonoDoDashboard(supabase, usuario.id, dashboardId);
   await consumirLimite(supabase, usuario.id, 'interpretar_lancamento', LIMITE_DIARIO, 1440);
 
+  // Leituras com o JWT do usuário: a RLS é uma segunda camada além da checagem de posse acima.
+  const doUsuario = clienteDoUsuario(req);
   const [dashboard, contasRes] = await Promise.all([
-    supabase.from('user_dashboards').select('type').eq('id', dashboardId).maybeSingle(),
-    supabase.from('contas_financeiras').select('id, nome, tipo').eq('dashboard_id', dashboardId).eq('arquivada', false),
+    doUsuario.from('user_dashboards').select('type').eq('id', dashboardId).maybeSingle(),
+    doUsuario.from('contas_financeiras').select('id, nome, tipo').eq('dashboard_id', dashboardId).eq('arquivada', false),
   ]);
   const perfil = dashboard.data?.type === 'business' ? 'business' : 'personal';
   // Sem a tabela de contas (migração pendente) o rascunho sai sem conta.

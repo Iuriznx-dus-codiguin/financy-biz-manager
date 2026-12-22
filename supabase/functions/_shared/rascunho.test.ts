@@ -53,6 +53,11 @@ describe('normalizarRascunho', () => {
     expect(normalizarRascunho({ tipo: 'qualquer', valor: 1 }, ctx).tipo).toBe('despesa');
   });
 
+  it('slug de despesa é rejeitado quando o tipo é receita', () => {
+    expect(normalizarRascunho({ tipo: 'receita', valor: 1, categoria: 'alimentacao' }, ctx).categoria).toBeNull();
+    expect(normalizarRascunho({ tipo: 'despesa', valor: 1, categoria: 'salario' }, ctx).categoria).toBeNull();
+  });
+
   it('receita usa o catálogo de receitas', () => {
     expect(normalizarRascunho({ tipo: 'receita', valor: 1, categoria: 'salario' }, ctx).categoria).toBe('salario');
   });

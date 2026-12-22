@@ -36,8 +36,16 @@ export function LancamentoRapido({ variante }: LancamentoRapidoProps) {
   const interpretar = async (texto: string, foto: File | null): Promise<string | null> => {
     if (!currentDashboard) return 'Nenhum perfil selecionado.';
     setAviso('');
+    let imagem: string | undefined;
+    if (foto) {
+      try {
+        imagem = await reduzirImagem(foto);
+      } catch {
+        // Foto ilegível (ex.: HEIC no Chrome): avisa na barra, mantém o texto e não abre o formulário.
+        return 'Não foi possível ler esta foto. Use uma imagem JPEG ou PNG, ou remova a foto e tente de novo.';
+      }
+    }
     try {
-      const imagem = foto ? await reduzirImagem(foto) : undefined;
       const { data, error } = await supabase.functions.invoke('interpretar-lancamento', {
         body: { dashboard_id: currentDashboard.id, texto: texto || undefined, imagem },
       });
@@ -50,7 +58,7 @@ export function LancamentoRapido({ variante }: LancamentoRapidoProps) {
         setInicial(rascunhoParaFormulario((data as { rascunho: RascunhoLancamento }).rascunho));
       }
     } catch {
-      // Falha ao ler a foto ou de rede: o texto digitado ainda vale.
+      // Falha de rede: o texto digitado ainda vale.
       setAviso(AVISO_FALLBACK);
       setInicial(inicialDeFallback(texto));
     }
