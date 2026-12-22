@@ -101,6 +101,19 @@ export function criarFixtures(hoje) {
     { id: 'aaaaaaaa-0000-4000-8000-000000000002', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, conta_origem_id: CONTA.principal, conta_destino_id: CONTA.cartao, valor: 200, data: dia(hoje, -3), descricao: 'Pagamento de fatura', tipo: 'pagamento_fatura' },
   ];
 
+  // Extrato importado aguardando revisão: um repete o aluguel já lançado, um tem categoria sugerida, um não tem.
+  const externa = (n, extra) => ({
+    id: `eeeeeeee-0000-4000-8000-00000000000${n}`, user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, conta_id: CONTA.principal,
+    provedor: 'ofx', status: 'pendente', categoria_sugerida: null, lancamento_tipo: null, lancamento_id: null, payload: null,
+    created_at: agora, updated_at: agora, ...extra, id_externo: `FIT${n}`,
+  });
+  const transacoes_externas = [
+    externa(1, { data: dia(hoje, -7), descricao: 'PIX ENVIADO IMOBILIARIA CENTRO', valor: -1800, categoria_sugerida: 'aluguel' }),
+    externa(2, { data: dia(hoje, -6), descricao: 'SOFTWARE GESTAO MENSAL', valor: -89.9, categoria_sugerida: 'tecnologia' }),
+    externa(3, { data: dia(hoje, -5), descricao: 'COMPRA NO DEBITO PAPELARIA CENTRAL', valor: -42.5 }),
+    externa(4, { data: dia(hoje, -4), descricao: 'PIX RECEBIDO STUDIO AURORA', valor: 1250, categoria_sugerida: 'servicos' }),
+  ];
+
   const tabelas = {
     profiles: [{ id: USUARIO_ID, email: usuario.email, nome_completo: 'Ana Exemplo', telefone: '5511999990000', settings: {}, created_at: agora, updated_at: agora }],
     user_dashboards: [
@@ -121,7 +134,7 @@ export function criarFixtures(hoje) {
       termos_aceitos: true, created_at: agora,
     }],
     payment_notifications: [], section_tutorials: ['business:lancamentos', 'business:dashboard'].map((n) => ({ section_name: n, user_id: USUARIO_ID })), impostos: [], metas: [], equipe_membros: [],
-    contas_financeiras, transferencias, receitas, despesas, categorias_personalizadas: [],
+    contas_financeiras, transferencias, transacoes_externas, receitas, despesas, categorias_personalizadas: [],
   };
 
   const rpcs = { ensure_user_has_subscription: null, processar_transacoes_recorrentes_usuario: null, pagar_fatura: 'dddddddd-0000-4000-8000-000000000001' };

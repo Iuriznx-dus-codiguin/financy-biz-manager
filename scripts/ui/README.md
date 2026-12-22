@@ -14,6 +14,8 @@ rm -rf dist                                    # dist/ não é versionado
 - **Saída:** `$CAPTURAS_DIR` (padrão `/tmp/financy-capturas`), um arquivo por combinação:
   `<rota>-<claro|escuro>-<desktop|celular>.png` (desktop 1440x900; celular = iPhone 13). O script avisa se a página
   tiver rolagem horizontal.
+- **Diálogos:** `CAPTURAS_CLIQUE="Revisar" node scripts/ui/capturas.mjs /contas` clica no botão com esse nome (regex) antes de
+  capturar; o arquivo ganha o sufixo `-clique`. Na rota `/contas`, "Revisar" abre a revisão do extrato importado.
 - **Porta:** `CAPTURAS_PORTA` (padrão 4173). O preview sobe em `127.0.0.1` (o bloco `server` do `vite.config.ts` usa `::`,
   que não existe em alguns ambientes).
 - **Playwright:** precisa estar instalado (`require('playwright')`) com o Chromium; o script não instala nada.

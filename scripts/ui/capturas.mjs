@@ -1,5 +1,7 @@
 // Capturas de tela das rotas do app com o Supabase simulado (dados falsos de fixtures.mjs).
 // Uso: npm run build && node scripts/ui/capturas.mjs [rota ...]    (padrão: /contas)
+// Opcional: CAPTURAS_CLIQUE="Importar extrato" clica no botão com esse nome (regex, sem diferenciar maiúsculas) antes de capturar,
+// para fotografar diálogos; o arquivo ganha o sufixo -clique.
 // Saída: $CAPTURAS_DIR (padrão /tmp/financy-capturas)/<rota>-<claro|escuro>-<desktop|celular>.png
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -15,6 +17,7 @@ const raiz = resolve(fileURLToPath(import.meta.url), '../../..');
 const saida = process.env.CAPTURAS_DIR || '/tmp/financy-capturas';
 const porta = Number(process.env.CAPTURAS_PORTA || 4173);
 const origem = `http://127.0.0.1:${porta}`;
+const clique = process.env.CAPTURAS_CLIQUE || '';
 const rotas = process.argv.slice(2).length ? process.argv.slice(2) : ['/contas'];
 
 if (!existsSync(join(raiz, 'dist/index.html'))) {
@@ -129,8 +132,12 @@ try {
         await pagina.goto(origem + rota, { waitUntil: 'networkidle' });
         await pagina.waitForSelector('main h1', { timeout: 15000 });
         await pagina.waitForTimeout(500);
+        if (clique) {
+          await pagina.getByRole('button', { name: new RegExp(clique, 'i') }).first().click();
+          await pagina.waitForTimeout(800);
+        }
         const larguraExtra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        const arquivo = join(saida, `${rota.replace(/^\//, '').replace(/\//g, '-') || 'inicio'}-${temaNome}-${perfil.nome}.png`);
+        const arquivo = join(saida, `${rota.replace(/^\//, '').replace(/\//g, '-') || 'inicio'}-${temaNome}-${perfil.nome}${clique ? '-clique' : ''}.png`);
         await pagina.screenshot({ path: arquivo, fullPage: true });
         console.log(`${arquivo}${larguraExtra > 0 ? `  (ATENÇÃO: rolagem horizontal de ${larguraExtra}px)` : ''}`);
         await contexto.close();

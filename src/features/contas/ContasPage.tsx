@@ -18,6 +18,9 @@ import { saldoDaConta, saldoDisponivel } from '@/shared/lib/financeiro';
 import type { ContaFinanceira } from '@/shared/lib/tabelasNovas';
 import { CartaoCard } from './CartaoCard';
 import { ContaDialog } from './ContaDialog';
+import { ImportarExtratoDialog } from './importacao/ImportarExtratoDialog';
+import { RevisaoImportacao } from './importacao/RevisaoImportacao';
+import { usePendentesDoPerfil } from './importacao/useImportacao';
 import { PagarFaturaDialog } from './PagarFaturaDialog';
 import { TransferenciaDialog } from './TransferenciaDialog';
 import { ValorComSinal } from './ValorComSinal';
@@ -28,13 +31,20 @@ import { useArquivarConta, useContas, useExcluirConta, useTransferencias } from 
 const TODO_PERIODO = { inicio: '1900-01-01', fim: '2999-12-31' };
 const ACAO = 'h-11 sm:h-9';
 
-type Dialogo = { tipo: 'conta'; conta: ContaFinanceira | null } | { tipo: 'transferencia' } | { tipo: 'fatura'; cartaoId: string | null } | null;
+type Dialogo =
+  | { tipo: 'conta'; conta: ContaFinanceira | null }
+  | { tipo: 'transferencia' }
+  | { tipo: 'fatura'; cartaoId: string | null }
+  | { tipo: 'importar' }
+  | { tipo: 'revisao'; contaId: string | null }
+  | null;
 
 export default function ContasPage() {
   const { toast } = useToast();
   const contasQ = useContas();
   const transfQ = useTransferencias();
   const lancQ = useLancamentos(TODO_PERIODO);
+  const paraRevisar = usePendentesDoPerfil().data?.length ?? 0;
   const arquivar = useArquivarConta();
   const excluir = useExcluirConta();
   const [dialogo, setDialogo] = useState<Dialogo>(null);
@@ -136,11 +146,21 @@ export default function ContasPage() {
           <Button variant="outline" className="h-11 sm:h-10" onClick={() => setDialogo({ tipo: 'fatura', cartaoId: null })} disabled={cartoes.length === 0}>
             <Receipt aria-hidden="true" className="mr-2 h-4 w-4" />Pagar fatura
           </Button>
-          <Button variant="outline" className="h-11 sm:h-10" disabled title="Disponível em breve">
+          <Button variant="outline" className="h-11 sm:h-10" onClick={() => setDialogo({ tipo: 'importar' })}>
             <FileUp aria-hidden="true" className="mr-2 h-4 w-4" />Importar extrato
           </Button>
         </div>
       </div>
+
+      {paraRevisar > 0 && (
+        <div role="status" className="flex flex-col gap-3 rounded-lg border border-amber-700 p-4 dark:border-amber-400 sm:flex-row sm:items-center sm:justify-between">
+          <p className="font-medium">
+            {paraRevisar} {paraRevisar === 1 ? 'transação' : 'transações'} para revisar
+            <span className="block text-sm font-normal text-muted-foreground">Vieram de extratos importados e ainda não viraram lançamentos.</span>
+          </p>
+          <Button className="h-11 sm:h-10" onClick={() => setDialogo({ tipo: 'revisao', contaId: null })}>Revisar</Button>
+        </div>
+      )}
 
       {contas.length === 0 && (
         <Card>
@@ -230,6 +250,19 @@ export default function ContasPage() {
       )}
       {dialogo?.tipo === 'fatura' && (
         <PagarFaturaDialog aberto onAberto={(a) => !a && setDialogo(null)} cartoes={cartoesParaPagar} contas={contas} cartaoId={dialogo.cartaoId} />
+      )}
+
+      {dialogo?.tipo === 'importar' && (
+        <ImportarExtratoDialog
+          aberto
+          onAberto={(a) => !a && setDialogo(null)}
+          contas={contas}
+          lancamentos={lancamentos}
+          aoEnviar={(contaId) => setDialogo({ tipo: 'revisao', contaId })}
+        />
+      )}
+      {dialogo?.tipo === 'revisao' && (
+        <RevisaoImportacao aberto onAberto={(a) => !a && setDialogo(null)} contas={contas} contaInicialId={dialogo.contaId} lancamentos={lancamentos} />
       )}
 
       <AlertDialog open={!!paraExcluir} onOpenChange={(aberto) => { if (!aberto) setParaExcluir(null); }}>
