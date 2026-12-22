@@ -232,6 +232,7 @@ DECLARE
   v_dash constant uuid := 'aaaaaaaa-1111-0000-0000-000000000001';
   v_principal constant uuid := (SELECT id FROM public.contas_financeiras WHERE dashboard_id = v_dash AND principal);
   v_conta uuid;
+  v_cartao uuid;
   v_id integer;
   v_d public.despesas;
   v_r public.receitas;
@@ -314,6 +315,38 @@ BEGIN
           true, 'mensal', public.hoje_brasil() + 10, 'paga');
   IF public.processar_despesas_recorrentes() <> 0 THEN
     RAISE EXCEPTION 'FALHA: recorrência já paga gerou ocorrência futura';
+  END IF;
+
+  -- modelo numa conta de cartão, mesmo marcado "a pagar": gera pagas e só até hoje (compra no cartão é paga,
+  -- spec §5.3). Como "a pagar" fora do cartão, geraria 28/10, 28/11 e 28/12 pendentes.
+  INSERT INTO public.contas_financeiras (user_id, dashboard_id, nome, tipo, dia_fechamento, dia_vencimento)
+  VALUES (v_user, v_dash, 'Cartão das assinaturas', 'cartao_credito', 25, 5) RETURNING id INTO v_cartao;
+  INSERT INTO public.despesas (user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento,
+                               recorrente, tipo_recorrencia, proxima_data, status_recorrencia, conta_id)
+  VALUES (v_user, v_dash, '2026-09-28', 'Música', 'lazer', 21.90, 'cartao_credito',
+          true, 'mensal', '2026-10-28', 'pendente', v_cartao)
+  RETURNING id INTO v_id;
+  IF public.processar_despesas_recorrentes() <> 2 THEN
+    RAISE EXCEPTION 'FALHA: modelo no cartão deveria gerar só 28/10 e 28/11';
+  END IF;
+  IF (SELECT count(*) FROM public.despesas WHERE descricao = 'Música (Recorrente)'
+      AND status = 'paga' AND data_pagamento = data AND data <= public.hoje_brasil() AND conta_id = v_cartao) <> 2 THEN
+    RAISE EXCEPTION 'FALHA: ocorrências do modelo no cartão deveriam ser pagas, até hoje, no cartão';
+  END IF;
+  IF (SELECT proxima_data FROM public.despesas WHERE id = v_id) <> '2026-12-28' THEN
+    RAISE EXCEPTION 'FALHA: próxima data do modelo no cartão';
+  END IF;
+  -- receita no cartão (crédito recorrente) "a receber": paga, só até hoje (fora do cartão, 15/11 e 15/12 pendentes)
+  INSERT INTO public.receitas (user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento,
+                               recorrente, tipo_recorrencia, proxima_data, status_recorrencia, conta_id)
+  VALUES (v_user, v_dash, '2026-10-15', 'Cashback', 'outros', 5, 'cartao_credito',
+          true, 'mensal', '2026-11-15', 'pendente', v_cartao);
+  IF public.processar_receitas_recorrentes() <> 1 THEN
+    RAISE EXCEPTION 'FALHA: receita no cartão deveria gerar só 15/11';
+  END IF;
+  SELECT * INTO v_r FROM public.receitas WHERE descricao = 'Cashback (Recorrente)';
+  IF v_r.status <> 'paga' OR v_r.data <> '2026-11-15' OR v_r.conta_id IS DISTINCT FROM v_cartao THEN
+    RAISE EXCEPTION 'FALHA: receita do modelo no cartão status=% data=% conta=%', v_r.status, v_r.data, v_r.conta_id;
   END IF;
 END $$;
 

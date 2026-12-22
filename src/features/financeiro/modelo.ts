@@ -105,6 +105,14 @@ export function formaPagamentoPadrao(conta: Pick<ContaFinanceira, 'tipo'> | null
   return 'pix';
 }
 
+/**
+ * Situação gravada numa conta: no cartão é sempre paga (spec §5.3 — a compra já aconteceu e entra na fatura pela
+ * data; a fatura é que fica em aberto). Fora do cartão, vale a escolhida.
+ */
+export function statusNaConta(conta: Pick<ContaFinanceira, 'tipo'> | null, status: Lancamento['status']): Lancamento['status'] {
+  return conta?.tipo === 'cartao_credito' ? 'paga' : status;
+}
+
 export function paraRegra(l: Lancamento): LancamentoRegra {
   return {
     tipo: l.tipo,

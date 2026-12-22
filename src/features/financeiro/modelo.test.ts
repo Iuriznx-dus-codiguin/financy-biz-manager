@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  deLinhaDespesa, deLinhaReceita, formaPagamentoPadrao, paraLancamentoCartao, paraLinha, paraRegra,
+  deLinhaDespesa, deLinhaReceita, formaPagamentoPadrao, paraLancamentoCartao, paraLinha, paraRegra, statusNaConta,
   type Lancamento, type NovoLancamento,
 } from './modelo';
 
@@ -75,6 +75,16 @@ describe('formaPagamentoPadrao', () => {
     expect(formaPagamentoPadrao({ tipo: 'dinheiro' })).toBe('dinheiro');
     expect(formaPagamentoPadrao({ tipo: 'corrente' })).toBe('pix');
     expect(formaPagamentoPadrao(null)).toBe('pix');
+  });
+});
+
+describe('statusNaConta', () => {
+  it('no cartão é sempre paga (spec §5.3); fora dele, vale o escolhido', () => {
+    expect(statusNaConta({ tipo: 'cartao_credito' }, 'pendente')).toBe('paga');
+    expect(statusNaConta({ tipo: 'cartao_credito' }, 'paga')).toBe('paga');
+    expect(statusNaConta({ tipo: 'corrente' }, 'pendente')).toBe('pendente');
+    expect(statusNaConta({ tipo: 'dinheiro' }, 'paga')).toBe('paga');
+    expect(statusNaConta(null, 'pendente')).toBe('pendente');
   });
 });
 

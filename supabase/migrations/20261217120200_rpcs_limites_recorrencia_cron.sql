@@ -17,7 +17,8 @@
 --    com teto do total = soma dos dois; registros antigos seguem a regra do total (max_dashboards).
 -- 4. Recorrências: a cópia gerada leva a conta do modelo, origem 'recorrencia' e o status de
 --    status_recorrencia. "A pagar" (pendente) gera até uma ocorrência à frente de hoje (como o imposto);
---    "já pago" ou nulo gera até hoje, como antes.
+--    "já pago" ou nulo gera até hoje, como antes. Modelo numa conta de cartão gera sempre "já pago" (spec §5.3:
+--    a compra no cartão é paga e a fatura vem da data), qualquer que seja o status_recorrencia.
 -- 5. Cron: o header x-cron-secret lê o Vault 'cron_secret' ou, se não houver, 'cron_secret_token' (nome
 --    usado em produção). Mesmos jobs, horários e URLs de 20260927120400.
 --    PRÉ-REQUISITO (nada novo): o segredo do Vault ('cron_secret' ou 'cron_secret_token') tem o MESMO valor do
@@ -442,6 +443,8 @@ CREATE TRIGGER validar_limite_de_dashboards
 -- Corpo de 20260927120200_recorrencias.sql com: conta do modelo, origem 'recorrencia' e status de
 -- status_recorrencia. "A pagar" (pendente) gera até hoje + 1 período (sem âncora, como o imposto em
 -- 20261217120000), para a próxima conta aparecer em aberto antes de vencer; "já pago" ou nulo, até hoje.
+-- Modelo numa conta de cartão vale "já pago" (compra no cartão é paga, spec §5.3): o WHERE ainda pode trazê-lo
+-- com a próxima data até um período à frente, mas o laço só gera até hoje.
 CREATE OR REPLACE FUNCTION public._gerar_recorrencias_receitas(p_user_id uuid)
 RETURNS integer
 LANGUAGE plpgsql
@@ -455,6 +458,7 @@ DECLARE
   v_proxima date;
   v_ancora integer;
   v_dashboard uuid;
+  v_status text;
   v_total integer := 0;
   v_geradas integer;
 BEGIN
@@ -470,7 +474,11 @@ BEGIN
     FOR UPDATE SKIP LOCKED
   LOOP
     BEGIN
-      v_limite := CASE WHEN r.status_recorrencia = 'pendente'
+      v_status := CASE WHEN EXISTS (SELECT 1 FROM public.contas_financeiras c
+                                    WHERE c.id = r.conta_id AND c.tipo = 'cartao_credito')
+                       THEN 'paga'
+                       ELSE coalesce(r.status_recorrencia, 'paga') END;
+      v_limite := CASE WHEN v_status = 'pendente'
                        THEN coalesce(public.proxima_ocorrencia(v_hoje, r.tipo_recorrencia), v_hoje)
                        ELSE v_hoje END;
       v_ancora := coalesce((r.configuracao_recorrencia ->> 'dia_ancora')::integer, extract(day FROM r.proxima_data)::integer);
@@ -484,7 +492,7 @@ BEGIN
         ) VALUES (
           r.user_id, v_proxima, r.valor, r.categoria, r.cliente, r.forma_pagamento,
           r.descricao || ' (Recorrente)', v_dashboard, r.categoria_personalizada,
-          coalesce(r.status_recorrencia, 'paga'), r.conta_id, 'recorrencia'
+          v_status, r.conta_id, 'recorrencia'
         );
         v_geradas := v_geradas + 1;
         v_proxima := public.proxima_ocorrencia(v_proxima, r.tipo_recorrencia, v_ancora);
@@ -515,6 +523,7 @@ DECLARE
   v_proxima date;
   v_ancora integer;
   v_dashboard uuid;
+  v_status text;
   v_total integer := 0;
   v_geradas integer;
 BEGIN
@@ -530,7 +539,11 @@ BEGIN
     FOR UPDATE SKIP LOCKED
   LOOP
     BEGIN
-      v_limite := CASE WHEN r.status_recorrencia = 'pendente'
+      v_status := CASE WHEN EXISTS (SELECT 1 FROM public.contas_financeiras c
+                                    WHERE c.id = r.conta_id AND c.tipo = 'cartao_credito')
+                       THEN 'paga'
+                       ELSE coalesce(r.status_recorrencia, 'paga') END;
+      v_limite := CASE WHEN v_status = 'pendente'
                        THEN coalesce(public.proxima_ocorrencia(v_hoje, r.tipo_recorrencia), v_hoje)
                        ELSE v_hoje END;
       v_ancora := coalesce((r.configuracao_recorrencia ->> 'dia_ancora')::integer, extract(day FROM r.proxima_data)::integer);
@@ -544,7 +557,7 @@ BEGIN
         ) VALUES (
           r.user_id, v_proxima, r.valor, r.categoria, r.fornecedor, r.forma_pagamento,
           r.descricao || ' (Recorrente)', v_dashboard, r.categoria_personalizada,
-          coalesce(r.status_recorrencia, 'paga'), r.conta_id, 'recorrencia'
+          v_status, r.conta_id, 'recorrencia'
         );
         v_geradas := v_geradas + 1;
         v_proxima := public.proxima_ocorrencia(v_proxima, r.tipo_recorrencia, v_ancora);

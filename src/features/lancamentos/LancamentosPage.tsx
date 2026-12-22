@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/features/auth/useAuth';
 import { useCategoriasPersonalizadas } from '@/features/categorias/useCategoriasPersonalizadas';
 import { ValorComSinal } from '@/features/contas/ValorComSinal';
+import { ehCartao } from '@/features/contas/tipos';
 import { useAposMutacao, useContas } from '@/features/contas/useContas';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { useUserContext } from '@/features/dashboards/useUserContext';
@@ -74,7 +75,8 @@ export default function LancamentosPage() {
 
   const contas = useMemo(() => contasQ.data ?? [], [contasQ.data]);
   const principalId = contas.find((c) => c.principal)?.id ?? null;
-  const nomeDaConta = useMemo(() => new Map(contas.map((c) => [c.id, c.nome])), [contas]);
+  const contaPorId = useMemo(() => new Map(contas.map((c) => [c.id, c])), [contas]);
+  const contaDe = (l: Lancamento) => contaPorId.get(l.contaId ?? principalId ?? '') ?? null;
 
   const visiveis = useMemo(
     () => filtrarLancamentos(lancQ.data ?? [], filtro, hoje, principalId),
@@ -280,21 +282,25 @@ export default function LancamentosPage() {
                 </p>
               </div>
               <ul className="divide-y rounded-lg border">
-                {g.itens.map((l) => (
-                  <LancamentoItem
-                    key={`${l.tipo}-${l.id}`}
-                    lancamento={l}
-                    hoje={hoje}
-                    nomeCategoria={nomeDaCategoria(perfil, l.tipo, l.categoria, l.categoriaPersonalizada)}
-                    nomeConta={nomeDaConta.get(l.contaId ?? principalId ?? '') ?? null}
-                    naoClassificada={naoClassificada(l)}
-                    rotuloTipo={l.tipo === 'receita' ? rotuloReceita : rotuloDespesa}
-                    aoMarcarComoPago={() => setParaPagar(l)}
-                    aoVoltarParaPendente={() => voltarParaPendente(l)}
-                    aoEditar={() => abrirEdicao(l)}
-                    aoExcluir={() => setParaExcluir(l)}
-                  />
-                ))}
+                {g.itens.map((l) => {
+                  const conta = contaDe(l);
+                  return (
+                    <LancamentoItem
+                      key={`${l.tipo}-${l.id}`}
+                      lancamento={l}
+                      hoje={hoje}
+                      nomeCategoria={nomeDaCategoria(perfil, l.tipo, l.categoria, l.categoriaPersonalizada)}
+                      nomeConta={conta?.nome ?? null}
+                      noCartao={!!conta && ehCartao(conta)}
+                      naoClassificada={naoClassificada(l)}
+                      rotuloTipo={l.tipo === 'receita' ? rotuloReceita : rotuloDespesa}
+                      aoMarcarComoPago={() => setParaPagar(l)}
+                      aoVoltarParaPendente={() => voltarParaPendente(l)}
+                      aoEditar={() => abrirEdicao(l)}
+                      aoExcluir={() => setParaExcluir(l)}
+                    />
+                  );
+                })}
               </ul>
             </section>
           ))}

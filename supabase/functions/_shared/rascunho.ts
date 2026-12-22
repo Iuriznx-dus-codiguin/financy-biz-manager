@@ -84,11 +84,13 @@ export function normalizarRascunho(bruto: unknown, ctx: ContextoRascunho): Rascu
   const slug = typeof b.categoria === 'string' ? b.categoria.trim() : '';
   const categoria = categoriasDo(ctx.perfil, tipo).some((c) => c.slug === slug) ? slug : null;
   const data = ehDataISO(b.data) ? b.data : ctx.hoje;
-  // Data futura nunca está paga; hoje ou passada vale "pendente" só se a IA disser.
-  const status = data > ctx.hoje ? 'pendente' : b.status === 'pendente' ? 'pendente' : 'paga';
   const conta = acharConta(b, ctx);
+  const noCartao = conta?.tipo === 'cartao_credito';
+  // Compra no cartão é paga (spec §5.3: a fatura vem da data). Fora dele, data futura nunca está paga; hoje ou
+  // passada vale "pendente" só se a IA disser.
+  const status = noCartao ? 'paga' : data > ctx.hoje ? 'pendente' : b.status === 'pendente' ? 'pendente' : 'paga';
   const n = Math.trunc(Number(b.parcelas));
-  const parcelas = conta?.tipo === 'cartao_credito' && Number.isFinite(n) && n >= 2 && n <= 48 ? n : null;
+  const parcelas = noCartao && Number.isFinite(n) && n >= 2 && n <= 48 ? n : null;
   return {
     tipo,
     valor,

@@ -15,7 +15,7 @@ import { ehCartao } from '@/features/contas/tipos';
 import { CategorySelector } from '@/features/categorias/CategorySelector';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { useUserContext } from '@/features/dashboards/useUserContext';
-import { formaPagamentoPadrao, type NovoLancamento } from '@/features/financeiro/modelo';
+import { formaPagamentoPadrao, statusNaConta, type NovoLancamento } from '@/features/financeiro/modelo';
 import { categoriasDo } from '@/shared/lib/categorias';
 import { planoDeParcelas } from '@/shared/lib/cartao';
 import { formatarData, hojeISO } from '@/shared/lib/datas';
@@ -90,7 +90,8 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
 
   const contaId = contaEscolhida || principalId;
   const conta = contas.find((c) => c.id === contaId) ?? null;
-  const cartaoComDias = conta && ehCartao(conta) && conta.dia_fechamento != null && conta.dia_vencimento != null ? conta : null;
+  const noCartao = !!conta && ehCartao(conta);
+  const cartaoComDias = noCartao && conta.dia_fechamento != null && conta.dia_vencimento != null ? conta : null;
   const formaEfetiva = forma ?? formaPagamentoPadrao(conta);
   const receita = tipo === 'receita';
   const numeroParcelas = Math.trunc(Number(parcelas)) || 1;
@@ -153,13 +154,14 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
       categoriaPersonalizada: doCatalogo ? null : categoria,
       data,
       competencia: empresarial && competencia ? `${competencia}-01` : (inicial?.competencia ?? null),
-      status,
+      // No cartão a escolha some da tela e vale "paga" (o estado guarda a escolha para outra conta).
+      status: statusNaConta(conta, status),
       contaId: contaId || null,
       contraparte: empresarial ? (contraparte.trim() || null) : (inicial?.contraparte ?? null),
       formaPagamento: formaEfetiva,
       recorrente,
       tipoRecorrencia: recorrente ? recorrencia : null,
-      statusRecorrencia: recorrente ? statusRecorrencia : null,
+      statusRecorrencia: recorrente ? statusNaConta(conta, statusRecorrencia) : null,
       dashboardId: currentDashboard.id,
       parcelas: parcelado ? numeroParcelas : undefined,
       proximaData,
@@ -223,17 +225,23 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
         </div>
       )}
 
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Situação</legend>
-        <RadioGroup value={status} onValueChange={(v) => setStatus(v as 'paga' | 'pendente')} className="grid grid-cols-2 gap-2">
-          {([['paga', receita ? 'Recebido' : 'Pago'], ['pendente', receita ? 'A receber' : 'A pagar']] as const).map(([v, r]) => (
-            <Label key={v} htmlFor={`lanc-status-${v}`} className="flex h-11 cursor-pointer items-center gap-2 rounded-md border px-3 font-normal has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring sm:h-10">
-              <RadioGroupItem id={`lanc-status-${v}`} value={v} />
-              {r}
-            </Label>
-          ))}
-        </RadioGroup>
-      </fieldset>
+      {noCartao ? (
+        <p className="text-sm text-muted-foreground">
+          {receita ? 'No cartão, o crédito já entra como recebido' : 'No cartão, a compra já entra como paga'}, na fatura da data informada.
+        </p>
+      ) : (
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Situação</legend>
+          <RadioGroup value={status} onValueChange={(v) => setStatus(v as 'paga' | 'pendente')} className="grid grid-cols-2 gap-2">
+            {([['paga', receita ? 'Recebido' : 'Pago'], ['pendente', receita ? 'A receber' : 'A pagar']] as const).map(([v, r]) => (
+              <Label key={v} htmlFor={`lanc-status-${v}`} className="flex h-11 cursor-pointer items-center gap-2 rounded-md border px-3 font-normal has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring sm:h-10">
+                <RadioGroupItem id={`lanc-status-${v}`} value={v} />
+                {r}
+              </Label>
+            ))}
+          </RadioGroup>
+        </fieldset>
+      )}
 
       <Collapsible open={maisOpcoes} onOpenChange={setMaisOpcoes}>
         <CollapsibleTrigger asChild>
@@ -271,8 +279,11 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
               </SelectContent>
             </Select>
             {parcelado && <p className="text-xs text-muted-foreground">Compra parcelada não se repete.</p>}
+            {noCartao && recorrencia !== SEM_RECORRENCIA && !parcelado && (
+              <p className="text-xs text-muted-foreground">No cartão, as próximas também entram como pagas.</p>
+            )}
           </div>
-          {recorrencia !== SEM_RECORRENCIA && !parcelado && (
+          {recorrencia !== SEM_RECORRENCIA && !parcelado && !noCartao && (
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">Como gerar as próximas</legend>
               <RadioGroup value={statusRecorrencia} onValueChange={(v) => setStatusRecorrencia(v as 'paga' | 'pendente')} className="grid grid-cols-2 gap-2">

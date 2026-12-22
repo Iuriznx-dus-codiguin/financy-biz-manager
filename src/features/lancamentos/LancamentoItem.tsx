@@ -14,6 +14,8 @@ export interface LancamentoItemProps {
   hoje: string;
   nomeCategoria: string;
   nomeConta: string | null;
+  /** Está numa conta de cartão: compra no cartão é sempre paga (spec §5.3), então não volta para pendente. */
+  noCartao: boolean;
   naoClassificada: boolean;
   rotuloTipo: string;
   aoMarcarComoPago: () => void;
@@ -23,7 +25,7 @@ export interface LancamentoItemProps {
 }
 
 export function LancamentoItem({
-  lancamento: l, hoje, nomeCategoria, nomeConta, naoClassificada, rotuloTipo,
+  lancamento: l, hoje, nomeCategoria, nomeConta, noCartao, naoClassificada, rotuloTipo,
   aoMarcarComoPago, aoVoltarParaPendente, aoEditar, aoExcluir,
 }: LancamentoItemProps) {
   const receita = l.tipo === 'receita';
@@ -95,7 +97,7 @@ export function LancamentoItem({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuItem className="min-h-11 sm:min-h-0" onSelect={aoEditar}>Editar</DropdownMenuItem>
-            {!pendente && (
+            {!pendente && !noCartao && (
               <DropdownMenuItem className="min-h-11 sm:min-h-0" onSelect={aoVoltarParaPendente}>
                 <Undo2 aria-hidden="true" className="mr-2 h-4 w-4" />Voltar para pendente
               </DropdownMenuItem>

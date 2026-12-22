@@ -69,6 +69,14 @@ describe('normalizarRascunho', () => {
     expect(normalizarRascunho({ valor: 5, conta: 'ITAU' }, ctx).contaId).toBe('c3');
   });
 
+  it('compra no cartão é sempre paga, mesmo com data futura ou "pendente" da IA (spec §5.3)', () => {
+    expect(normalizarRascunho({ valor: 80, conta: 'nubank', data: '2027-01-05' }, ctx)).toMatchObject({ contaId: 'c2', status: 'paga' });
+    expect(normalizarRascunho({ valor: 80, conta: 'nubank', status: 'pendente' }, ctx)).toMatchObject({ contaId: 'c2', status: 'paga' });
+    // cartão não citado no texto não vale, e aí a regra da data volta a valer
+    expect(normalizarRascunho({ valor: 80, conta: 'nubank', data: '2027-01-05' }, { ...ctx, texto: 'escola 80 dia 5' }))
+      .toMatchObject({ contaId: null, status: 'pendente' });
+  });
+
   it('parcelas sem cartão viram null', () => {
     expect(normalizarRascunho({ valor: 300, conta: 'carteira', parcelas: 3 }, ctx).parcelas).toBeNull();
     expect(normalizarRascunho({ valor: 300, parcelas: 3 }, ctx).parcelas).toBeNull();
