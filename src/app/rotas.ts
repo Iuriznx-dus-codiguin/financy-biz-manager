@@ -44,7 +44,7 @@ export const BUSINESS_ONLY_SECTIONS = ['equipe', 'fechamento'] as const;
 
 // Menu items compartilhados entre AppSidebar e MobileSidebar
 export const MENU_ITEMS: MenuItem[] = [
-  { id: 'painel', label: 'Painel', businessOnly: false },
+  { id: 'painel', label: 'Início', businessOnly: false },
   { id: 'lancamentos', label: 'Lançamentos', businessOnly: false },
   { id: 'contas', label: 'Contas e cartões', businessOnly: false },
   { id: 'categorias', label: 'Categorias', businessOnly: false },
@@ -61,8 +61,37 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: 'suporte', label: 'Suporte', businessOnly: false },
 ];
 
+export type Modo = 'personal' | 'business';
+
+/** Itens do menu principal de cada modo (ids de MENU_ITEMS, na ordem). As fases 2 e 3 trocam as listas pelas finais do spec. */
+export const MENU_POR_MODO: Record<Modo, string[]> = {
+  personal: ['painel', 'lancamentos', 'contas', 'categorias', 'impostos', 'metas', 'relatorios', 'agentes-ia'],
+  business: ['painel', 'lancamentos', 'contas', 'categorias', 'impostos', 'equipe', 'metas', 'relatorios', 'fechamento', 'agentes-ia'],
+};
+
+/** Grupo "Conta": igual nos dois modos e sempre liberado, mesmo sem assinatura. */
+export const MENU_CONTA: string[] = ['assinatura', 'configuracoes', 'ajuda', 'suporte'];
+
+/** Os 3 itens da barra inferior do celular, além de "+ Lançar" (entre o 2º e o 3º) e "Mais". */
+export const BARRA_INFERIOR: Record<Modo, [string, string, string]> = {
+  personal: ['painel', 'lancamentos', 'contas'],
+  business: ['painel', 'lancamentos', 'contas'],
+};
+
+const porId = (ids: string[]): MenuItem[] =>
+  ids.map((id) => MENU_ITEMS.find((item) => item.id === id)).filter((item): item is MenuItem => !!item);
+
+/** Itens do menu principal do modo; sem perfil carregado ainda, o menu completo (empresarial). */
+export const itensDoMenu = (modo: Modo | null | undefined): MenuItem[] => porId(MENU_POR_MODO[modo ?? 'business']);
+
+/** Itens do grupo "Conta". */
+export const itensDaConta = (): MenuItem[] => porId(MENU_CONTA);
+
+/** Itens da barra inferior do modo (os 3 além de "+ Lançar" e "Mais"). */
+export const itensDaBarra = (modo: Modo | null | undefined): MenuItem[] => porId(BARRA_INFERIOR[modo ?? 'business']);
+
 /** Rótulo do item no contexto do dashboard atual (pessoal ou empresarial). */
-export const rotuloDoMenu = (item: MenuItem, tipo: 'personal' | 'business' | null | undefined): string =>
+export const rotuloDoMenu = (item: MenuItem, tipo: Modo | null | undefined): string =>
   tipo === 'personal' && item.labelPessoal ? item.labelPessoal : item.label;
 
 /**

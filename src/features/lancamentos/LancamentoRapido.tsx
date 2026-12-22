@@ -25,13 +25,22 @@ function devePreencherManualmente(status: number | null, codigo: string | null):
 
 export interface LancamentoRapidoProps {
   variante: 'barra' | 'flutuante';
+  /** Só na variante flutuante: deixa quem renderiza abrir e fechar a folha (o "+" da barra inferior no celular). */
+  aberto?: boolean;
+  onAbertoChange?: (aberto: boolean) => void;
+  /** Só na variante flutuante: `false` esconde o botão "+ Lançar" (a folha segue abrindo por `aberto`). */
+  gatilho?: boolean;
+  /** Só na variante flutuante: chamado quando a folha termina de fechar, para devolver o foco. */
+  onCloseAutoFocus?: (evento: Event) => void;
 }
 
-export function LancamentoRapido({ variante }: LancamentoRapidoProps) {
+export function LancamentoRapido({ variante, aberto, onAbertoChange, gatilho = true, onCloseAutoFocus }: LancamentoRapidoProps) {
   const { currentDashboard } = useDashboard();
   const [inicial, setInicial] = useState<InicialDoFormulario | null>(null);
   const [aviso, setAviso] = useState('');
-  const [sheetAberto, setSheetAberto] = useState(false);
+  const [sheetInterno, setSheetInterno] = useState(false);
+  const sheetAberto = aberto ?? sheetInterno;
+  const setSheetAberto = onAbertoChange ?? setSheetInterno;
 
   const interpretar = async (texto: string, foto: File | null): Promise<string | null> => {
     if (!currentDashboard) return 'Nenhum perfil selecionado.';
@@ -91,13 +100,16 @@ export function LancamentoRapido({ variante }: LancamentoRapidoProps) {
   return (
     <>
       <Sheet open={sheetAberto} onOpenChange={setSheetAberto}>
-        <SheetTrigger asChild>
-          <Button className="fixed bottom-20 right-4 z-40 h-12 gap-2 rounded-full px-5 shadow-lg md:bottom-6">
-            <Plus className="h-5 w-5" aria-hidden="true" />
-            Lançar
-          </Button>
-        </SheetTrigger>
-        <SheetContent side="bottom" className="rounded-t-xl">
+        {gatilho && (
+          <SheetTrigger asChild>
+            {/* Só no desktop (no celular o "+" fica na barra inferior); à esquerda do botão de suporte, que ocupa o canto. */}
+            <Button data-tutorial="lancar-flutuante" className="fixed bottom-5 right-[5.5rem] z-40 hidden h-12 gap-2 rounded-full px-5 shadow-lg md:inline-flex">
+              <Plus className="h-5 w-5" aria-hidden="true" />
+              Lançar
+            </Button>
+          </SheetTrigger>
+        )}
+        <SheetContent side="bottom" className="rounded-t-xl" onCloseAutoFocus={onCloseAutoFocus}>
           <SheetHeader>
             <SheetTitle>Lançamento rápido</SheetTitle>
             <SheetDescription>Descreva em uma frase ou fotografe o comprovante.</SheetDescription>
@@ -107,7 +119,7 @@ export function LancamentoRapido({ variante }: LancamentoRapidoProps) {
           </div>
         </SheetContent>
       </Sheet>
-      <div className="fixed bottom-36 right-4 z-40 max-w-[16rem] rounded-md bg-background/95 px-2 py-1 md:bottom-24">{regiaoDeAviso}</div>
+      <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-40 max-w-[16rem] rounded-md bg-background/95 px-2 py-1 md:bottom-20 md:right-[5.5rem]">{regiaoDeAviso}</div>
       {formulario}
     </>
   );
@@ -116,6 +128,7 @@ export function LancamentoRapido({ variante }: LancamentoRapidoProps) {
 function BarraDeEntrada({ aoEnviar }: { aoEnviar: (texto: string, foto: File | null) => Promise<string | null> }) {
   const id = useId();
   const arquivoRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLButtonElement>(null);
   const [texto, setTexto] = useState('');
   const [foto, setFoto] = useState<File | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -125,6 +138,8 @@ function BarraDeEntrada({ aoEnviar }: { aoEnviar: (texto: string, foto: File | n
     setFoto(null);
     setErro(null);
     if (arquivoRef.current) arquivoRef.current.value = '';
+    // O botão "Remover foto" some junto com a foto: o foco vai para o botão da câmera em vez de cair no corpo da página.
+    cameraRef.current?.focus();
   };
 
   const enviar = async (e: FormEvent) => {
@@ -167,6 +182,7 @@ function BarraDeEntrada({ aoEnviar }: { aoEnviar: (texto: string, foto: File | n
           onChange={(e) => { setFoto(e.target.files?.[0] ?? null); setErro(null); }}
         />
         <Button
+          ref={cameraRef}
           type="button"
           variant="outline"
           className="h-11 w-11 shrink-0 p-0 sm:h-10 sm:w-10"

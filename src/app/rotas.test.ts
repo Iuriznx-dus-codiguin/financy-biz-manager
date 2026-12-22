@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BARRA_INFERIOR, BUSINESS_ONLY_SECTIONS, MENU_CONTA, MENU_ITEMS, MENU_POR_MODO, SECTION_TO_ROUTE,
+  itensDaBarra, itensDaConta, itensDoMenu, rotuloDoMenu,
+} from './rotas';
+
+const ids = (itens: { id: string }[]) => itens.map((i) => i.id);
+
+describe('menus por modo', () => {
+  it('toda entrada dos menus existe em MENU_ITEMS e tem rota', () => {
+    const todos = new Set(MENU_ITEMS.map((i) => i.id));
+    for (const id of [...MENU_POR_MODO.personal, ...MENU_POR_MODO.business, ...MENU_CONTA]) {
+      expect(todos.has(id), id).toBe(true);
+      expect(SECTION_TO_ROUTE[id], id).toBeTruthy();
+    }
+  });
+
+  it('o pessoal não tem seções só empresariais e o empresarial tem todas', () => {
+    for (const id of BUSINESS_ONLY_SECTIONS) {
+      expect(MENU_POR_MODO.personal).not.toContain(id);
+      expect(MENU_POR_MODO.business).toContain(id);
+    }
+  });
+
+  it('mantém a ordem da lista e devolve os itens completos', () => {
+    expect(ids(itensDoMenu('personal'))).toEqual(MENU_POR_MODO.personal);
+    expect(ids(itensDoMenu('business'))).toEqual(MENU_POR_MODO.business);
+    expect(itensDoMenu('personal')[0].label).toBe('Início');
+  });
+
+  it('sem perfil carregado mostra o menu completo', () => {
+    expect(ids(itensDoMenu(null))).toEqual(MENU_POR_MODO.business);
+    expect(ids(itensDoMenu(undefined))).toEqual(MENU_POR_MODO.business);
+  });
+
+  it('o grupo Conta é o mesmo nos dois modos', () => {
+    expect(ids(itensDaConta())).toEqual(['assinatura', 'configuracoes', 'ajuda', 'suporte']);
+  });
+
+  it('usa o vocabulário pessoal onde ele existe', () => {
+    const impostos = MENU_ITEMS.find((i) => i.id === 'impostos')!;
+    expect(rotuloDoMenu(impostos, 'personal')).toBe('Contas e Compromissos');
+    expect(rotuloDoMenu(impostos, 'business')).toBe('Impostos e Taxas');
+  });
+});
+
+describe('barra inferior', () => {
+  it('tem 3 itens que existem no menu do próprio modo', () => {
+    for (const modo of ['personal', 'business'] as const) {
+      expect(BARRA_INFERIOR[modo]).toHaveLength(3);
+      for (const id of BARRA_INFERIOR[modo]) expect(MENU_POR_MODO[modo]).toContain(id);
+      expect(ids(itensDaBarra(modo))).toEqual(BARRA_INFERIOR[modo]);
+    }
+  });
+});

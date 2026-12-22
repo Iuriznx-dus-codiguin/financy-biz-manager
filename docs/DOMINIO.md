@@ -108,7 +108,7 @@ As colunas reais estão em `src/integrations/supabase/types.ts` (snapshot gerado
 | Frente | Onde | Dados |
 |---|---|---|
 | Assistente in-app | `ai-agent` ← `FinancyAIChat` (rota `/agentes-ia`) | Contexto em `ai_context_cache` (10 min), sessões em `ai_chat_sessions`/`ai_chat_messages` (gravadas pelo front), ferramentas que criam/editam/excluem lançamentos com service role, limite de 50 msgs/dia em `rate_limits`. |
-| Insights do dashboard | `ai-financial-insights` ← `InteligenciaFinanceiraIA` | Cache de 6 h em `query_cache`. |
+| Insights da IA (sem tela hoje; o "Resumo do mês" da fase 4 deve reutilizar) | `ai-financial-insights` ← `InteligenciaFinanceiraIA` | Cache de 6 h em `query_cache`. |
 | Suporte | `support-agent` ← `SupportChat` (`/suporte` e botão flutuante) | `support_conversations`/`support_messages`, catálogo `error_catalog`, `error_occurrences`, escalonamento em `support_escalations` e RPC `request_human_support`; painel `/admin/suporte`. |
 | WhatsApp | n8n (fora do repositório) | Lê `validacao_n8n` e provavelmente grava lançamentos/`ai_recognized_transactions`. **Workflows não fornecidos — pendente.** |
 | Legado (sem chamador) | `ai-financial-agent`, `ai-support-agent`, `ai-tax-agent` (OpenAI) | `ai_conversations`, `ai_recognized_transactions`. |
@@ -255,7 +255,7 @@ Secrets usados: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`
 | Rota | Tela | Função real |
 |---|---|---|
 | `/login` | AuthPage | Entrar, cadastrar, recuperar senha. |
-| `/dashboard` | Dashboard (+ `DashboardAvancado` nos planos com `dashboard_avancado`) | Métricas do período, insights de IA, recorrências. |
+| `/dashboard` | `InicioPage` (Início comum aos dois modos) | Lançamento rápido, saldo em contas, faturas, resultado do mês, a pagar/receber em 30 dias, próximas contas, cartões e alertas (`alertasBasicos`). Sem gate por plano: todo assinante ativo. |
 | `/receitas`, `/despesas` | Receitas, Despesas (quase idênticas) | CRUD, status, importação/exportação de planilha. |
 | `/categorias` | Categorias | Categorias personalizadas e gasto do mês por categoria. |
 | `/impostos` | Impostos e Taxas | Vencimentos e marcação de pago (⚠ aparece igual para PF). |

@@ -46,7 +46,13 @@ export function sessaoFalsa() {
   };
 }
 
-export function criarFixtures(hoje) {
+/**
+ * `perfil` escolhe qual perfil é o atual (o padrão do app): 'business' (Ateliê Exemplo) ou 'personal' (Pessoal).
+ * Contas, lançamentos e transferências pertencem ao perfil escolhido, então cada um mostra os mesmos dados no seu modo.
+ */
+export function criarFixtures(hoje, perfil = 'business') {
+  const empresarial = perfil !== 'personal';
+  const PERFIL_ATUAL = empresarial ? PERFIL_EMPRESA : PERFIL_PESSOAL;
   const agora = '2026-01-02T12:00:00Z';
   const inicio = dia(hoje, -120);
   const mesAnterior = primeiroDoMes(hoje, -1);
@@ -54,7 +60,7 @@ export function criarFixtures(hoje) {
   const proximoMes = primeiroDoMes(hoje, 1);
 
   const conta = (id, nome, tipo, extra = {}) => ({
-    id, user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome, tipo, saldo_inicial: 0, data_saldo_inicial: inicio,
+    id, user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, nome, tipo, saldo_inicial: 0, data_saldo_inicial: inicio,
     principal: false, arquivada: false, cor: null, icone: null, limite: null, dia_fechamento: null, dia_vencimento: null,
     conta_pagamento_id: null, created_at: agora, updated_at: agora, ...extra,
   });
@@ -68,7 +74,7 @@ export function criarFixtures(hoje) {
     }),
   ];
 
-  const base = { user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, categoria_personalizada: null, recorrente: false, tipo_recorrencia: null, status_recorrencia: null, origem: 'app', competencia: null, data_pagamento: null, conta_id: null, parcela_numero: null, parcela_total: null, grupo_parcelamento: null };
+  const base = { user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, categoria_personalizada: null, recorrente: false, tipo_recorrencia: null, status_recorrencia: null, origem: 'app', competencia: null, data_pagamento: null, conta_id: null, parcela_numero: null, parcela_total: null, grupo_parcelamento: null };
   let seq = 1;
   const receita = (extra) => ({ ...base, id: seq++, cliente: null, forma_pagamento: 'pix', status: 'paga', categoria: 'vendas', created_at: agora, ...extra });
   const despesa = (extra) => ({ ...base, id: seq++, fornecedor: null, forma_pagamento: 'pix', status: 'paga', categoria: 'outros', created_at: agora, ...extra });
@@ -97,13 +103,13 @@ export function criarFixtures(hoje) {
   ];
 
   const transferencias = [
-    { id: 'aaaaaaaa-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, conta_origem_id: CONTA.principal, conta_destino_id: CONTA.poupanca, valor: 1000, data: dia(hoje, -6), descricao: 'Reserva do mês', tipo: 'transferencia' },
-    { id: 'aaaaaaaa-0000-4000-8000-000000000002', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, conta_origem_id: CONTA.principal, conta_destino_id: CONTA.cartao, valor: 200, data: dia(hoje, -3), descricao: 'Pagamento de fatura', tipo: 'pagamento_fatura' },
+    { id: 'aaaaaaaa-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, conta_origem_id: CONTA.principal, conta_destino_id: CONTA.poupanca, valor: 1000, data: dia(hoje, -6), descricao: 'Reserva do mês', tipo: 'transferencia' },
+    { id: 'aaaaaaaa-0000-4000-8000-000000000002', user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, conta_origem_id: CONTA.principal, conta_destino_id: CONTA.cartao, valor: 200, data: dia(hoje, -3), descricao: 'Pagamento de fatura', tipo: 'pagamento_fatura' },
   ];
 
   // Extrato importado aguardando revisão: um repete o aluguel já lançado, um tem categoria sugerida, um não tem.
   const externa = (n, extra) => ({
-    id: `eeeeeeee-0000-4000-8000-00000000000${n}`, user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, conta_id: CONTA.principal,
+    id: `eeeeeeee-0000-4000-8000-00000000000${n}`, user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, conta_id: CONTA.principal,
     provedor: 'ofx', status: 'pendente', categoria_sugerida: null, lancamento_tipo: null, lancamento_id: null, payload: null,
     created_at: agora, updated_at: agora, ...extra, id_externo: `FIT${n}`,
   });
@@ -117,8 +123,8 @@ export function criarFixtures(hoje) {
   const tabelas = {
     profiles: [{ id: USUARIO_ID, email: usuario.email, nome_completo: 'Ana Exemplo', telefone: '5511999990000', settings: {}, created_at: agora, updated_at: agora }],
     user_dashboards: [
-      { id: PERFIL_PESSOAL, user_id: USUARIO_ID, name: 'Pessoal', type: 'personal', is_default: false, created_at: agora, updated_at: agora },
-      { id: PERFIL_EMPRESA, user_id: USUARIO_ID, name: 'Ateliê Exemplo', type: 'business', is_default: true, created_at: '2026-01-02T12:00:01Z', updated_at: agora },
+      { id: PERFIL_PESSOAL, user_id: USUARIO_ID, name: 'Pessoal', type: 'personal', is_default: !empresarial, created_at: agora, updated_at: agora },
+      { id: PERFIL_EMPRESA, user_id: USUARIO_ID, name: 'Ateliê Exemplo', type: 'business', is_default: empresarial, created_at: '2026-01-02T12:00:01Z', updated_at: agora },
     ],
     user_subscriptions: [{
       id: 'bbbbbbbb-0000-4000-8000-000000000001', user_id: USUARIO_ID, email: usuario.email, plan_id: 'empresa_pro_monthly', plan_name: 'Empresa Pro',
@@ -129,11 +135,11 @@ export function criarFixtures(hoje) {
     subscribers: [],
     user_roles: [],
     onboarding_data: [{
-      id: 'cccccccc-0000-4000-8000-000000000001', user_id: USUARIO_ID, user_type: 'business', nome_preferido: 'Ana', revenue_range: null,
+      id: 'cccccccc-0000-4000-8000-000000000001', user_id: USUARIO_ID, user_type: empresarial ? 'business' : 'personal', nome_preferido: 'Ana', revenue_range: null,
       salary_range: null, saldo_conta: 0, saldo_carteira: 0, receita_extra: 0, dividas_atuais: 0, how_did_you_know: 'indicacao',
       termos_aceitos: true, created_at: agora,
     }],
-    payment_notifications: [], section_tutorials: ['business:lancamentos', 'business:dashboard'].map((n) => ({ section_name: n, user_id: USUARIO_ID })), impostos: [], metas: [], equipe_membros: [],
+    payment_notifications: [], section_tutorials: [`${perfil}:lancamentos`, `${perfil}:dashboard`].map((n) => ({ section_name: n, user_id: USUARIO_ID })), impostos: [], metas: [], equipe_membros: [],
     contas_financeiras, transferencias, transacoes_externas, receitas, despesas, categorias_personalizadas: [],
   };
 

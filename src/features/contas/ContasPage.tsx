@@ -1,5 +1,5 @@
 // Contas e cartões do perfil atual: saldos, faturas, transferência e pagamento de fatura.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, FileUp, Plus, Receipt } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -10,11 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
-import { paraLancamentoCartao, paraRegra } from '@/features/financeiro/modelo';
-import { useLancamentos } from '@/features/lancamentos/useLancamentos';
-import { resumoDoCartao } from '@/shared/lib/cartao';
-import { hojeISO } from '@/shared/lib/datas';
-import { saldoDaConta, saldoDisponivel } from '@/shared/lib/financeiro';
+import { useResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
 import type { ContaFinanceira } from '@/shared/lib/tabelasNovas';
 import { CartaoCard } from './CartaoCard';
 import { ContaDialog } from './ContaDialog';
@@ -25,10 +21,8 @@ import { PagarFaturaDialog } from './PagarFaturaDialog';
 import { TransferenciaDialog } from './TransferenciaDialog';
 import { ValorComSinal } from './ValorComSinal';
 import { ehCartao, ROTULO_TIPO_CONTA } from './tipos';
-import { useArquivarConta, useContas, useExcluirConta, useTransferencias } from './useContas';
+import { useArquivarConta, useExcluirConta } from './useContas';
 
-// Cartões precisam de todo o histórico (parcelas futuras ocupam o limite), então a leitura não tem período.
-const TODO_PERIODO = { inicio: '1900-01-01', fim: '2999-12-31' };
 const ACAO = 'h-11 sm:h-9';
 
 type Dialogo =
@@ -41,9 +35,8 @@ type Dialogo =
 
 export default function ContasPage() {
   const { toast } = useToast();
-  const contasQ = useContas();
-  const transfQ = useTransferencias();
-  const lancQ = useLancamentos(TODO_PERIODO);
+  const calculos = useResumoFinanceiro();
+  const { contas, lancamentos, carregando, erro, tentarNovamente } = calculos;
   const paraRevisar = usePendentesDoPerfil().data?.length ?? 0;
   const arquivar = useArquivarConta();
   const excluir = useExcluirConta();
@@ -55,10 +48,6 @@ export default function ContasPage() {
   const focoPerdido = useRef(false);
   const [paraExcluir, setParaExcluir] = useState<ContaFinanceira | null>(null);
 
-  const contas = useMemo(() => contasQ.data ?? [], [contasQ.data]);
-  const transferencias = useMemo(() => transfQ.data ?? [], [transfQ.data]);
-  const lancamentos = useMemo(() => lancQ.data ?? [], [lancQ.data]);
-  const hoje = hojeISO();
   useEffect(() => {
     if (tinhaAviso.current && paraRevisar === 0) focoPerdido.current = true;
     tinhaAviso.current = paraRevisar > 0;
@@ -67,26 +56,6 @@ export default function ContasPage() {
       botaoImportar.current?.focus();
     }
   }, [paraRevisar, dialogo]);
-
-  const calculos = useMemo(() => {
-    const regras = lancamentos.map(paraRegra);
-    const principalId = contas.find((c) => c.principal)?.id ?? null;
-    const saldos = new Map(contas.filter((c) => !ehCartao(c)).map((c) => [c.id, saldoDaConta(c, regras, transferencias, hoje, principalId)]));
-    const resumos = new Map(contas.filter(ehCartao).map((c) => {
-      if (c.dia_fechamento == null || c.dia_vencimento == null) return [c.id, null] as const;
-      const doCartao = lancamentos.filter((l) => l.contaId === c.id).map(paraLancamentoCartao);
-      const pagamentos = transferencias.filter((t) => t.conta_destino_id === c.id).map((t) => ({ valor: t.valor, data: t.data }));
-      return [c.id, resumoDoCartao({ ...c, dia_fechamento: c.dia_fechamento, dia_vencimento: c.dia_vencimento }, doCartao, pagamentos, hoje)] as const;
-    }));
-    const comMovimento = new Set<string>();
-    for (const l of lancamentos) if (l.contaId) comMovimento.add(l.contaId);
-    for (const t of transferencias) { comMovimento.add(t.conta_origem_id); comMovimento.add(t.conta_destino_id); }
-    return { disponivel: saldoDisponivel(contas, regras, transferencias, hoje), saldos, resumos, comMovimento };
-  }, [contas, lancamentos, transferencias, hoje]);
-
-  const carregando = contasQ.isLoading || transfQ.isLoading || lancQ.isLoading;
-  const erro = contasQ.error ?? transfQ.error ?? lancQ.error;
-  const tentarNovamente = () => { void contasQ.refetch(); void transfQ.refetch(); void lancQ.refetch(); };
 
   const ativas = contas.filter((c) => !c.arquivada);
   const contasBancarias = ativas.filter((c) => !ehCartao(c));

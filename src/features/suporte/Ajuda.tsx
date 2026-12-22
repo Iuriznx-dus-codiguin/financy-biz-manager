@@ -111,27 +111,27 @@ const Ajuda = () => {
         doc.setFontSize(12);
         doc.text('• Use "Marcar como Pago" após quitar', 25, 160);
         doc.text('• Configure alertas para vencimentos', 25, 170);
-        doc.text('• Acompanhe impostos vencidos no dashboard', 25, 180);
+        doc.text('• Acompanhe as contas vencidas nos alertas do Início', 25, 180);
         break;
         
       case 'dashboard':
         doc.setFontSize(20);
-        doc.text('Guia: Como Usar o Dashboard', 20, 30);
+        doc.text('Guia: Como Usar o Início', 20, 30);
         
         doc.setFontSize(14);
         doc.text('1. VISÃO GERAL FINANCEIRA', 20, 50);
         doc.setFontSize(12);
-        doc.text('• Saldo atual: diferença entre receitas e despesas', 25, 65);
-        doc.text('• Total de receitas do período', 25, 75);
-        doc.text('• Total de despesas do período', 25, 85);
-        doc.text('• Impostos próximos do vencimento', 25, 95);
+        doc.text('• Saldo em contas: soma das contas ativas, sem os cartões', 25, 65);
+        doc.text('• Faturas abertas: fatura fechada mais a atual de cada cartão', 25, 75);
+        doc.text('• Sobrou no mês: entradas pagas menos gastos pagos', 25, 85);
+        doc.text('• A receber e a pagar nos próximos 30 dias', 25, 95);
         
         doc.setFontSize(14);
-        doc.text('2. GRÁFICOS E ANÁLISES', 20, 115);
+        doc.text('2. PRÓXIMAS CONTAS E ALERTAS', 20, 115);
         doc.setFontSize(12);
-        doc.text('• Evolução mensal das finanças', 25, 130);
-        doc.text('• Distribuição por categorias', 25, 140);
-        doc.text('• Comparativo receitas vs despesas', 25, 150);
+        doc.text('• Contas que vencem nos próximos 7 dias, com "Marcar como pago"', 25, 130);
+        doc.text('• Alertas de contas vencidas e de fatura prestes a fechar', 25, 140);
+        doc.text('• Lançamento rápido: escreva uma frase ou fotografe o comprovante', 25, 150);
         break;
         
       case 'relatorios':
@@ -180,8 +180,8 @@ const Ajuda = () => {
       guideType: 'impostos'
     },
     {
-      title: 'Como usar o dashboard',
-      description: 'Entenda todos os indicadores e gráficos',
+      title: 'Como usar o Início',
+      description: 'Entenda os indicadores, as próximas contas e os alertas',
       icon: '📊',
       guideType: 'dashboard'
     },
@@ -207,12 +207,12 @@ const Ajuda = () => {
       resposta: 'Na seção "Impostos", você pode cadastrar todos os impostos com suas respectivas datas de vencimento. O sistema mostrará quais estão próximos do vencimento e permite marcar como pagos quando quitados.'
     },
     {
-      pergunta: 'O que aparece no dashboard principal?',
-      resposta: 'O dashboard mostra um resumo das suas finanças: total de receitas e despesas do mês, saldo atual, impostos próximos do vencimento e gráficos com a evolução dos seus números financeiros.'
+      pergunta: 'O que aparece na tela Início?',
+      resposta: 'O Início mostra um resumo das suas finanças: saldo em contas, faturas abertas dos cartões, quanto sobrou no mês, o que falta pagar e receber nos próximos 30 dias, as próximas contas a vencer (com "Marcar como pago"), os cartões e os alertas. No topo, a barra de lançamento rápido registra um gasto ou entrada por texto ou foto.'
     },
     {
       pergunta: 'Como posso acompanhar meu fluxo de caixa?',
-      resposta: 'Use a combinação do dashboard para visão geral e a seção "Relatórios" para análises mais detalhadas. Você pode filtrar por períodos específicos e categorias para entender melhor seus padrões financeiros.'
+      resposta: 'Use o Início para a visão geral e a seção "Relatórios" para análises mais detalhadas. Você pode filtrar por períodos específicos e categorias para entender melhor seus padrões financeiros.'
     },
     {
       pergunta: 'É possível categorizar receitas e despesas?',
@@ -347,8 +347,8 @@ const Ajuda = () => {
               <div className="flex items-center gap-3">
                 <BarChart3 className="w-5 h-5 text-primary" />
                 <div className="text-left">
-                  <div className="font-semibold">Dashboard</div>
-                  <div className="text-xs text-muted-foreground">Visão geral financeira</div>
+                  <div className="font-semibold">Início</div>
+                  <div className="text-xs text-muted-foreground">Resumo, próximas contas e alertas</div>
                 </div>
               </div>
             </Button>

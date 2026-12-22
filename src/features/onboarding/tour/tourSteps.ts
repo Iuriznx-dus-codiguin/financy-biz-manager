@@ -50,9 +50,9 @@ const generalDesktop: TourStep[] = [
   {
     id: 'g-painel',
     target: '[data-tutorial="nav-painel"]',
-    title: '📊 Painel',
+    title: '🏠 Início',
     content:
-      'Seu hub principal: saldo, receitas, despesas, gráficos e insights da IA — tudo em tempo real.',
+      'Seu ponto de partida: lançamento rápido, saldo em contas, faturas, o que vence nos próximos dias e alertas.',
     position: 'right',
   },
   {
@@ -61,6 +61,14 @@ const generalDesktop: TourStep[] = [
     title: '💸 Lançamentos',
     content:
       'Entradas e gastos na mesma lista, com filtros, parcelas, recorrência e "marcar como pago". Use o botão de novo lançamento para registrar.',
+    position: 'right',
+  },
+  {
+    id: 'g-contas',
+    target: '[data-tutorial="nav-contas"]',
+    title: '🏦 Contas e cartões',
+    content:
+      'Cadastre contas e cartões, veja saldos e faturas, transfira entre contas, pague a fatura e importe o extrato do banco.',
     position: 'right',
   },
   {
@@ -90,11 +98,20 @@ const generalDesktop: TourStep[] = [
   {
     id: 'g-ia',
     target: '[data-tutorial="nav-agentes-ia"]',
-    title: '🤖 IA Financeira',
+    title: '🤖 Assistente',
     content:
       'Seu assistente em português. Pergunte "quanto gastei este mês?" ou peça "registra R$150 em alimentação". Ele também substitui o suporte por WhatsApp para dúvidas do dia a dia.',
     position: 'right',
     badge: 'Destaque',
+  },
+  {
+    id: 'g-lancar',
+    target: '[data-tutorial="lancar-flutuante"]',
+    title: '➕ Lançar em qualquer tela',
+    content:
+      'O botão "+ Lançar" registra uma entrada ou um gasto: escreva uma frase ("almoço 35 no pix") ou fotografe o comprovante. Você confere antes de salvar.',
+    position: 'top',
+    badge: 'Dica',
   },
   {
     id: 'g-assinatura',
@@ -136,8 +153,16 @@ const generalMobile: TourStep[] = [
     target: '[data-tutorial="mobile-menu-trigger"]',
     title: '☰ Menu principal',
     content:
-      'Toque aqui para abrir o menu lateral. Você encontra Painel, Receitas, Despesas, Metas, Relatórios, IA, Assinatura e Configurações.',
+      'Toque aqui, ou em "Mais" na barra inferior, para abrir o menu completo. Lá estão Contas e cartões, Metas, Relatórios, Assistente, Assinatura, Configurações, Ajuda e Suporte.',
     position: 'bottom',
+  },
+  {
+    id: 'gm-barra',
+    target: '[data-tutorial="barra-inferior"]',
+    title: '📱 Barra inferior',
+    content:
+      'Início, Lançamentos e Contas e cartões ficam a um toque. O botão "+ Lançar" registra um gasto ou entrada por texto ou foto, e "Mais" abre o menu completo.',
+    position: 'top',
   },
   {
     id: 'gm-theme',
@@ -150,9 +175,9 @@ const generalMobile: TourStep[] = [
   {
     id: 'gm-painel-info',
     target: null,
-    title: '📊 Painel',
+    title: '🏠 Início',
     content:
-      'A primeira tela após o login. Mostra seu saldo, receitas, despesas, gráficos e insights da IA. Tudo em tempo real.',
+      'A primeira tela após o login. Mostra o saldo em contas, as faturas, o que vence nos próximos dias e os alertas, e tem a barra para lançar por texto ou foto.',
     position: 'center',
   },
   {
@@ -160,7 +185,7 @@ const generalMobile: TourStep[] = [
     target: null,
     title: '💸 Lançamentos',
     content:
-      'Pelo menu lateral você acessa Lançamentos, com entradas e gastos na mesma lista. O botão de novo lançamento registra novas transações.',
+      'Na barra inferior você acessa Lançamentos, com entradas e gastos na mesma lista. O botão de novo lançamento registra novas transações.',
     position: 'center',
   },
   {
@@ -174,9 +199,9 @@ const generalMobile: TourStep[] = [
   {
     id: 'gm-ia',
     target: null,
-    title: '🤖 IA Financeira',
+    title: '🤖 Assistente',
     content:
-      'No menu acesse "IA Financeira". Pergunte em português: "quanto gastei este mês?" ou peça "registra R$150 em alimentação". Também é seu canal de suporte do dia a dia.',
+      'No menu acesse "Assistente". Pergunte em português: "quanto gastei este mês?" ou peça "registra R$150 em alimentação". Também é seu canal de suporte do dia a dia.',
     position: 'center',
     badge: 'Destaque',
   },
@@ -206,25 +231,25 @@ const generalMobile: TourStep[] = [
 const sectionTours: Record<Exclude<TourId, 'general'>, TourStep[]> = {
   dashboard: [
     {
+      id: 'dashboard-lancar',
+      target: '[data-tutorial="inicio-lancamento-rapido"]',
+      title: 'Lance em uma frase',
+      content: 'Digite "almoço 35 no pix" ou fotografe o comprovante. A IA monta o lançamento e você confere antes de salvar.',
+      position: 'bottom',
+    },
+    {
       id: 'dashboard-metrics',
       target: '[data-tutorial="metric-cards"]',
       title: 'Seu resumo financeiro',
-      content: 'Cards com receitas, despesas, impostos e saldo do período selecionado.',
+      content: 'Saldo em contas, faturas abertas, quanto sobrou no mês e o que falta pagar e receber nos próximos 30 dias.',
       position: 'bottom',
     },
     {
-      id: 'dashboard-intelligence',
-      target: '[data-tutorial="intelligence"]',
-      title: 'Insights da IA',
-      content: 'A IA analisa seus dados e gera alertas, dicas e oportunidades específicas para você.',
+      id: 'dashboard-proximas',
+      target: '[data-tutorial="proximas-contas"]',
+      title: 'Próximas contas',
+      content: 'As contas que vencem nos próximos 7 dias. Use "Marcar como pago" para informar a data e a conta.',
       position: 'top',
-    },
-    {
-      id: 'dashboard-period',
-      target: '[data-tutorial="time-filter"]',
-      title: 'Período de análise',
-      content: 'Alterne entre este mês, últimos 3 meses, este ano ou período personalizado.',
-      position: 'bottom',
     },
   ],
   lancamentos: [

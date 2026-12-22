@@ -2,6 +2,7 @@
 // Uso: npm run build && node scripts/ui/capturas.mjs [rota ...]    (padrão: /contas)
 // Opcional: CAPTURAS_CLIQUE="Importar extrato" clica no botão com esse nome (regex, sem diferenciar maiúsculas) antes de capturar,
 // para fotografar diálogos; o arquivo ganha o sufixo -clique.
+// Opcional: CAPTURAS_PERFIL=personal|business escolhe o perfil atual das fixtures (padrão: business); o arquivo ganha o sufixo -<perfil>.
 // Saída: $CAPTURAS_DIR (padrão /tmp/financy-capturas)/<rota>-<claro|escuro>-<desktop|celular>.png
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -18,6 +19,12 @@ const saida = process.env.CAPTURAS_DIR || '/tmp/financy-capturas';
 const porta = Number(process.env.CAPTURAS_PORTA || 4173);
 const origem = `http://127.0.0.1:${porta}`;
 const clique = process.env.CAPTURAS_CLIQUE || '';
+if (process.env.CAPTURAS_PERFIL && !['personal', 'business'].includes(process.env.CAPTURAS_PERFIL)) {
+  console.error('CAPTURAS_PERFIL deve ser "personal" ou "business".');
+  process.exit(1);
+}
+const perfilDados = process.env.CAPTURAS_PERFIL === 'personal' ? 'personal' : 'business';
+const sufixoPerfil = process.env.CAPTURAS_PERFIL ? `-${perfilDados}` : '';
 const rotas = process.argv.slice(2).length ? process.argv.slice(2) : ['/contas'];
 
 if (!existsSync(join(raiz, 'dist/index.html'))) {
@@ -27,7 +34,7 @@ if (!existsSync(join(raiz, 'dist/index.html'))) {
 mkdirSync(saida, { recursive: true });
 
 const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-const { tabelas, rpcs } = criarFixtures(hoje);
+const { tabelas, rpcs } = criarFixtures(hoje, perfilDados);
 const naoSimuladas = new Set();
 
 const CORS = {
@@ -137,7 +144,7 @@ try {
           await pagina.waitForTimeout(800);
         }
         const larguraExtra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        const arquivo = join(saida, `${rota.replace(/^\//, '').replace(/\//g, '-') || 'inicio'}-${temaNome}-${perfil.nome}${clique ? '-clique' : ''}.png`);
+        const arquivo = join(saida, `${rota.replace(/^\//, '').replace(/\//g, '-') || 'inicio'}-${temaNome}-${perfil.nome}${sufixoPerfil}${clique ? '-clique' : ''}.png`);
         await pagina.screenshot({ path: arquivo, fullPage: true });
         console.log(`${arquivo}${larguraExtra > 0 ? `  (ATENÇÃO: rolagem horizontal de ${larguraExtra}px)` : ''}`);
         await contexto.close();

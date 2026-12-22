@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth/useAuth';
 import { useOnboarding } from '@/features/onboarding/useOnboarding';
@@ -8,6 +8,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { usePaymentSuccess } from '@/features/assinatura/usePaymentSuccess';
 import { AppSidebar } from '@/app/navegacao/AppSidebar';
 import { MobileSidebar } from '@/app/navegacao/MobileSidebar';
+import { BarraInferior } from '@/app/navegacao/BarraInferior';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import Footer from '@/app/Footer';
 import { SubscriptionBanners } from '@/features/assinatura/SubscriptionBanners';
@@ -23,6 +24,9 @@ import {
   getSectionForRoute,
 } from '@/app/rotas';
 
+// O lançamento rápido (formulário, IA, foto) só baixa depois que o shell abre.
+const LancamentoRapido = lazy(() => import('@/features/lancamentos/LancamentoRapido').then((m) => ({ default: m.LancamentoRapido })));
+
 const CELEBRATE_FLAG = 'financy-onboarding-celebrate';
 
 export const AuthenticatedLayout = () => {
@@ -33,6 +37,12 @@ export const AuthenticatedLayout = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const isMobile = useIsMobile();
+  const [menuAberto, setMenuAberto] = useState(false);
+  const [lancarAberto, setLancarAberto] = useState(false);
+  const refMais = useRef<HTMLButtonElement>(null);
+  const refLancar = useRef<HTMLButtonElement>(null);
+  // Se o menu foi aberto pela barra inferior, o foco volta para "Mais" (e não para o botão do cabeçalho).
+  const menuAbertoPelaBarra = useRef(false);
 
   usePaymentSuccess(isBlocked);
 
@@ -65,6 +75,28 @@ export const AuthenticatedLayout = () => {
     }
     navigate(getRouteForSection(section));
   };
+
+  const abrirMenuPelaBarra = () => {
+    menuAbertoPelaBarra.current = true;
+    setMenuAberto(true);
+  };
+  const alterarMenu = (aberto: boolean) => {
+    if (aberto) menuAbertoPelaBarra.current = false;
+    setMenuAberto(aberto);
+  };
+  const devolverFocoAoMais = (evento: Event) => {
+    if (!menuAbertoPelaBarra.current) return;
+    menuAbertoPelaBarra.current = false;
+    evento.preventDefault();
+    refMais.current?.focus();
+  };
+  const devolverFocoAoLancar = (evento: Event) => {
+    // Se a IA já abriu o formulário de confirmação, o foco é dele.
+    if (!isMobile || document.querySelector('[role="dialog"]')) return;
+    evento.preventDefault();
+    refLancar.current?.focus();
+  };
+  const podeLancar = !isBlocked;
 
   if (authLoading || onboardingLoading || subscriptionLoading) {
     return (
@@ -108,11 +140,14 @@ export const AuthenticatedLayout = () => {
                 activeSection={activeSection}
                 setActiveSection={handleSectionChange}
                 disabled={isBlocked}
+                aberto={menuAberto}
+                onAbertoChange={alterarMenu}
+                onCloseAutoFocus={devolverFocoAoMais}
               />
             </div>
             {isBlocked && <SubscriptionBanners />}
             {activeSection === 'agentes-ia' ? (
-              <main className="flex-1 overflow-hidden h-[calc(100dvh-3.5rem)] lg:h-screen">
+              <main className="flex-1 overflow-hidden h-[calc(100dvh-4.6rem-3.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4.6rem)] lg:h-screen">
                 <Suspense fallback={<CarregandoPagina />}>
                   <Outlet />
                 </Suspense>
@@ -125,11 +160,33 @@ export const AuthenticatedLayout = () => {
                   </Suspense>
                 </main>
                 <Footer />
+                {/* Espaço para a barra inferior não cobrir o rodapé nem o último item (a barra só existe abaixo de md). */}
+                <div aria-hidden="true" className="h-[calc(3.5rem+env(safe-area-inset-bottom))] shrink-0 md:hidden" />
               </>
             )}
           </div>
         </div>
       </SidebarProvider>
+      <BarraInferior
+        modo={currentDashboard?.type}
+        disabled={isBlocked}
+        setActiveSection={handleSectionChange}
+        aoLancar={() => setLancarAberto(true)}
+        aoAbrirMenu={abrirMenuPelaBarra}
+        refLancar={refLancar}
+        refMais={refMais}
+      />
+      {podeLancar && (
+        <Suspense fallback={null}>
+          <LancamentoRapido
+            variante="flutuante"
+            aberto={lancarAberto}
+            onAbertoChange={setLancarAberto}
+            gatilho={activeSection !== 'agentes-ia' && activeSection !== 'suporte'}
+            onCloseAutoFocus={devolverFocoAoLancar}
+          />
+        </Suspense>
+      )}
       <ProductTour />
       {/* No celular o suporte fica no menu ("Suporte", grupo Conta): o botão flutuante cobriria o conteúdo e a barra inferior. */}
       {!isMobile && activeSection !== 'suporte' && <FloatingSupportButton />}

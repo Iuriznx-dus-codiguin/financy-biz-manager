@@ -13,7 +13,7 @@ import { CarregandoPagina } from "@/app/CarregandoPagina";
 // Cada página vira um chunk próprio: o carregamento inicial não inclui gráficos, planilhas e PDF.
 const NotFound = carregarPagina(() => import("@/app/NotFound"));
 const LoginPage = carregarPagina(() => import("@/features/auth/LoginPage"));
-const DashboardPage = carregarPagina(() => import("@/features/painel/DashboardPage"));
+const InicioPage = carregarPagina(() => import("@/features/inicio/InicioPage"));
 const LancamentosPage = carregarPagina(() => import("@/features/lancamentos/LancamentosPage"));
 const ContasPage = carregarPagina(() => import("@/features/contas/ContasPage"));
 const CategoriasPage = carregarPagina(() => import("@/features/categorias/CategoriasPage"));
@@ -57,7 +57,7 @@ const App = () => (
                 <AuthenticatedLayout />
               </AuthGuard>
             }>
-              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/dashboard" element={<InicioPage />} />
               <Route path="/lancamentos" element={<LancamentosPage />} />
               {/* Telas antigas: os endereços continuam valendo e abrem a lista única já filtrada. */}
               <Route path="/receitas" element={<Navigate to="/lancamentos?tipo=receita" replace />} />

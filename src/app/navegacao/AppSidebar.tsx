@@ -4,30 +4,17 @@ import financyLogoLight from '@/assets/financy-logo-light.png';
 import iconLogoLight from '@/assets/financy-icon-light.png';
 import financyLogoDark from '@/assets/financy-logo-new-dark.png';
 import iconLogoDark from '@/assets/financy-icon-dark.png';
-import {
-  Layout, Receipt, PieChart, Settings, HelpCircle,
-  CreditCard, Calculator, Users, Sun, Moon, Target, Bot, Folder, Wallet,
-  ArrowLeftRight, LifeBuoy,
-} from 'lucide-react';
-import { MENU_ITEMS, getRouteForSection, getSectionForRoute, isSectionAllowedWhenBlocked, rotuloDoMenu } from '@/app/rotas';
+import { Moon, Sun } from 'lucide-react';
+import { getRouteForSection, getSectionForRoute, isSectionAllowedWhenBlocked, itensDaConta, itensDoMenu, rotuloDoMenu, type MenuItem } from '@/app/rotas';
+import { ICONES_DO_MENU } from './iconesDoMenu';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { useTheme } from '@/features/configuracoes/useTheme';
-import { useUserContext } from '@/features/dashboards/useUserContext';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
   SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarHeader, SidebarFooter, useSidebar,
 } from '@/components/ui/sidebar';
-
-// Icon mapping - mantém associação id → ícone sem duplicar labels
-const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  'painel': Layout, 'lancamentos': ArrowLeftRight,
-  'contas': Wallet, 'categorias': Folder, 'impostos': Receipt, 'equipe': Users,
-  'metas': Target, 'relatorios': PieChart, 'fechamento': Calculator,
-  'agentes-ia': Bot, 'assinatura': CreditCard, 'configuracoes': Settings,
-  'ajuda': HelpCircle, 'suporte': LifeBuoy,
-};
 
 interface AppSidebarProps {
   activeSection: string;
@@ -53,11 +40,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ activeSection, setActive
   const iconLogo = isDarkTheme ? iconLogoDark : iconLogoLight;
   const currentLogo = isCollapsed ? iconLogo : financyLogo;
 
-  const menuItems = MENU_ITEMS.filter(item => {
-    if (!currentDashboard) return true;
-    if (item.businessOnly && currentDashboard.type === 'personal') return false;
-    return true;
-  });
+  const menuItems = itensDoMenu(currentDashboard?.type);
+  const itensConta = itensDaConta();
 
   const handleThemeToggle = () => toggleTheme();
   const cancelarFechamento = () => {
@@ -70,6 +54,35 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ activeSection, setActive
   useEffect(() => cancelarFechamento, []);
   const rotuloTema = isDarkTheme ? 'Modo Claro' : 'Modo Escuro';
   const IconeTema = isDarkTheme ? Sun : Moon;
+
+  const renderItem = (item: MenuItem) => {
+    const Icon = ICONES_DO_MENU[item.id] || ICONES_DO_MENU.painel;
+    const route = getRouteForSection(item.id);
+    const isActive = currentSection === item.id;
+    const isAllowed = !disabled || isSectionAllowedWhenBlocked(item.id);
+    const rotulo = rotuloDoMenu(item, currentDashboard?.type);
+
+    return (
+      <SidebarMenuItem key={item.id} data-tutorial={`nav-${item.id}`}>
+        <SidebarMenuButton
+          onClick={() => {
+            if (isAllowed) {
+              navigate(route);
+              setActiveSection(item.id);
+            }
+          }}
+          tooltip={isCollapsed ? rotulo : undefined}
+          isActive={isActive}
+          aria-current={isActive ? 'page' : undefined}
+          disabled={!isAllowed}
+          className={!isAllowed ? 'opacity-50 cursor-not-allowed' : ''}
+        >
+          <Icon className="h-4 w-4" />
+          <span>{rotulo}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    );
+  };
 
   return (
     <Sidebar 
@@ -91,39 +104,16 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ activeSection, setActive
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel className="overflow-hidden whitespace-nowrap font-display text-[11px] uppercase tracking-wider text-muted-foreground/70">Menu Principal</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {menuItems.map((item) => {
-                const Icon = ICON_MAP[item.id] || Layout;
-                const route = getRouteForSection(item.id);
-                const isActive = currentSection === item.id;
-                const isAllowed = !disabled || isSectionAllowedWhenBlocked(item.id);
-                
-                return (
-                  <SidebarMenuItem key={item.id} data-tutorial={`nav-${item.id}`}>
-                    <SidebarMenuButton
-                      onClick={() => {
-                        if (isAllowed) {
-                          navigate(route);
-                          setActiveSection(item.id);
-                        }
-                      }}
-                      tooltip={isCollapsed ? rotuloDoMenu(item, currentDashboard?.type) : undefined}
-                      isActive={isActive}
-                      disabled={!isAllowed}
-                      className={!isAllowed ? 'opacity-50 cursor-not-allowed' : ''}
-                    >
-                      <Icon className="h-4 w-4" />
-                      <span>{rotuloDoMenu(item, currentDashboard?.type)}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {[{ titulo: 'Menu Principal', itens: menuItems }, { titulo: 'Conta', itens: itensConta }].map((grupo) => (
+          <SidebarGroup key={grupo.titulo}>
+            <SidebarGroupLabel className="overflow-hidden whitespace-nowrap font-display text-[11px] uppercase tracking-wider text-muted-foreground/70">{grupo.titulo}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {grupo.itens.map((item) => renderItem(item))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
 
       <SidebarFooter>

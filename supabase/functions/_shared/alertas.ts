@@ -1,0 +1,100 @@
+// Alertas por regra (sem IA), spec §9.3. Fase 1: contas vencidas, contas vencendo e fatura fechando.
+// Pura e testada em alertas.test.ts; o front a reexporta em src/shared/lib/alertas.ts.
+// As fases 2 e 3 acrescentam orçamento, saldo projetado, teto do MEI e Fator R.
+import { faturaDaReferencia } from './cartao.ts';
+import { paraCentavos, deCentavos, formatarBRL } from './dinheiro.ts';
+import { type DataISO, diferencaEmDias, inicioDoMes, somarDias, somarMeses } from './datas.ts';
+import type { LancamentoRegra } from './financeiro.ts';
+
+export type TipoAlerta = 'contas_vencidas' | 'vencendo_3_dias' | 'fatura_fechando';
+
+export interface Alerta {
+  tipo: TipoAlerta;
+  titulo: string;
+  detalhe: string;
+  quantidade: number;
+  /** Soma em reais das contas do alerta; 0 no alerta de fatura (o valor da fatura aparece no cartão). */
+  valor: number;
+  /** Rota do app onde o usuário resolve o alerta. */
+  rota: string;
+}
+
+export interface ContextoDeAlertas {
+  hoje: DataISO;
+  /** Lançamentos pendentes; os pagos que vierem por engano são ignorados. */
+  pendentes: LancamentoRegra[];
+  cartoes: { nome: string; dia_fechamento: number; dia_vencimento: number }[];
+}
+
+const JANELA_EM_DIAS = 3;
+
+/** Próximo fechamento do cartão em `hoje` ou depois (o do mês, ou o do mês seguinte se já passou). */
+function proximoFechamento(hoje: DataISO, diaFechamento: number, diaVencimento: number): DataISO {
+  const doMes = faturaDaReferencia(hoje, diaFechamento, diaVencimento).fechamento;
+  if (doMes >= hoje) return doMes;
+  return faturaDaReferencia(somarMeses(inicioDoMes(hoje), 1), diaFechamento, diaVencimento).fechamento;
+}
+
+function quando(dias: number): string {
+  if (dias === 0) return 'hoje';
+  if (dias === 1) return 'amanhã';
+  return `em ${dias} dias`;
+}
+
+export function alertasBasicos(ctx: ContextoDeAlertas): Alerta[] {
+  const alertas: Alerta[] = [];
+  const limite = somarDias(ctx.hoje, JANELA_EM_DIAS);
+  const pendentes = ctx.pendentes.filter((l) => l.status === 'pendente');
+
+  const resumir = (lista: LancamentoRegra[]) => ({
+    quantidade: lista.length,
+    valor: deCentavos(lista.reduce((s, l) => s + paraCentavos(l.valor), 0)),
+  });
+
+  const vencidas = resumir(pendentes.filter((l) => l.data < ctx.hoje));
+  if (vencidas.quantidade > 0) {
+    alertas.push({
+      tipo: 'contas_vencidas',
+      titulo: `${vencidas.quantidade} ${vencidas.quantidade === 1 ? 'conta vencida' : 'contas vencidas'}`,
+      detalhe: formatarBRL(vencidas.valor),
+      ...vencidas,
+      rota: '/lancamentos?situacao=vencida',
+    });
+  }
+
+  const vencendo = resumir(pendentes.filter((l) => l.data >= ctx.hoje && l.data <= limite));
+  if (vencendo.quantidade > 0) {
+    alertas.push({
+      tipo: 'vencendo_3_dias',
+      titulo: `${vencendo.quantidade} ${vencendo.quantidade === 1 ? 'conta vence' : 'contas vencem'} em até ${JANELA_EM_DIAS} dias`,
+      detalhe: formatarBRL(vencendo.valor),
+      ...vencendo,
+      rota: '/lancamentos?situacao=pendente',
+    });
+  }
+
+  const fechando = ctx.cartoes
+    .map((c) => ({ nome: c.nome, dias: diferencaEmDias(ctx.hoje, proximoFechamento(ctx.hoje, c.dia_fechamento, c.dia_vencimento)) }))
+    .filter((c) => c.dias <= JANELA_EM_DIAS);
+  if (fechando.length === 1) {
+    alertas.push({
+      tipo: 'fatura_fechando',
+      titulo: `Fatura do ${fechando[0].nome} fecha ${quando(fechando[0].dias)}`,
+      detalhe: 'Compras feitas a partir do fechamento vão para a fatura seguinte.',
+      quantidade: 1,
+      valor: 0,
+      rota: '/contas',
+    });
+  } else if (fechando.length > 1) {
+    alertas.push({
+      tipo: 'fatura_fechando',
+      titulo: `${fechando.length} faturas fecham em até ${JANELA_EM_DIAS} dias`,
+      detalhe: fechando.map((c) => c.nome).join(', '),
+      quantidade: fechando.length,
+      valor: 0,
+      rota: '/contas',
+    });
+  }
+
+  return alertas;
+}
