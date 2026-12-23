@@ -20,7 +20,7 @@ import { formatarBRL } from '@/shared/lib/dinheiro';
 import { aPagarAReceber, resultadoDoPeriodo } from '@/shared/lib/financeiro';
 import { BlocoObjetivos } from './BlocoObjetivos';
 import { BlocoOrcamento } from './BlocoOrcamento';
-import { ListaDeAlertas } from './ListaDeAlertas';
+import { ListaDeAlertas, OrcamentoNaoVerificado } from './ListaDeAlertas';
 import { ProximasContas } from './ProximasContas';
 import { ResumoCartoes } from './ResumoCartoes';
 import { useAlertas } from './useAlertas';
@@ -54,7 +54,7 @@ export default function InicioPage() {
   }, [regras, hoje, contas, resumos]);
 
   const pendentes = useMemo(() => lancamentos.filter((l) => l.status === 'pendente'), [lancamentos]);
-  const { alertas, carregando: carregandoAlertas } = useAlertas();
+  const { alertas, carregando: carregandoAlertas, erroOrcamento } = useAlertas();
 
   const cartaoDeAlertas = (
     <Card>
@@ -67,13 +67,16 @@ export default function InicioPage() {
             <span className="sr-only">Carregando os alertas...</span>
             <Skeleton className="h-11 rounded-lg" />
           </div>
-        ) : alertas.length === 0 ? (
+        ) : alertas.length === 0 && !erroOrcamento ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
             <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-green-700 dark:text-green-400" />
             Nenhum alerta por enquanto.
           </p>
         ) : (
-          <ListaDeAlertas alertas={alertas} />
+          <div className="space-y-3">
+            {alertas.length > 0 && <ListaDeAlertas alertas={alertas} />}
+            {erroOrcamento && <OrcamentoNaoVerificado />}
+          </div>
         )}
       </CardContent>
     </Card>

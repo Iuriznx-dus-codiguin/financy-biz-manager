@@ -6,33 +6,34 @@ import { paraRegraCategorizada } from '@/features/financeiro/modelo';
 import { useResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
 import { ehCartao } from '@/features/contas/tipos';
 import { useOrcamentos } from '@/features/orcamento/useOrcamentos';
-import { alertasBasicos, alertasDeOrcamento, type Alerta } from '@/shared/lib/alertas';
+import { alertasBasicos, alertasDeOrcamento } from '@/shared/lib/alertas';
 import { nomeDaCategoria } from '@/shared/lib/categorias';
 import { inicioDoMes } from '@/shared/lib/datas';
 import { resumoDoOrcamento } from '@/shared/lib/orcamento';
+import { estadoDosAlertas, type EstadoDosAlertas } from './estadoDosAlertas';
 
-export function useAlertas(): { alertas: Alerta[]; carregando: boolean; erro: boolean } {
+export function useAlertas(): EstadoDosAlertas & { carregando: boolean } {
   const { currentDashboardType: perfil } = useUserContext();
   const { hoje, contas, lancamentos, regras, carregando, erro } = useResumoFinanceiro();
   const orcamentosQ = useOrcamentos();
   const orcamentos = orcamentosQ.data;
 
-  const alertas = useMemo(() => {
-    const basicos = alertasBasicos({
-      hoje,
-      pendentes: regras.filter((l) => l.status === 'pendente'),
-      cartoes: contas
-        .filter((c) => ehCartao(c) && !c.arquivada && c.dia_fechamento != null && c.dia_vencimento != null)
-        .map((c) => ({ nome: c.nome, dia_fechamento: c.dia_fechamento as number, dia_vencimento: c.dia_vencimento as number })),
-    });
-    // Sem a leitura dos orçamentos (erro ou migração pendente), ficam só os básicos.
-    if (!orcamentos?.length) return basicos;
-    const resumo = resumoDoOrcamento(orcamentos, lancamentos.map(paraRegraCategorizada), inicioDoMes(hoje));
-    return [
-      ...basicos,
-      ...alertasDeOrcamento(resumo, (i) => nomeDaCategoria(perfil, 'despesa', i.categoria, i.categoria_personalizada)),
-    ];
-  }, [hoje, regras, contas, orcamentos, lancamentos, perfil]);
+  const basicos = useMemo(() => alertasBasicos({
+    hoje,
+    pendentes: regras.filter((l) => l.status === 'pendente'),
+    cartoes: contas
+      .filter((c) => ehCartao(c) && !c.arquivada && c.dia_fechamento != null && c.dia_vencimento != null)
+      .map((c) => ({ nome: c.nome, dia_fechamento: c.dia_fechamento as number, dia_vencimento: c.dia_vencimento as number })),
+  }), [hoje, regras, contas]);
 
-  return { alertas, carregando: carregando || orcamentosQ.isLoading, erro: !!erro };
+  const doOrcamento = useMemo(() => {
+    if (!orcamentos?.length) return [];
+    const resumo = resumoDoOrcamento(orcamentos, lancamentos.map(paraRegraCategorizada), inicioDoMes(hoje));
+    return alertasDeOrcamento(resumo, (i) => nomeDaCategoria(perfil, 'despesa', i.categoria, i.categoria_personalizada));
+  }, [hoje, orcamentos, lancamentos, perfil]);
+
+  return {
+    ...estadoDosAlertas({ basicos, orcamento: doOrcamento, erroResumo: erro, erroOrcamento: orcamentosQ.error }),
+    carregando: carregando || orcamentosQ.isLoading,
+  };
 }

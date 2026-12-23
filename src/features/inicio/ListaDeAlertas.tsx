@@ -24,3 +24,8 @@ export function ListaDeAlertas({ alertas, aoEscolher }: { alertas: Alerta[]; aoE
     </ul>
   );
 }
+
+/** Aparece no lugar do "tudo em dia" (ou junto dos alertas) quando os orçamentos não puderam ser lidos. */
+export function OrcamentoNaoVerificado() {
+  return <p className="text-sm text-muted-foreground" role="status">Não foi possível verificar o orçamento.</p>;
+}
