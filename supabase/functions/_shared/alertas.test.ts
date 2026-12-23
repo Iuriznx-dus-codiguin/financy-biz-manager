@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { alertasBasicos } from './alertas';
+import { alertasBasicos, alertasDeOrcamento } from './alertas';
 import { formatarBRL } from './dinheiro';
 import type { LancamentoRegra } from './financeiro';
+import { type ItemOrcamento, resumoDoOrcamento } from './orcamento';
 
 const pendente = (data: string, valor: number, tipo: LancamentoRegra['tipo'] = 'despesa'): LancamentoRegra => ({
   tipo, valor, data, status: 'pendente',
@@ -82,6 +83,61 @@ describe('alertasBasicos', () => {
       });
       expect(alertas).toHaveLength(1);
       expect(alertas[0]).toMatchObject({ quantidade: 2, titulo: '2 faturas fecham em até 3 dias', detalhe: 'Roxinho, Azul' });
+    });
+  });
+});
+
+describe('alertasDeOrcamento', () => {
+  const nomes: Record<string, string> = { mercado: 'Mercado', lazer: 'Lazer', transporte: 'Transporte' };
+  const nomeDe = (item: ItemOrcamento) => nomes[item.categoria] ?? item.categoria;
+
+  /** Resumo de dezembro a partir de [categoria, orçado, gasto]. */
+  const resumo = (linhas: [string, number, number][]) => resumoDoOrcamento(
+    linhas.map(([categoria, valor_mensal]) => ({ categoria, categoria_personalizada: '', valor_mensal })),
+    linhas.map(([categoria, , valor]) => ({
+      tipo: 'despesa' as const, status: 'paga' as const, data: '2026-12-05', categoria, valor,
+    })),
+    '2026-12-01',
+  );
+
+  it('um alerta de estourado e um de atenção, com nomes, percentuais e valores', () => {
+    const alertas = alertasDeOrcamento(
+      resumo([['mercado', 600, 500], ['lazer', 100, 120], ['transporte', 200, 50]]),
+      nomeDe,
+    );
+    expect(alertas).toEqual([
+      {
+        tipo: 'orcamento_estourado', titulo: '1 categoria passou do orçamento', detalhe: 'Lazer 120%',
+        quantidade: 1, valor: 20, rota: '/orcamento',
+      },
+      {
+        tipo: 'orcamento_atencao', titulo: '1 categoria chegou a 80% do orçamento', detalhe: 'Mercado 83%',
+        quantidade: 1, valor: 100, rota: '/orcamento',
+      },
+    ]);
+  });
+
+  it('todos ok não geram alerta', () => {
+    expect(alertasDeOrcamento(resumo([['mercado', 600, 100], ['lazer', 100, 0]]), nomeDe)).toEqual([]);
+  });
+
+  it('4 estourados mostram 3 nomes e "e mais 1"', () => {
+    const [alerta] = alertasDeOrcamento(
+      resumo([['a', 100, 150], ['b', 100, 140], ['c', 100, 130], ['d', 100, 100.1]]),
+      nomeDe,
+    );
+    expect(alerta).toMatchObject({
+      titulo: '4 categorias passaram do orçamento',
+      detalhe: 'a 150%, b 140%, c 130% e mais 1',
+      quantidade: 4,
+      valor: 120.1,
+    });
+  });
+
+  it('usa o plural na atenção', () => {
+    const [alerta] = alertasDeOrcamento(resumo([['a', 100, 90], ['b', 200, 170]]), nomeDe);
+    expect(alerta).toMatchObject({
+      titulo: '2 categorias chegaram a 80% do orçamento', detalhe: 'a 90%, b 85%', valor: 40,
     });
   });
 });

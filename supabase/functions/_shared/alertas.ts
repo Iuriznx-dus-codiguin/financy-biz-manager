@@ -1,19 +1,25 @@
 // Alertas por regra (sem IA), spec §9.3. Fase 1: contas vencidas, contas vencendo e fatura fechando.
+// Fase 2: orçamento em 80% e estourado.
 // Pura e testada em alertas.test.ts; o front a reexporta em src/shared/lib/alertas.ts.
-// As fases 2 e 3 acrescentam orçamento, saldo projetado, teto do MEI e Fator R.
+// A fase 3 acrescenta saldo projetado, teto do MEI e Fator R.
 import { faturaDaReferencia } from './cartao.ts';
 import { paraCentavos, deCentavos, formatarBRL } from './dinheiro.ts';
 import { type DataISO, diferencaEmDias, inicioDoMes, somarDias, somarMeses } from './datas.ts';
 import type { LancamentoRegra } from './financeiro.ts';
+import type { ItemOrcamento, ResumoOrcamento } from './orcamento.ts';
 
-export type TipoAlerta = 'contas_vencidas' | 'vencendo_3_dias' | 'fatura_fechando';
+export type TipoAlerta =
+  | 'contas_vencidas' | 'vencendo_3_dias' | 'fatura_fechando' | 'orcamento_atencao' | 'orcamento_estourado';
 
 export interface Alerta {
   tipo: TipoAlerta;
   titulo: string;
   detalhe: string;
   quantidade: number;
-  /** Soma em reais das contas do alerta; 0 no alerta de fatura (o valor da fatura aparece no cartão). */
+  /**
+   * Em reais: soma das contas do alerta; no orçamento, o excesso (estourado) ou o que resta (atenção);
+   * 0 no alerta de fatura (o valor da fatura aparece no cartão).
+   */
   valor: number;
   /** Rota do app onde o usuário resolve o alerta (Lançamentos em todo o período: a conta pode ser de outro mês). */
   rota: string;
@@ -93,6 +99,50 @@ export function alertasBasicos(ctx: ContextoDeAlertas): Alerta[] {
       quantidade: fechando.length,
       valor: 0,
       rota: '/contas',
+    });
+  }
+
+  return alertas;
+}
+
+const NOMES_NO_DETALHE = 3;
+
+/** "Lazer 120%, Mercado 105% e mais 2". */
+function listarCategorias(itens: ItemOrcamento[], nomeDe: (item: ItemOrcamento) => string): string {
+  const nomes = itens.slice(0, NOMES_NO_DETALHE).map((i) => `${nomeDe(i)} ${i.percentual}%`).join(', ');
+  const resto = itens.length - NOMES_NO_DETALHE;
+  return resto > 0 ? `${nomes} e mais ${resto}` : nomes;
+}
+
+/** No máximo um alerta de categorias estouradas e um de categorias em 80% ou mais. */
+export function alertasDeOrcamento(resumo: ResumoOrcamento, nomeDe: (item: ItemOrcamento) => string): Alerta[] {
+  const alertas: Alerta[] = [];
+  const somar = (itens: ItemOrcamento[], valorDe: (item: ItemOrcamento) => number) =>
+    deCentavos(itens.reduce((s, i) => s + paraCentavos(valorDe(i)), 0));
+
+  const estourados = resumo.itens.filter((i) => i.nivel === 'estourado');
+  if (estourados.length > 0) {
+    const n = estourados.length;
+    alertas.push({
+      tipo: 'orcamento_estourado',
+      titulo: `${n} ${n === 1 ? 'categoria passou' : 'categorias passaram'} do orçamento`,
+      detalhe: listarCategorias(estourados, nomeDe),
+      quantidade: n,
+      valor: somar(estourados, (i) => -i.restante),
+      rota: '/orcamento',
+    });
+  }
+
+  const emAtencao = resumo.itens.filter((i) => i.nivel === 'atencao');
+  if (emAtencao.length > 0) {
+    const n = emAtencao.length;
+    alertas.push({
+      tipo: 'orcamento_atencao',
+      titulo: `${n} ${n === 1 ? 'categoria chegou' : 'categorias chegaram'} a 80% do orçamento`,
+      detalhe: listarCategorias(emAtencao, nomeDe),
+      quantidade: n,
+      valor: somar(emAtencao, (i) => i.restante),
+      rota: '/orcamento',
     });
   }
 
