@@ -296,7 +296,7 @@ const sectionTours: Record<Exclude<TourId, 'general'>, TourStep[]> = {
       id: 'metas-add',
       target: '[data-tutorial="add-meta-btn"]',
       title: 'Defina objetivos',
-      content: 'Crie metas com valor alvo, prazo e categoria. O progresso é calculado automaticamente.',
+      content: 'Defina quanto quer juntar e até quando. O progresso avança a cada valor guardado.',
       position: 'bottom',
     },
     {

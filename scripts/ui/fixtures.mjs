@@ -145,6 +145,25 @@ export function criarFixtures(hoje, perfil = 'business') {
     externa(4, { data: dia(hoje, -4), descricao: 'PIX RECEBIDO STUDIO AURORA', valor: 1250, categoria_sugerida: 'servicos' }),
   ];
 
+  // Objetivos: um em andamento com conta de destino, um atrasado e um concluído. valor_atual = soma dos aportes.
+  const aportes = [];
+  const objetivo = (n, titulo, valor_meta, prazo, conta_id, valores) => {
+    const id = `0b000000-0000-4000-8000-00000000000${n}`;
+    valores.forEach(([valor, atras, transferencia_id = null]) => aportes.push({
+      id: `0a000000-0000-4000-8000-0000000000${String(aportes.length + 1).padStart(2, '0')}`,
+      user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, meta_id: id, valor, data: dia(hoje, -atras), transferencia_id,
+    }));
+    return {
+      id, user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, titulo, valor_meta, valor_atual: valores.reduce((s, [v]) => s + v, 0),
+      prazo, conta_id, categoria: 'Financeira', created_at: agora,
+    };
+  };
+  const metas = [
+    objetivo(1, 'Reserva de emergência', 6000, dia(hoje, 240), CONTA.poupanca, [[1000, 6, 'aaaaaaaa-0000-4000-8000-000000000001'], [800, 40], [-300, 20]]),
+    objetivo(2, 'Viagem em família', 3000, dia(hoje, -15), null, [[900, 60], [300, 30]]),
+    objetivo(3, 'Notebook novo', 2000, dia(hoje, 30), null, [[2000, 10]]),
+  ];
+
   const tabelas = {
     profiles: [{ id: USUARIO_ID, email: usuario.email, nome_completo: 'Ana Exemplo', telefone: '5511999990000', settings: {}, created_at: agora, updated_at: agora }],
     user_dashboards: [
@@ -164,10 +183,10 @@ export function criarFixtures(hoje, perfil = 'business') {
       salary_range: null, saldo_conta: 0, saldo_carteira: 0, receita_extra: 0, dividas_atuais: 0, how_did_you_know: 'indicacao',
       termos_aceitos: true, created_at: agora,
     }],
-    payment_notifications: [], section_tutorials: [`${perfil}:lancamentos`, `${perfil}:dashboard`].map((n) => ({ section_name: n, user_id: USUARIO_ID })), impostos: [], metas: [], equipe_membros: [],
+    payment_notifications: [], section_tutorials: [`${perfil}:lancamentos`, `${perfil}:dashboard`, `${perfil}:metas`].map((n) => ({ section_name: n, user_id: USUARIO_ID })), impostos: [], metas, metas_aportes: aportes, equipe_membros: [],
     contas_financeiras, transferencias, transacoes_externas, receitas, despesas, categorias_personalizadas, orcamentos,
   };
 
-  const rpcs = { ensure_user_has_subscription: null, processar_transacoes_recorrentes_usuario: null, pagar_fatura: 'dddddddd-0000-4000-8000-000000000001' };
+  const rpcs = { ensure_user_has_subscription: null, processar_transacoes_recorrentes_usuario: null, pagar_fatura: 'dddddddd-0000-4000-8000-000000000001', registrar_aporte: '0a000000-0000-4000-8000-000000000099' };
   return { tabelas, rpcs };
 }
