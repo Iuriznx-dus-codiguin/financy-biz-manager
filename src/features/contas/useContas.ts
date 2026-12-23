@@ -50,7 +50,10 @@ export function deLinhaTransferencia(l: Linha): Transferencia {
   };
 }
 
-/** Depois de qualquer mutação: refaz as listas novas e as telas antigas (AppContext). */
+/**
+ * Depois de qualquer mutação: refaz as listas novas e as telas antigas (AppContext). A gravação já aconteceu, então
+ * falha ao recarregar as telas antigas não vira erro da mutação.
+ */
 export function useAposMutacao(): () => Promise<void> {
   const queryClient = useQueryClient();
   const { currentDashboard } = useDashboard();
@@ -61,7 +64,16 @@ export function useAposMutacao(): () => Promise<void> {
       queryClient.invalidateQueries({ queryKey: ['lancamentos', dashboardId] }),
       queryClient.invalidateQueries({ queryKey: ['contas', dashboardId] }),
       queryClient.invalidateQueries({ queryKey: ['transferencias', dashboardId] }),
-      carregarDados(),
+      queryClient.invalidateQueries({ queryKey: ['orcamentos', dashboardId] }),
+      queryClient.invalidateQueries({ queryKey: ['objetivos', dashboardId] }),
+      queryClient.invalidateQueries({ queryKey: ['aportes', dashboardId] }),
+      (async () => {
+        try {
+          await carregarDados();
+        } catch (erro) {
+          console.warn('Gravado, mas não foi possível recarregar os dados:', erro);
+        }
+      })(),
     ]);
   };
 }

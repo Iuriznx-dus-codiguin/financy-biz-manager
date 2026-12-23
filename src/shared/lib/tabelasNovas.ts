@@ -1,4 +1,4 @@
-// Tabelas criadas pelas migrações de 2026-12-17. Ainda não aparecem em integrations/supabase/types.ts
+// Tabelas criadas pelas migrações de 2026-12-17 e 2026-12-22. Ainda não aparecem em integrations/supabase/types.ts
 // (gerado pelo Lovable a partir do banco); quando aparecerem, este arquivo pode ser removido.
 import type { PostgrestQueryBuilder } from '@supabase/postgrest-js';
 import { supabase } from '@/integrations/supabase/client';
@@ -45,11 +45,30 @@ export interface TransacaoExterna {
   categoria_sugerida: string | null;
 }
 
+export interface Orcamento {
+  id: string;
+  dashboard_id: string;
+  categoria: string;
+  /** '' = sem personalizada. */
+  categoria_personalizada: string;
+  valor_mensal: number;
+}
+
+/** Aporte (positivo) ou resgate (negativo) de um objetivo. */
+export interface AporteObjetivo {
+  id: string;
+  meta_id: string;
+  valor: number;
+  data: string;
+  transferencia_id: string | null;
+}
+
 type Linha = Record<string, unknown>;
 type TabelaSemTipos = { Row: Linha; Insert: Linha; Update: Linha; Relationships: [] };
 type EsquemaSemTipos = { Tables: Record<string, TabelaSemTipos>; Views: Record<string, never>; Functions: Record<string, never> };
 
-export type NomeTabelaNova = 'contas_financeiras' | 'transferencias' | 'transacoes_externas' | 'conexoes_bancarias';
+export type NomeTabelaNova = 'contas_financeiras' | 'transferencias' | 'transacoes_externas' | 'conexoes_bancarias'
+  | 'orcamentos' | 'metas_aportes';
 
 /** Query builder das tabelas novas; linhas e payloads são `Record<string, unknown>` (o chamador converte). */
 export function tabelaNova(nome: NomeTabelaNova): PostgrestQueryBuilder<EsquemaSemTipos, TabelaSemTipos, string> {

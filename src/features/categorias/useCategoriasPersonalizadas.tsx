@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/features/auth/useAuth';
+import { useDashboard } from '@/features/dashboards/useDashboard';
+import { ehColunaAusente, ehTabelaAusente } from '@/shared/lib/erros';
 
 type CategoriaPersonalizadaFromDB = {
   id: string;
@@ -34,9 +36,14 @@ export const useCategoriasPersonalizadas = () => {
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
   const { toast } = useToast();
+  const { currentDashboard } = useDashboard();
+  const dashboardId = currentDashboard?.id;
+  // Só a leitura mais recente vale: trocar de perfil não deixa a resposta do anterior sobrescrever a lista.
+  const ultimaLeitura = useRef(0);
 
   const fetchCategorias = async () => {
-    if (!user) return;
+    const leitura = ++ultimaLeitura.current;
+    if (!user || !dashboardId) return;
 
     try {
       setLoading(true);
@@ -44,9 +51,11 @@ export const useCategoriasPersonalizadas = () => {
         .from('categorias_personalizadas')
         .select('*')
         .eq('user_id', user.id)
+        .eq('dashboard_id', dashboardId)
         .eq('ativo', true)
         .order('nome');
 
+      if (leitura !== ultimaLeitura.current) return;
       if (error) throw error;
       const categoriasFormatadas = (data || []).map((cat: CategoriaPersonalizadaFromDB): CategoriaPersonalizada => ({
         ...cat,
@@ -55,6 +64,12 @@ export const useCategoriasPersonalizadas = () => {
       }));
       setCategorias(categoriasFormatadas);
     } catch (error) {
+      if (leitura !== ultimaLeitura.current) return;
+      // Banco ainda sem a tabela ou a coluna do perfil (42703 = coluna inexistente no filtro): lista vazia.
+      if (ehTabelaAusente(error) || ehColunaAusente(error) || (error as { code?: string }).code === '42703') {
+        setCategorias([]);
+        return;
+      }
       console.error('Erro ao buscar categorias:', error);
       toast({
         title: "Erro",
@@ -62,7 +77,7 @@ export const useCategoriasPersonalizadas = () => {
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      if (leitura === ultimaLeitura.current) setLoading(false);
     }
   };
 
@@ -75,6 +90,7 @@ export const useCategoriasPersonalizadas = () => {
         .insert({
           ...categoria,
           user_id: user.id,
+          dashboard_id: dashboardId,
           ativo: categoria.ativo ?? true,
         })
         .select()
@@ -147,18 +163,20 @@ export const useCategoriasPersonalizadas = () => {
    * Útil para alertar o usuário antes de remover.
    */
   const contarUsoCategoria = async (categoriaNome: string): Promise<number> => {
-    if (!user) return 0;
+    if (!user || !dashboardId) return 0;
     try {
       const [{ count: receitasCount }, { count: despesasCount }] = await Promise.all([
         supabase
           .from('receitas')
           .select('id', { count: 'exact', head: true })
           .eq('user_id', user.id)
+          .eq('dashboard_id', dashboardId)
           .eq('categoria', categoriaNome),
         supabase
           .from('despesas')
           .select('id', { count: 'exact', head: true })
           .eq('user_id', user.id)
+          .eq('dashboard_id', dashboardId)
           .eq('categoria', categoriaNome),
       ]);
       return (receitasCount || 0) + (despesasCount || 0);
@@ -210,8 +228,11 @@ export const useCategoriasPersonalizadas = () => {
   };
 
   useEffect(() => {
+    // Ao trocar de perfil, as categorias do anterior saem da tela antes de a nova leitura chegar.
+    setCategorias([]);
+    setLoading(true);
     fetchCategorias();
-  }, [user]);
+  }, [user?.id, dashboardId]);
 
   return {
     categorias,

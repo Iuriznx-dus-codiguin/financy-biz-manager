@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  deLinhaDespesa, deLinhaReceita, formaPagamentoPadrao, paraLancamentoCartao, paraLinha, paraRegra, statusNaConta,
+  deLinhaDespesa, deLinhaReceita, formaPagamentoPadrao, paraLancamentoCartao, paraLinha, paraRegra, paraRegraCategorizada, statusNaConta,
   type Lancamento, type NovoLancamento,
 } from './modelo';
 
@@ -104,5 +104,19 @@ describe('paraRegra / paraLancamentoCartao', () => {
       tipo: 'despesa', valor: 50, data: '2026-12-10', competencia: '2026-12-01', parcela_total: 3,
     });
     expect(paraLancamentoCartao({ ...l, parcela: null }).parcela_total).toBeNull();
+  });
+});
+
+describe('paraRegraCategorizada', () => {
+  const linha = { ...linhaReceita, fornecedor: 'Pet Shop', categoria: 'outros', valor: '89.90' };
+
+  it('acrescenta o slug e a personalizada à entrada da regra', () => {
+    const l = deLinhaDespesa({ ...linha, categoria_personalizada: 'Pets' });
+    expect(paraRegraCategorizada(l)).toEqual({ ...paraRegra(l), categoria: 'outros', categoria_personalizada: 'Pets' });
+    expect(paraRegraCategorizada(l).valor).toBe(89.9);
+  });
+
+  it('sem personalizada, fica null', () => {
+    expect(paraRegraCategorizada(deLinhaDespesa(linha)).categoria_personalizada).toBeNull();
   });
 });

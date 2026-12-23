@@ -1,4 +1,4 @@
-// RPCs criadas pelas migrações de 2026-09-27. Ainda não aparecem em integrations/supabase/types.ts
+// RPCs criadas pelas migrações de 2026-09-27 em diante. Ainda não aparecem em integrations/supabase/types.ts
 // (gerado pelo Lovable a partir do banco); quando aparecerem, este arquivo pode ser removido.
 import type { PostgrestError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
@@ -21,6 +21,11 @@ interface RpcsNovas {
   confirmar_importacao: {
     args: { p_itens: Json }; // [{ id, categoria, categoria_personalizada?, descricao? }]
     retorno: number; // quantidade de lançamentos criados
+  };
+  // Migrações de 2026-12-22 (orçamentos e objetivos).
+  registrar_aporte: {
+    args: { p_meta_id: string; p_valor: number; p_data: string; p_conta_origem_id?: string | null };
+    retorno: string; // id do aporte
   };
 }
 

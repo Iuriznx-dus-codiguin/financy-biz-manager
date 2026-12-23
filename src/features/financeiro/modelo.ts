@@ -1,6 +1,7 @@
 // Lançamento unificado (receita ou despesa) usado pelas telas novas, e os mapeadores de/para as linhas do banco.
 import type { LancamentoRegra } from '@/shared/lib/financeiro';
 import type { LancamentoCartao } from '@/shared/lib/cartao';
+import type { LancamentoCategorizado } from '@/shared/lib/orcamento';
 import type { ContaFinanceira } from '@/shared/lib/tabelasNovas';
 
 export interface Lancamento {
@@ -123,6 +124,11 @@ export function paraRegra(l: Lancamento): LancamentoRegra {
     competencia: l.competencia,
     conta_id: l.contaId,
   };
+}
+
+/** Entrada das regras de orçamento e relatórios: a da regra única mais o slug e a personalizada. */
+export function paraRegraCategorizada(l: Lancamento): LancamentoCategorizado {
+  return { ...paraRegra(l), categoria: l.categoria, categoria_personalizada: l.categoriaPersonalizada || null };
 }
 
 export function paraLancamentoCartao(l: Lancamento): LancamentoCartao {
