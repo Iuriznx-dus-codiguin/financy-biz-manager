@@ -1,0 +1,303 @@
+-- =============================================================================
+-- Categorias por perfil e "Contas e Compromissos" dos perfis pessoais como despesas (fase 2 — spec §10.4, D-06)
+-- =============================================================================
+-- 1. categorias_personalizadas passa a ser do perfil:
+--    - backfill: a categoria sem perfil vai para o perfil padrão do usuário (user_dashboards.is_default). Usuário
+--      sem perfil padrão fica como está;
+--    - gatilho BEFORE INSERT preenche o perfil nulo com o padrão. Só preenche: um insert do n8n ou do app sem
+--      dashboard_id continua aceito;
+--    - o único (user_id, nome, tipo) vira (dashboard_id, nome, tipo): o mesmo nome pode existir em dois perfis. A
+--      linha que continua sem perfil segue única por usuário (índice parcial).
+-- 2. despesas.legado_imposto_id marca a despesa convertida de um imposto (único quando preenchido), o que torna a
+--    conversão idempotente.
+-- 3. public._migrar_impostos_legados(tipo do perfil) converte em despesa cada imposto de valor fixo dos perfis do
+--    tipo pedido. O perfil é o do imposto, ou o padrão do usuário quando nulo.
+--    - pago → paga, senão pendente; data = vencimento; mesma descrição e valor; forma de pagamento boleto;
+--      categoria impostos-taxas (pessoal) ou impostos (empresarial); origem app.
+--    - Recorre só o imposto que o gerador antigo recorria (recorrente, com periodicidade e próxima data). A despesa
+--      herda a periodicidade, a próxima data e o dia do vencimento como âncora, e gera as próximas "a pagar". O
+--      recorrente sem regra vira despesa simples, e as cópias já geradas (recorrente = false) também.
+--    - Percentuais ficam só em impostos. A tabela impostos não é apagada nem alterada.
+-- 4. _gerar_recorrencias_impostos ignora o imposto que já tem despesa convertida: agora quem recorre é a despesa.
+-- 5. Esta migração converte os perfis pessoais. Os empresariais ficam para a fase 3, com a mesma função.
+-- Teste: scripts/db/testes/66_categorias_impostos.privilegiado.sql.
+--
+-- Idempotente. Não apaga dados.
+--
+-- REVERSÃO:
+--   -- 1. Categorias. O ADD CONSTRAINT falha (23505) se o mesmo nome/tipo já existir em dois perfis do mesmo
+--   --    usuário: renomeie ou apague uma das duas antes. O dashboard_id preenchido pelo backfill pode ficar.
+--   DROP TRIGGER IF EXISTS ensure_categoria_dashboard_trigger ON public.categorias_personalizadas;
+--   DROP FUNCTION IF EXISTS public.ensure_categoria_has_dashboard();
+--   DROP FUNCTION IF EXISTS public._preencher_perfil_das_categorias();
+--   DROP INDEX IF EXISTS public.categorias_personalizadas_sem_perfil_nome_tipo_key;
+--   ALTER TABLE public.categorias_personalizadas DROP CONSTRAINT IF EXISTS categorias_personalizadas_perfil_nome_tipo_key;
+--   ALTER TABLE public.categorias_personalizadas
+--     ADD CONSTRAINT categorias_personalizadas_user_id_nome_tipo_key UNIQUE (user_id, nome, tipo);
+--   -- 2. Conversão. Antes de voltar o gerador antigo, devolva ao imposto a próxima data da despesa convertida;
+--   --    senão ele gera de novo os períodos que a despesa já gerou:
+--   UPDATE public.impostos i SET proxima_data = d.proxima_data
+--   FROM public.despesas d
+--   WHERE d.legado_imposto_id = i.id AND d.recorrente AND i.recorrente AND d.proxima_data IS NOT NULL;
+--   DROP FUNCTION IF EXISTS public._migrar_impostos_legados(text);
+--   -- As despesas convertidas (e as ocorrências que geraram) são dados do cliente e ficam. Apagá-las é decisão do
+--   -- produto: DELETE FROM public.despesas WHERE legado_imposto_id IS NOT NULL; e só então
+--   -- DROP INDEX IF EXISTS public.despesas_legado_imposto_id_key;
+--   -- ALTER TABLE public.despesas DROP COLUMN IF EXISTS legado_imposto_id;
+--   -- 3. Gerador de impostos: definição de 20261217120000_recorrencia_imposto_antecedencia.sql:
+--   CREATE OR REPLACE FUNCTION public._gerar_recorrencias_impostos(p_user_id uuid)
+--   RETURNS integer
+--   LANGUAGE plpgsql
+--   SECURITY DEFINER
+--   SET search_path = public
+--   AS $$
+--   DECLARE
+--     r record;
+--     v_hoje date := public.hoje_brasil();
+--     v_proxima date;
+--     v_ancora integer;
+--     v_limite date;
+--     v_total integer := 0;
+--     v_geradas integer;
+--   BEGIN
+--     FOR r IN
+--       SELECT * FROM public.impostos
+--       WHERE recorrente = true
+--         AND proxima_data IS NOT NULL
+--         AND tipo_recorrencia IS NOT NULL
+--         AND (p_user_id IS NULL OR user_id = p_user_id)
+--       ORDER BY proxima_data
+--       FOR UPDATE SKIP LOCKED
+--     LOOP
+--       BEGIN
+--         v_ancora := extract(day FROM r.vencimento)::integer;
+--         -- hoje + 1 período (sem âncora): a obrigação seguinte só aparece quando estiver a até um período de hoje
+--         v_limite := public.proxima_ocorrencia(v_hoje, r.tipo_recorrencia);
+--         v_proxima := r.proxima_data;
+--         v_geradas := 0;
+--         WHILE v_proxima IS NOT NULL AND v_limite IS NOT NULL AND v_proxima <= v_limite AND v_geradas < 400 LOOP
+--           INSERT INTO public.impostos (
+--             user_id, dashboard_id, tipo, descricao, valor, valor_tipo, vencimento, pago, recorrente
+--           ) VALUES (
+--             r.user_id, r.dashboard_id, r.tipo, r.descricao, r.valor, r.valor_tipo, v_proxima, false, false
+--           );
+--           v_geradas := v_geradas + 1;
+--           v_proxima := public.proxima_ocorrencia(v_proxima, r.tipo_recorrencia, v_ancora);
+--         END LOOP;
+--         IF v_geradas > 0 THEN
+--           UPDATE public.impostos SET proxima_data = v_proxima WHERE id = r.id;
+--         END IF;
+--         v_total := v_total + v_geradas;
+--       EXCEPTION WHEN OTHERS THEN
+--         RAISE WARNING 'Recorrência de imposto % não processada: %', r.id, SQLERRM;
+--       END;
+--     END LOOP;
+--     RETURN v_total;
+--   END;
+--   $$;
+-- =============================================================================
+
+-- 1. Categorias por perfil ---------------------------------------------------------------------------
+
+-- Backfill idempotente: a categoria sem perfil vai para o perfil padrão do usuário. Fica sem perfil quando o
+-- usuário não tem perfil padrão ou quando o padrão já tem uma categoria com o mesmo nome e tipo (só acontece ao
+-- reaplicar, depois do único novo). Devolve quantas preencheu.
+CREATE OR REPLACE FUNCTION public._preencher_perfil_das_categorias()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_preenchidas integer;
+BEGIN
+  UPDATE public.categorias_personalizadas c
+  SET dashboard_id = p.id
+  FROM (SELECT DISTINCT ON (d.user_id) d.user_id, d.id
+        FROM public.user_dashboards d
+        WHERE d.is_default
+        ORDER BY d.user_id, d.created_at, d.id) p
+  WHERE c.dashboard_id IS NULL
+    AND p.user_id = c.user_id
+    AND NOT EXISTS (SELECT 1 FROM public.categorias_personalizadas o
+                    WHERE o.dashboard_id = p.id AND o.nome = c.nome AND o.tipo = c.tipo);
+  GET DIAGNOSTICS v_preenchidas = ROW_COUNT;
+  RETURN v_preenchidas;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public._preencher_perfil_das_categorias() FROM PUBLIC, anon, authenticated;
+
+SELECT public._preencher_perfil_das_categorias();
+
+-- Mesmo padrão de ensure_meta_has_dashboard (20251023001150), sem criar perfil: só preenche o perfil nulo com o
+-- padrão do usuário. Sem perfil padrão, a categoria fica sem perfil.
+CREATE OR REPLACE FUNCTION public.ensure_categoria_has_dashboard()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF NEW.dashboard_id IS NULL THEN
+    SELECT id INTO NEW.dashboard_id
+    FROM public.user_dashboards
+    WHERE user_id = NEW.user_id
+      AND is_default = true
+    ORDER BY created_at, id
+    LIMIT 1;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS ensure_categoria_dashboard_trigger ON public.categorias_personalizadas;
+CREATE TRIGGER ensure_categoria_dashboard_trigger
+  BEFORE INSERT ON public.categorias_personalizadas
+  FOR EACH ROW EXECUTE FUNCTION public.ensure_categoria_has_dashboard();
+
+ALTER TABLE public.categorias_personalizadas DROP CONSTRAINT IF EXISTS categorias_personalizadas_user_id_nome_tipo_key;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                 WHERE conrelid = 'public.categorias_personalizadas'::regclass
+                   AND conname = 'categorias_personalizadas_perfil_nome_tipo_key') THEN
+    ALTER TABLE public.categorias_personalizadas
+      ADD CONSTRAINT categorias_personalizadas_perfil_nome_tipo_key UNIQUE (dashboard_id, nome, tipo);
+  END IF;
+END;
+$$;
+
+-- No único acima, perfil nulo não se compara: a linha sem perfil continua única por usuário, como antes.
+CREATE UNIQUE INDEX IF NOT EXISTS categorias_personalizadas_sem_perfil_nome_tipo_key
+  ON public.categorias_personalizadas (user_id, nome, tipo) WHERE dashboard_id IS NULL;
+
+-- 2. Despesa convertida de imposto ---------------------------------------------------------------------
+
+ALTER TABLE public.despesas ADD COLUMN IF NOT EXISTS legado_imposto_id bigint;
+
+COMMENT ON COLUMN public.despesas.legado_imposto_id IS
+  'impostos.id de onde a despesa foi convertida ("Contas e Compromissos" antigas); nulo nas demais.';
+
+CREATE UNIQUE INDEX IF NOT EXISTS despesas_legado_imposto_id_key
+  ON public.despesas (legado_imposto_id) WHERE legado_imposto_id IS NOT NULL;
+
+-- 3. Conversão ---------------------------------------------------------------------------------------------
+
+-- Os gatilhos de despesas completam o resto: conta principal do perfil, competência e data de pagamento da paga.
+-- Imposto cujo perfil não existe mais, ou é de outro usuário, fica de fora. Devolve quantas despesas criou.
+CREATE OR REPLACE FUNCTION public._migrar_impostos_legados(p_tipo_perfil text)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_criadas integer;
+BEGIN
+  IF p_tipo_perfil IS NULL OR p_tipo_perfil NOT IN ('personal', 'business') THEN
+    RAISE EXCEPTION 'Tipo de perfil inválido: %', p_tipo_perfil USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.despesas (
+    user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento, status,
+    recorrente, tipo_recorrencia, proxima_data, status_recorrencia, configuracao_recorrencia,
+    origem, legado_imposto_id
+  )
+  SELECT i.user_id, d.id, i.vencimento, i.descricao,
+         CASE WHEN p_tipo_perfil = 'personal' THEN 'impostos-taxas' ELSE 'impostos' END,
+         i.valor, 'boleto',
+         CASE WHEN coalesce(i.pago, false) THEN 'paga' ELSE 'pendente' END,
+         r.recorre,
+         CASE WHEN r.recorre THEN i.tipo_recorrencia END,
+         CASE WHEN r.recorre THEN i.proxima_data END,
+         CASE WHEN r.recorre THEN 'pendente' END,
+         CASE WHEN r.recorre THEN jsonb_build_object('dia_ancora', extract(day FROM i.vencimento)::integer) END,
+         'app', i.id
+  FROM public.impostos i
+  CROSS JOIN LATERAL (
+    SELECT coalesce(i.dashboard_id,
+                    (SELECT p.id FROM public.user_dashboards p
+                     WHERE p.user_id = i.user_id AND p.is_default
+                     ORDER BY p.created_at, p.id
+                     LIMIT 1)) AS dashboard_id,
+           -- como o gerador antigo: sem periodicidade ou sem próxima data, não recorre
+           (coalesce(i.recorrente, false) AND i.tipo_recorrencia IS NOT NULL AND i.proxima_data IS NOT NULL) AS recorre
+  ) r
+  JOIN public.user_dashboards d ON d.id = r.dashboard_id AND d.user_id = i.user_id AND d.type = p_tipo_perfil
+  WHERE i.valor_tipo = 'fixo'
+    AND NOT EXISTS (SELECT 1 FROM public.despesas x WHERE x.legado_imposto_id = i.id)
+  ORDER BY i.id
+  ON CONFLICT (legado_imposto_id) WHERE legado_imposto_id IS NOT NULL DO NOTHING;
+  GET DIAGNOSTICS v_criadas = ROW_COUNT;
+  RETURN v_criadas;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public._migrar_impostos_legados(text) FROM PUBLIC, anon, authenticated;
+
+-- 4. Gerador de impostos -----------------------------------------------------------------------------------
+
+-- Corpo de 20261217120000_recorrencia_imposto_antecedencia.sql; só acrescenta a condição de ignorar o imposto que
+-- já virou despesa.
+CREATE OR REPLACE FUNCTION public._gerar_recorrencias_impostos(p_user_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  r record;
+  v_hoje date := public.hoje_brasil();
+  v_proxima date;
+  v_ancora integer;
+  v_limite date;
+  v_total integer := 0;
+  v_geradas integer;
+BEGIN
+  FOR r IN
+    SELECT * FROM public.impostos
+    WHERE recorrente = true
+      AND proxima_data IS NOT NULL
+      AND tipo_recorrencia IS NOT NULL
+      AND (p_user_id IS NULL OR user_id = p_user_id)
+      -- convertido em despesa (_migrar_impostos_legados): a despesa é que recorre
+      AND NOT EXISTS (SELECT 1 FROM public.despesas d WHERE d.legado_imposto_id = impostos.id)
+    ORDER BY proxima_data
+    FOR UPDATE SKIP LOCKED
+  LOOP
+    BEGIN
+      v_ancora := extract(day FROM r.vencimento)::integer;
+      -- hoje + 1 período (sem âncora): a obrigação seguinte só aparece quando estiver a até um período de hoje
+      v_limite := public.proxima_ocorrencia(v_hoje, r.tipo_recorrencia);
+      v_proxima := r.proxima_data;
+      v_geradas := 0;
+      WHILE v_proxima IS NOT NULL AND v_limite IS NOT NULL AND v_proxima <= v_limite AND v_geradas < 400 LOOP
+        INSERT INTO public.impostos (
+          user_id, dashboard_id, tipo, descricao, valor, valor_tipo, vencimento, pago, recorrente
+        ) VALUES (
+          r.user_id, r.dashboard_id, r.tipo, r.descricao, r.valor, r.valor_tipo, v_proxima, false, false
+        );
+        v_geradas := v_geradas + 1;
+        v_proxima := public.proxima_ocorrencia(v_proxima, r.tipo_recorrencia, v_ancora);
+      END LOOP;
+      IF v_geradas > 0 THEN
+        UPDATE public.impostos SET proxima_data = v_proxima WHERE id = r.id;
+      END IF;
+      v_total := v_total + v_geradas;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'Recorrência de imposto % não processada: %', r.id, SQLERRM;
+    END;
+  END LOOP;
+  RETURN v_total;
+END;
+$$;
+
+-- CREATE OR REPLACE mantém os privilégios; reafirmados como em 20260927120200 (só o backend).
+REVOKE EXECUTE ON FUNCTION public._gerar_recorrencias_impostos(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._gerar_recorrencias_impostos(uuid) TO service_role;
+
+-- 5. Conversão dos perfis pessoais ---------------------------------------------------------------------------
+
+SELECT public._migrar_impostos_legados('personal');
