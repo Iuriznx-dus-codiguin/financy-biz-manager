@@ -20,6 +20,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { dataLocal } from '@/shared/lib/datas';
+import { mensagemDeErro } from '@/shared/lib/erros';
 
 // Mesmos nomes do mapa em shared/ui/iconesCategoria.ts.
 const iconOptions = [
@@ -139,8 +140,15 @@ export function CategoriasSecao() {
   const handleDelete = async (categoria: CategoriaPersonalizada) => {
     setDeletingCategoria(categoria);
     setDeletingUsageCount(null);
-    const count = await contarUsoCategoria(categoria.nome);
-    setDeletingUsageCount(count);
+    try {
+      setDeletingUsageCount(await contarUsoCategoria(categoria.nome));
+    } catch (error) {
+      // Sem saber o uso, a remoção não é oferecida.
+      console.error('Erro ao contar uso de categoria:', error);
+      setDeletingCategoria(null);
+      const { toast: sonnerToast } = await import('sonner');
+      sonnerToast.error('Não foi possível verificar o uso da categoria', { description: mensagemDeErro(error) });
+    }
   };
 
   const confirmDelete = async () => {
