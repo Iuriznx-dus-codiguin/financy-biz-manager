@@ -9,6 +9,7 @@ import { usePaymentSuccess } from '@/features/assinatura/usePaymentSuccess';
 import { AppSidebar } from '@/app/navegacao/AppSidebar';
 import { MobileSidebar } from '@/app/navegacao/MobileSidebar';
 import { BarraInferior } from '@/app/navegacao/BarraInferior';
+import { SinoDeAlertas } from '@/app/navegacao/SinoDeAlertas';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import Footer from '@/app/Footer';
 import { SubscriptionBanners } from '@/features/assinatura/SubscriptionBanners';
@@ -97,6 +98,9 @@ export const AuthenticatedLayout = () => {
     refLancar.current?.focus();
   };
   const podeLancar = !isBlocked;
+  // Sino do desktop (no celular ele fica na barra superior): no canto do conteúdo, sem criar uma barra nova.
+  // Sem assinatura, os alertas levariam a telas bloqueadas.
+  const sino = !isBlocked && <SinoDeAlertas className="hidden shrink-0 justify-end lg:flex" />;
 
   if (authLoading || onboardingLoading || subscriptionLoading) {
     return (
@@ -147,17 +151,24 @@ export const AuthenticatedLayout = () => {
             </div>
             {isBlocked && <SubscriptionBanners />}
             {activeSection === 'agentes-ia' ? (
-              <main className="flex-1 overflow-hidden h-[calc(100dvh-4.6rem-3.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4.6rem)] lg:h-screen">
-                <Suspense fallback={<CarregandoPagina />}>
-                  <Outlet />
-                </Suspense>
-              </main>
-            ) : (
-              <>
-                <main className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6 xl:p-8 space-y-4 sm:space-y-6">
+              <main className="flex flex-1 flex-col overflow-hidden h-[calc(100dvh-4.6rem-3.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4.6rem)] lg:h-screen">
+                {sino}
+                <div className="min-h-0 flex-1">
                   <Suspense fallback={<CarregandoPagina />}>
                     <Outlet />
                   </Suspense>
+                </div>
+              </main>
+            ) : (
+              <>
+                <main className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6 xl:p-8">
+                  {/* Fora do space-y: escondido no celular, ele ainda somaria a margem ao conteúdo. */}
+                  <div className="lg:-mt-2">{sino}</div>
+                  <div className="space-y-4 sm:space-y-6">
+                    <Suspense fallback={<CarregandoPagina />}>
+                      <Outlet />
+                    </Suspense>
+                  </div>
                 </main>
                 <Footer />
                 {/* Espaço para a barra inferior não cobrir o rodapé nem o último item (a barra só existe abaixo de md). */}

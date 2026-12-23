@@ -1,9 +1,8 @@
-// Início comum aos dois modos (spec §7 e §8.1): lançamento rápido, indicadores, próximas contas, cartões e alertas.
-// A fase 2 acrescenta orçamento e objetivos; a fase 3, fluxo projetado, impostos e DRE (o "lucro" do empresarial
-// passa a vir da DRE por competência).
+// Início (spec §7 e §8.1): lançamento rápido, indicadores, próximas contas, cartões e alertas. O modo pessoal mostra
+// 3 números e os blocos de orçamento e objetivos. A fase 3 acrescenta fluxo projetado, impostos e DRE (o "lucro" do
+// empresarial passa a vir da DRE por competência).
 import { useMemo } from 'react';
-import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,13 +15,15 @@ import { useResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
 import { LancamentoRapido } from '@/features/lancamentos/LancamentoRapido';
 import { useOnboarding } from '@/features/onboarding/useOnboarding';
 import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
-import { alertasBasicos } from '@/shared/lib/alertas';
 import { dataLocal, fimDoMes, inicioDoMes } from '@/shared/lib/datas';
 import { formatarBRL } from '@/shared/lib/dinheiro';
 import { aPagarAReceber, resultadoDoPeriodo } from '@/shared/lib/financeiro';
-import { ehCartao } from '@/features/contas/tipos';
+import { BlocoObjetivos } from './BlocoObjetivos';
+import { BlocoOrcamento } from './BlocoOrcamento';
+import { ListaDeAlertas } from './ListaDeAlertas';
 import { ProximasContas } from './ProximasContas';
 import { ResumoCartoes } from './ResumoCartoes';
+import { useAlertas } from './useAlertas';
 
 function Indicador({ titulo, nota, children }: { titulo: string; nota: string; children: React.ReactNode }) {
   return (
@@ -53,13 +54,30 @@ export default function InicioPage() {
   }, [regras, hoje, contas, resumos]);
 
   const pendentes = useMemo(() => lancamentos.filter((l) => l.status === 'pendente'), [lancamentos]);
-  const alertas = useMemo(() => alertasBasicos({
-    hoje,
-    pendentes: regras.filter((l) => l.status === 'pendente'),
-    cartoes: contas
-      .filter((c) => ehCartao(c) && !c.arquivada && c.dia_fechamento != null && c.dia_vencimento != null)
-      .map((c) => ({ nome: c.nome, dia_fechamento: c.dia_fechamento as number, dia_vencimento: c.dia_vencimento as number })),
-  }), [hoje, regras, contas]);
+  const { alertas, carregando: carregandoAlertas } = useAlertas();
+
+  const cartaoDeAlertas = (
+    <Card>
+      <CardHeader className="pb-3">
+        <h2 className="font-display text-lg font-semibold leading-none tracking-tight">Alertas</h2>
+      </CardHeader>
+      <CardContent>
+        {carregandoAlertas ? (
+          <div aria-busy="true">
+            <span className="sr-only">Carregando os alertas...</span>
+            <Skeleton className="h-11 rounded-lg" />
+          </div>
+        ) : alertas.length === 0 ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+            <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-green-700 dark:text-green-400" />
+            Nenhum alerta por enquanto.
+          </p>
+        ) : (
+          <ListaDeAlertas alertas={alertas} />
+        )}
+      </CardContent>
+    </Card>
+  );
 
   return (
     <div className="space-y-6">
@@ -82,7 +100,7 @@ export default function InicioPage() {
         <div aria-busy="true" aria-live="polite" className="space-y-4">
           <span className="sr-only">Carregando o resumo...</span>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
+            {Array.from({ length: empresarial ? 5 : 3 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
           </div>
           <Skeleton className="h-48 rounded-xl" />
         </div>
@@ -113,54 +131,43 @@ export default function InicioPage() {
             >
               <ValorComSinal valor={indicadores.doMes.resultado} rotuloNegativo="Resultado negativo: " />
             </Indicador>
-            <Indicador
-              titulo="A receber 30 dias"
-              nota={indicadores.receber.vencidos > 0 ? `Mais ${formatarBRL(indicadores.receber.vencidos)} já vencidos.` : 'Pendentes com vencimento nos próximos 30 dias.'}
-            >
-              {formatarBRL(indicadores.receber.proximos30)}
-            </Indicador>
-            <Indicador
-              titulo="A pagar 30 dias"
-              nota={indicadores.pagar.vencidos > 0 ? `Mais ${formatarBRL(indicadores.pagar.vencidos)} já vencidos.` : 'Pendentes com vencimento nos próximos 30 dias.'}
-            >
-              {formatarBRL(indicadores.pagar.proximos30)}
-            </Indicador>
+            {empresarial && (
+              <>
+                <Indicador
+                  titulo="A receber 30 dias"
+                  nota={indicadores.receber.vencidos > 0 ? `Mais ${formatarBRL(indicadores.receber.vencidos)} já vencidos.` : 'Pendentes com vencimento nos próximos 30 dias.'}
+                >
+                  {formatarBRL(indicadores.receber.proximos30)}
+                </Indicador>
+                <Indicador
+                  titulo="A pagar 30 dias"
+                  nota={indicadores.pagar.vencidos > 0 ? `Mais ${formatarBRL(indicadores.pagar.vencidos)} já vencidos.` : 'Pendentes com vencimento nos próximos 30 dias.'}
+                >
+                  {formatarBRL(indicadores.pagar.proximos30)}
+                </Indicador>
+              </>
+            )}
           </section>
 
+          {/* No celular a ordem é a das colunas: orçamento, próximas contas, cartões, objetivos e alertas. */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ProximasContas pendentes={pendentes} contas={contas} hoje={hoje} />
-            <div className="space-y-4">
-              <Card>
-                <CardHeader className="pb-3">
-                  <h2 className="font-display text-lg font-semibold leading-none tracking-tight">Alertas</h2>
-                </CardHeader>
-                <CardContent>
-                  {alertas.length === 0 ? (
-                    <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-                      <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-green-700 dark:text-green-400" />
-                      Nenhum alerta por enquanto.
-                    </p>
-                  ) : (
-                    <ul className="space-y-2">
-                      {alertas.map((a) => (
-                        <li key={a.tipo}>
-                          <Link
-                            to={a.rota}
-                            className="flex min-h-11 items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
-                            <span className="min-w-0">
-                              <span className="block font-medium">{a.titulo}</span>
-                              <span className="block text-sm text-muted-foreground">{a.detalhe}</span>
-                            </span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </CardContent>
-              </Card>
-              <ResumoCartoes contas={contas} resumos={resumos} />
+            <div className="min-w-0 space-y-4">
+              {!empresarial && <BlocoOrcamento lancamentos={lancamentos} hoje={hoje} />}
+              <ProximasContas pendentes={pendentes} contas={contas} hoje={hoje} />
+            </div>
+            <div className="min-w-0 space-y-4">
+              {empresarial ? (
+                <>
+                  {cartaoDeAlertas}
+                  <ResumoCartoes contas={contas} resumos={resumos} />
+                </>
+              ) : (
+                <>
+                  <ResumoCartoes contas={contas} resumos={resumos} />
+                  <BlocoObjetivos hoje={hoje} />
+                  {cartaoDeAlertas}
+                </>
+              )}
             </div>
           </div>
         </>

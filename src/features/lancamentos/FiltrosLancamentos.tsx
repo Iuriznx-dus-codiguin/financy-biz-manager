@@ -96,6 +96,7 @@ export function FiltrosLancamentos({ filtro, aoMudar, contas, categorias, rotulo
             <SelectItem value="paga">Pagas ou recebidas</SelectItem>
             <SelectItem value="pendente">Pendentes</SelectItem>
             <SelectItem value="vencida">Vencidas</SelectItem>
+            <SelectItem value="proximos_3_dias">Vencem em 3 dias</SelectItem>
           </SelectContent>
         </Select>
       </div>

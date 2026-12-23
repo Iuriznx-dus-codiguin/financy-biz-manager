@@ -1,12 +1,13 @@
 // Filtro, agrupamento por dia e estado na URL da tela de Lançamentos. Funções puras (testadas em filtro.test.ts).
 import { TODO_PERIODO, paraRegra, type Lancamento } from '@/features/financeiro/modelo';
+import { JANELA_EM_DIAS } from '@/shared/lib/alertas';
 import { resultadoDoPeriodo } from '@/shared/lib/financeiro';
 import { deCentavos, paraCentavos } from '@/shared/lib/dinheiro';
-import { ehDataISO, fimDoMes, inicioDoMes } from '@/shared/lib/datas';
+import { ehDataISO, fimDoMes, inicioDoMes, somarDias } from '@/shared/lib/datas';
 
 export interface FiltroLancamentos {
   tipo?: 'receita' | 'despesa';
-  situacao?: 'paga' | 'pendente' | 'vencida';
+  situacao?: 'paga' | 'pendente' | 'vencida' | 'proximos_3_dias';
   contaId?: string;
   /** Slug do catálogo ou nome da categoria personalizada. */
   categoria?: string;
@@ -22,19 +23,22 @@ export interface FiltroLancamentos {
 const normalizar = (texto: string): string => texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 /**
- * Aplica o filtro. "Vencida" = pendente com data anterior a hoje. Lançamento sem conta pertence à principal
- * (é para onde o banco o leva), então o filtro pela principal também o inclui.
+ * Aplica o filtro. "Vencida" = pendente com data anterior a hoje; "vencem em 3 dias" = pendente de hoje a hoje+3 (a
+ * janela do alerta). Lançamento sem conta pertence à principal (é para onde o banco o leva), então o filtro pela
+ * principal também o inclui.
  */
 export function filtrarLancamentos(
   ls: Lancamento[], f: FiltroLancamentos, hoje: string, contaPrincipalId?: string | null,
 ): Lancamento[] {
   const termo = f.busca ? normalizar(f.busca) : '';
+  const limiteProximos = somarDias(hoje, JANELA_EM_DIAS);
   return ls.filter((l) => {
     if (l.data < f.inicio || l.data > f.fim) return false;
     if (f.tipo && l.tipo !== f.tipo) return false;
     if (f.situacao === 'paga' && l.status !== 'paga') return false;
     if (f.situacao === 'pendente' && l.status !== 'pendente') return false;
     if (f.situacao === 'vencida' && !(l.status === 'pendente' && l.data < hoje)) return false;
+    if (f.situacao === 'proximos_3_dias' && !(l.status === 'pendente' && l.data >= hoje && l.data <= limiteProximos)) return false;
     if (f.contaId) {
       const conta = l.contaId ?? contaPrincipalId ?? null;
       if (conta !== f.contaId) return false;
@@ -111,7 +115,9 @@ export function filtroDaUrl(params: URLSearchParams, hoje: string): FiltroLancam
   const tipo = params.get('tipo');
   if (tipo === 'receita' || tipo === 'despesa') f.tipo = tipo;
   const situacao = params.get('situacao');
-  if (situacao === 'paga' || situacao === 'pendente' || situacao === 'vencida') f.situacao = situacao;
+  if (situacao === 'paga' || situacao === 'pendente' || situacao === 'vencida' || situacao === 'proximos_3_dias') {
+    f.situacao = situacao;
+  }
   const conta = params.get('conta');
   if (conta) f.contaId = conta;
   const categoria = params.get('categoria');

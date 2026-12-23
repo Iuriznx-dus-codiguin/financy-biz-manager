@@ -32,7 +32,8 @@ export interface ContextoDeAlertas {
   cartoes: { nome: string; dia_fechamento: number; dia_vencimento: number }[];
 }
 
-const JANELA_EM_DIAS = 3;
+/** Janela de "vence em até N dias" (hoje incluso). Lançamentos usa a mesma na situação `proximos_3_dias`. */
+export const JANELA_EM_DIAS = 3;
 
 /** Próximo fechamento do cartão em `hoje` ou depois (o do mês, ou o do mês seguinte se já passou). */
 function proximoFechamento(hoje: DataISO, diaFechamento: number, diaVencimento: number): DataISO {
@@ -75,7 +76,7 @@ export function alertasBasicos(ctx: ContextoDeAlertas): Alerta[] {
       titulo: `${vencendo.quantidade} ${vencendo.quantidade === 1 ? 'conta vence' : 'contas vencem'} em até ${JANELA_EM_DIAS} dias`,
       detalhe: formatarBRL(vencendo.valor),
       ...vencendo,
-      rota: '/lancamentos?situacao=pendente&periodo=todos',
+      rota: '/lancamentos?situacao=proximos_3_dias&periodo=todos',
     });
   }
 

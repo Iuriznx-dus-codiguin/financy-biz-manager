@@ -145,7 +145,7 @@ export function criarFixtures(hoje, perfil = 'business') {
     externa(4, { data: dia(hoje, -4), descricao: 'PIX RECEBIDO STUDIO AURORA', valor: 1250, categoria_sugerida: 'servicos' }),
   ];
 
-  // Objetivos: um em andamento com conta de destino, um atrasado e um concluído. valor_atual = soma dos aportes.
+  // Objetivos: dois em andamento (um com conta de destino), um atrasado e um concluído. valor_atual = soma dos aportes.
   const aportes = [];
   const objetivo = (n, titulo, valor_meta, prazo, conta_id, valores) => {
     const id = `0b000000-0000-4000-8000-00000000000${n}`;
@@ -162,6 +162,7 @@ export function criarFixtures(hoje, perfil = 'business') {
     objetivo(1, 'Reserva de emergência', 6000, dia(hoje, 240), CONTA.poupanca, [[1000, 6, 'aaaaaaaa-0000-4000-8000-000000000001'], [800, 40], [-300, 20]]),
     objetivo(2, 'Viagem em família', 3000, dia(hoje, -15), null, [[900, 60], [300, 30]]),
     objetivo(3, 'Notebook novo', 2000, dia(hoje, 30), null, [[2000, 10]]),
+    objetivo(4, 'Curso de inglês', 2400, dia(hoje, 120), null, [[600, 15]]),
   ];
 
   const tabelas = {

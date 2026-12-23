@@ -11,6 +11,7 @@ import { useAssinatura } from '@/features/assinatura/useAssinatura';
 import { useAuth } from '@/features/auth/useAuth';
 import { MENU_CONTA, MENU_ITEMS, getRouteForSection, getSectionForRoute, isSectionAllowedWhenBlocked, itensDoMenu, rotuloDoMenu } from '@/app/rotas';
 import { ICONES_DO_MENU } from './iconesDoMenu';
+import { SinoDeAlertas } from './SinoDeAlertas';
 
 import financyLogoLight from '@/assets/financy-logo-light.png';
 import financyLogoDark from '@/assets/financy-logo-new-dark.png';
@@ -74,6 +75,9 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({ activeSection, set
         <Button variant="ghost" size="icon" onClick={handleThemeToggle} className="h-11 w-11" data-tutorial="mobile-theme-toggle" aria-label={isDarkTheme ? 'Mudar para o modo claro' : 'Mudar para o modo escuro'}>
           {isDarkTheme ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
         </Button>
+
+        {/* Sem assinatura, os alertas levariam a telas bloqueadas. */}
+        {!disabled && <SinoDeAlertas />}
         
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>

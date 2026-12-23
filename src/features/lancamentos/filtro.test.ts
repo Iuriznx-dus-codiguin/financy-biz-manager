@@ -201,3 +201,34 @@ describe('resumoDoFiltro', () => {
     expect(sem).toMatchObject({ aReceber: 0, aPagar: 0, vencidas: 0 });
   });
 });
+
+describe('situação "vencem em 3 dias"', () => {
+  // HOJE = 2026-12-17: a janela vai de hoje (17) a hoje+3 (20), a mesma do alerta.
+  const pendente = (id: number, data: string) => lanc({ id, data, status: 'pendente', dataPagamento: null });
+  const lista = [
+    pendente(1, '2026-12-16'),
+    pendente(2, '2026-12-17'),
+    pendente(3, '2026-12-20'),
+    pendente(4, '2026-12-21'),
+    lanc({ id: 5, data: '2026-12-18' }),
+  ];
+  const destino = (url: string) => filtroDaUrl(new URL(url, 'https://app.exemplo').searchParams, HOJE);
+
+  it('vai e volta pela URL', () => {
+    const f = destino('/lancamentos?situacao=proximos_3_dias&periodo=todos');
+    expect(f).toMatchObject({ situacao: 'proximos_3_dias', todoPeriodo: true });
+    expect(urlDoFiltro(f).toString()).toBe('situacao=proximos_3_dias&periodo=todos');
+  });
+
+  it('inclui hoje e hoje+3; exclui vencidas, pagas e hoje+4', () => {
+    const ids = filtrarLancamentos(lista, { ...filtro, situacao: 'proximos_3_dias' }, HOJE).map((l) => l.id);
+    expect(ids).toEqual([2, 3]);
+  });
+
+  it('a lista aberta pelo alerta tem a mesma quantidade que o alerta conta', () => {
+    const alerta = alertasBasicos({ hoje: HOJE, pendentes: lista.map(paraRegra), cartoes: [] })
+      .find((a) => a.tipo === 'vencendo_3_dias')!;
+    expect(filtrarLancamentos(lista, destino(alerta.rota), HOJE)).toHaveLength(alerta.quantidade);
+    expect(alerta.quantidade).toBe(2);
+  });
+});

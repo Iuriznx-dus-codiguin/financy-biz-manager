@@ -234,7 +234,7 @@ const sectionTours: Record<Exclude<TourId, 'general'>, TourStep[]> = {
       id: 'dashboard-metrics',
       target: '[data-tutorial="metric-cards"]',
       title: 'Seu resumo financeiro',
-      content: 'Saldo em contas, faturas abertas, quanto sobrou no mês e o que falta pagar e receber nos próximos 30 dias.',
+      content: 'Saldo em contas, faturas abertas e o resultado do mês.',
       position: 'bottom',
     },
     {
