@@ -183,7 +183,7 @@ export function criarFixtures(hoje, perfil = 'business') {
       salary_range: null, saldo_conta: 0, saldo_carteira: 0, receita_extra: 0, dividas_atuais: 0, how_did_you_know: 'indicacao',
       termos_aceitos: true, created_at: agora,
     }],
-    payment_notifications: [], section_tutorials: [`${perfil}:lancamentos`, `${perfil}:dashboard`, `${perfil}:metas`].map((n) => ({ section_name: n, user_id: USUARIO_ID })), impostos: [], metas, metas_aportes: aportes, equipe_membros: [],
+    payment_notifications: [], section_tutorials: [`${perfil}:lancamentos`, `${perfil}:dashboard`, `${perfil}:metas`, `${perfil}:relatorios`].map((n) => ({ section_name: n, user_id: USUARIO_ID })), impostos: [], metas, metas_aportes: aportes, equipe_membros: [],
     contas_financeiras, transferencias, transacoes_externas, receitas, despesas, categorias_personalizadas, orcamentos,
   };
 

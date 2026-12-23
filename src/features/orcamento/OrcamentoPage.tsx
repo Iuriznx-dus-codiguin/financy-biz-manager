@@ -1,64 +1,39 @@
 // Orçamento mensal por categoria (spec §10): limites, gasto do mês escolhido e sugestões a partir do histórico.
 import { useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
-import { cn } from '@/lib/utils';
 import { useCategoriasPersonalizadas } from '@/features/categorias/useCategoriasPersonalizadas';
 import { useUserContext } from '@/features/dashboards/useUserContext';
 import { paraRegraCategorizada } from '@/features/financeiro/modelo';
 import { useResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
 import { categoriasDo, nomeDaCategoria } from '@/shared/lib/categorias';
-import { dataLocal, inicioDoMes, somarMeses } from '@/shared/lib/datas';
+import { inicioDoMes, somarMeses } from '@/shared/lib/datas';
 import { formatarBRL } from '@/shared/lib/dinheiro';
 import {
   chaveDaCategoria, gastosDoMesAnterior, gastosDoMesPorCategoria, nivelDoOrcamento, resumoDoOrcamento,
   sugestaoPelaMedia, type NivelOrcamento,
 } from '@/shared/lib/orcamento';
+import { nomeDoMes, textoDoSaldo } from './apresentacao';
+import { BarraDoOrcamento } from './BarraDoOrcamento';
 import { OrcamentoDialog, type OpcaoDeCategoria } from './OrcamentoDialog';
+import { SeletorDeMes } from './SeletorDeMes';
 import { SugestaoDialog } from './SugestaoDialog';
 import { useExcluirOrcamento, useOrcamentos } from './useOrcamentos';
 
 const ACAO = 'h-11 sm:h-9';
-
-// A cor nunca é o único sinal: o texto ao lado da barra diz o percentual e quanto falta ou passou.
-const COR_DA_BARRA: Record<NivelOrcamento, string> = {
-  ok: '[&>div]:bg-primary dark:[&>div]:bg-green-500',
-  atencao: '[&>div]:bg-amber-700 dark:[&>div]:bg-amber-400',
-  estourado: '[&>div]:bg-red-600 dark:[&>div]:bg-red-400',
-};
 
 type Dialogo =
   | { tipo: 'definir'; chave?: string }
   | { tipo: 'editar'; chave: string }
   | { tipo: 'sugestao'; fonte: 'media' | 'anterior' }
   | null;
-
-const nomeDoMes = (mes: string, comAno = true) =>
-  new Intl.DateTimeFormat('pt-BR', { month: 'long', ...(comAno && { year: 'numeric' }) }).format(dataLocal(mes));
-
-function Barra({ nome, percentual, nivel, texto }: { nome: string; percentual: number; nivel: NivelOrcamento; texto: string }) {
-  const preenchido = Math.min(percentual, 100);
-  return (
-    <Progress
-      value={preenchido}
-      aria-label={nome}
-      aria-valuenow={preenchido}
-      aria-valuetext={texto}
-      className={cn('h-2.5 motion-reduce:[&>div]:transition-none', COR_DA_BARRA[nivel])}
-    />
-  );
-}
-
-const textoDoSaldo = (percentual: number, restante: number) =>
-  `${percentual}% · ${restante < 0 ? `passou ${formatarBRL(-restante)}` : `faltam ${formatarBRL(restante)}`}`;
 
 export default function OrcamentoPage() {
   const { toast } = useToast();
@@ -198,15 +173,7 @@ export default function OrcamentoPage() {
           {titulo}
           <p className="mt-1 text-sm text-muted-foreground">Limites mensais de gasto por categoria.</p>
         </div>
-        <div className="flex items-center justify-between gap-2 sm:justify-end">
-          <Button variant="outline" size="icon" className="h-11 w-11" aria-label="Mês anterior" onClick={() => setMes(somarMeses(mes, -1))}>
-            <ChevronLeft aria-hidden="true" className="h-4 w-4" />
-          </Button>
-          <p className="min-w-44 text-center font-medium" aria-live="polite">{nomeDoMes(mes)}</p>
-          <Button variant="outline" size="icon" className="h-11 w-11" aria-label="Próximo mês" onClick={() => setMes(somarMeses(mes, 1))}>
-            <ChevronRight aria-hidden="true" className="h-4 w-4" />
-          </Button>
-        </div>
+        <SeletorDeMes mes={mes} aoMudar={setMes} />
       </div>
 
       {mes < mesAtual && !vazio && (
@@ -243,7 +210,7 @@ export default function OrcamentoPage() {
                   </div>
                 ))}
               </dl>
-              <Barra
+              <BarraDoOrcamento
                 nome="Total do orçamento"
                 percentual={resumo.percentual}
                 nivel={nivelDoOrcamento(resumo.gasto, resumo.orcado)}
@@ -269,7 +236,7 @@ export default function OrcamentoPage() {
                         <h3 className="break-words font-medium">{nome}</h3>
                         <p className="text-sm text-muted-foreground">{formatarBRL(item.gasto)} de {formatarBRL(item.orcado)}</p>
                       </div>
-                      <Barra nome={nome} percentual={item.percentual} nivel={item.nivel} texto={texto} />
+                      <BarraDoOrcamento nome={nome} percentual={item.percentual} nivel={item.nivel} texto={texto} />
                       <p className="text-sm font-medium">{texto}</p>
                     </div>
                     <div className="flex gap-2">
