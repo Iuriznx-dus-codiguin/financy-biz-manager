@@ -27,6 +27,11 @@ BEGIN
     (jsonb_build_object('cartao', v_cartao || jsonb_build_object('nome', repeat('x', 61)))),
     (jsonb_build_object('cartao', v_cartao - 'nome')),
     (jsonb_build_object('cartao', 'sim')),
+    (jsonb_build_object('cartao', v_cartao || '{"limite":"NaN"}')),
+    ('{"saldo_conta":"NaN"}'),
+    ('{"saldo_conta":"Infinity"}'),
+    ('{"saldo_carteira":"NaN"}'),
+    ('{"saldo_carteira":"-Infinity"}'),
     ('{"meta_financeira":"Viagem","valor_meta":100,"prazo":"2027-02-30"}'),
     ('{"meta_financeira":"Viagem","valor_meta":100,"prazo":"amanhã"}')
   ) AS casos(c) LOOP

@@ -5,8 +5,9 @@
 --    "ativo": remover apaga a linha). categoria_personalizada '' = sem personalizada; "outros" + "Pets" não se
 --    mistura com "outros". O front grava por upsert em (dashboard_id, categoria, categoria_personalizada).
 -- 2. public.metas_aportes: cada aporte (positivo) ou resgate (negativo) de um objetivo. metas.valor_atual passa
---    a ser a soma dos aportes, mantida por gatilho. Um aporte pode ter uma transferência 'aporte_objetivo'
---    vinculada: excluir um apaga o outro. Excluir o objetivo apaga os aportes e mantém as transferências (o
+--    a ser a soma dos aportes, mantida por gatilho. Quem grava valor_atual direto (n8n, telas antigas) ganha um
+--    aporte de ajuste com a diferença, para o valor não ser sobrescrito pelo próximo aporte. Um aporte pode ter
+--    uma transferência 'aporte_objetivo' vinculada: excluir um apaga o outro. Excluir o objetivo apaga os aportes e mantém as transferências (o
 --    dinheiro foi movido de verdade).
 -- 3. metas.conta_id (opcional): conta onde o dinheiro do objetivo fica. Do mesmo perfil, não arquivada e que
 --    não seja cartão. O n8n não informa a conta: insert sem ela segue igual.
@@ -28,6 +29,8 @@
 --   DROP TRIGGER IF EXISTS calcular_progresso_meta ON public.metas;
 --   DROP TRIGGER IF EXISTS validar_conta_da_meta ON public.metas;
 --   DROP TRIGGER IF EXISTS desvincular_transferencias_da_meta ON public.metas;
+--   DROP TRIGGER IF EXISTS ajustar_aportes_da_meta ON public.metas;
+--   DROP FUNCTION IF EXISTS public.ajustar_aportes_da_meta();
 --   DROP TABLE IF EXISTS public.metas_aportes;  -- leva gatilhos e policies
 --   DROP TABLE IF EXISTS public.orcamentos;     -- leva gatilho e policies
 --   DROP FUNCTION IF EXISTS public.calcular_progresso_meta();
@@ -96,9 +99,10 @@ CREATE INDEX IF NOT EXISTS idx_metas_conta ON public.metas (conta_id) WHERE cont
 
 -- 3. Gatilhos dos objetivos -------------------------------------------------------------------------
 
--- (d) Progresso = valor_atual / valor_meta em % arredondado (0 se a meta ≤ 0), como a tela antiga calculava.
+-- (d) Progresso = valor_atual / valor_meta em %, arredondado para baixo e limitado a 0..100 (0 se a meta ≤ 0),
+-- como progressoDoObjetivo (_shared/objetivos.ts): 99,6% é 99, e só completo é 100.
 -- Status: concluida (atual ≥ meta, mesmo com prazo vencido), atrasada (prazo < hoje em São Paulo) ou
--- em_andamento. Não mexe em valor_atual. Só preenche: os limites do inteiro evitam recusar um insert.
+-- em_andamento. Não mexe em valor_atual. Só preenche: os limites evitam recusar um insert.
 CREATE OR REPLACE FUNCTION public.calcular_progresso_meta()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -106,8 +110,8 @@ SET search_path = public
 AS $$
 BEGIN
   NEW.progresso := CASE
-    WHEN NEW.valor_meta > 0
-      THEN least(greatest(round(NEW.valor_atual / NEW.valor_meta * 100), -2147483648), 2147483647)::integer
+    WHEN round(NEW.valor_meta, 2) > 0
+      THEN least(greatest(floor(round(NEW.valor_atual, 2) * 100 / round(NEW.valor_meta, 2)), 0), 100)::integer
     ELSE 0 END;
   NEW.status := CASE
     WHEN NEW.valor_atual >= NEW.valor_meta THEN 'concluida'
@@ -165,6 +169,40 @@ BEGIN
   RETURN OLD;
 END;
 $$;
+
+-- (e) valor_atual gravado direto na meta (insert ou update que não vem dos aportes): grava um aporte de ajuste
+-- com a diferença para a soma, sem transferência, para o valor entrar na soma em vez de ser sobrescrito pelo
+-- próximo aporte. Só no primeiro nível (pg_trigger_depth() = 0 no WHEN): a gravação do gatilho (a) não entra.
+-- Conveniência: se o ajuste não puder ser gravado (perfil inexistente, valor fora da faixa), a meta é gravada
+-- do mesmo jeito. SECURITY DEFINER: a escrita na meta já passou pela RLS e pelo paywall.
+CREATE OR REPLACE FUNCTION public.ajustar_aportes_da_meta()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_ajuste numeric;
+BEGIN
+  BEGIN
+    SELECT round(NEW.valor_atual, 2) - coalesce(sum(a.valor), 0) INTO v_ajuste
+    FROM public.metas_aportes a WHERE a.meta_id = NEW.id;
+    IF v_ajuste <> 0 THEN
+      INSERT INTO public.metas_aportes (user_id, dashboard_id, meta_id, valor, data)
+      VALUES (NEW.user_id, NEW.dashboard_id, NEW.id, v_ajuste, public.hoje_brasil());
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'Ajuste de aportes do objetivo % não gravado: %', NEW.id, SQLERRM;
+  END;
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS ajustar_aportes_da_meta ON public.metas;
+CREATE TRIGGER ajustar_aportes_da_meta
+  AFTER INSERT OR UPDATE OF valor_atual ON public.metas
+  FOR EACH ROW WHEN (pg_trigger_depth() = 0)
+  EXECUTE FUNCTION public.ajustar_aportes_da_meta();
 
 DROP TRIGGER IF EXISTS calcular_progresso_meta ON public.metas;
 CREATE TRIGGER calcular_progresso_meta
@@ -388,6 +426,10 @@ BEGIN
   END IF;
 
   IF v_meta.conta_id IS NOT NULL AND p_conta_origem_id IS NOT NULL THEN
+    -- A conta pode ter sido arquivada depois de escolhida no objetivo.
+    IF EXISTS (SELECT 1 FROM public.contas_financeiras c WHERE c.id = v_meta.conta_id AND c.arquivada) THEN
+      RAISE EXCEPTION 'A conta do objetivo está arquivada. Escolha outra conta no objetivo.' USING ERRCODE = 'P0001';
+    END IF;
     SELECT * INTO v_origem FROM public.contas_financeiras WHERE id = p_conta_origem_id;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Conta de origem não encontrada.' USING ERRCODE = 'P0002';
@@ -447,7 +489,7 @@ BEGIN
          least((m.created_at AT TIME ZONE 'America/Sao_Paulo')::date, public.hoje_brasil())
   FROM public.metas m
   JOIN public.user_dashboards d ON d.id = m.dashboard_id
-  WHERE round(m.valor_atual, 2) > 0 AND m.valor_atual < 100000000
+  WHERE round(m.valor_atual, 2) BETWEEN 0.01 AND 99999999.99
     AND NOT EXISTS (SELECT 1 FROM public.metas_aportes a WHERE a.meta_id = m.id);
   GET DIAGNOSTICS v_criados = ROW_COUNT;
   RETURN v_criados;

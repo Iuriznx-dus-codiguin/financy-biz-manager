@@ -139,6 +139,8 @@ DECLARE
   v_reserva uuid;
   v_vencida uuid;
   v_notebook uuid;
+  v_antigo uuid;
+  v_valor numeric;
   v_aporte uuid;
   v_simples uuid;
   v_transferencias uuid[];
@@ -429,6 +431,69 @@ BEGIN
   IF v_m.conta_id IS NOT NULL OR v_m.valor_atual <> 100
      OR (SELECT count(*) FROM public.metas_aportes WHERE meta_id = v_notebook) <> 1 THEN
     RAISE EXCEPTION 'FALHA: excluir a conta do objetivo conta=% atual=%', v_m.conta_id, v_m.valor_atual;
+  END IF;
+
+  -- valor_atual gravado direto (telas antigas e n8n): vira um aporte de ajuste e o próximo aporte soma em cima
+  INSERT INTO public.metas (user_id, dashboard_id, titulo, valor_meta, valor_atual, prazo, categoria)
+  VALUES (auth.uid(), v_dash, 'Antigo', 1000, 500, '2099-12-31', 'Financeira') RETURNING id INTO v_antigo;
+  SELECT * INTO v_a FROM public.metas_aportes WHERE meta_id = v_antigo;
+  IF v_a.valor IS DISTINCT FROM 500 OR v_a.data <> public.hoje_brasil() OR v_a.transferencia_id IS NOT NULL
+     OR v_a.dashboard_id <> v_dash OR v_a.user_id <> auth.uid() THEN
+    RAISE EXCEPTION 'FALHA: ajuste do insert com valor_atual %', row_to_json(v_a);
+  END IF;
+  PERFORM public.registrar_aporte(v_antigo, 10, '2026-04-13');
+  SELECT * INTO v_m FROM public.metas WHERE id = v_antigo;
+  IF v_m.valor_atual <> 510 OR v_m.progresso <> 51 THEN
+    RAISE EXCEPTION 'FALHA: aporte sobrescreveu o valor guardado atual=% progresso=%', v_m.valor_atual, v_m.progresso;
+  END IF;
+  -- o aporte pelo RPC não gera ajuste
+  IF (SELECT count(*) FROM public.metas_aportes WHERE meta_id = v_antigo) <> 2 THEN
+    RAISE EXCEPTION 'FALHA: aporte pelo RPC criou ajuste';
+  END IF;
+  -- update direto para baixo: ajuste negativo; gravar o mesmo valor de novo não cria nada
+  UPDATE public.metas SET valor_atual = 200 WHERE id = v_antigo;
+  UPDATE public.metas SET valor_atual = 200, titulo = 'Antigo 2' WHERE id = v_antigo;
+  IF (SELECT count(*) FROM public.metas_aportes WHERE meta_id = v_antigo) <> 3
+     OR NOT EXISTS (SELECT 1 FROM public.metas_aportes WHERE meta_id = v_antigo AND valor = -310)
+     OR (SELECT valor_atual FROM public.metas WHERE id = v_antigo) <> 200 THEN
+    RAISE EXCEPTION 'FALHA: ajuste do update direto';
+  END IF;
+  -- valor que não cabe num aporte: a meta é gravada mesmo assim
+  UPDATE public.metas SET valor_atual = 1000000000 WHERE id = v_antigo;
+  IF (SELECT valor_atual FROM public.metas WHERE id = v_antigo) <> 1000000000
+     OR (SELECT count(*) FROM public.metas_aportes WHERE meta_id = v_antigo) <> 3 THEN
+    RAISE EXCEPTION 'FALHA: ajuste impossível deveria deixar a meta passar sem aporte';
+  END IF;
+
+  -- progresso arredondado para baixo e limitado a 100, como progressoDoObjetivo
+  UPDATE public.metas SET valor_meta = 1000, valor_atual = 996 WHERE id = v_antigo RETURNING * INTO v_m;
+  IF v_m.progresso <> 99 OR v_m.status <> 'em_andamento' THEN
+    RAISE EXCEPTION 'FALHA: 99,6%% deveria gravar 99 (%)', v_m.progresso;
+  END IF;
+  UPDATE public.metas SET valor_atual = 1500 WHERE id = v_antigo RETURNING * INTO v_m;
+  IF v_m.progresso <> 100 THEN
+    RAISE EXCEPTION 'FALHA: progresso acima de 100 (%)', v_m.progresso;
+  END IF;
+
+  -- conta do objetivo arquivada depois de escolhida: não movimenta dinheiro para ela (nem tira)
+  INSERT INTO public.contas_financeiras (user_id, dashboard_id, nome, tipo)
+  VALUES (auth.uid(), v_dash, 'Cofre velho', 'poupanca') RETURNING id INTO v_investimento;
+  INSERT INTO public.metas (user_id, dashboard_id, titulo, valor_meta, prazo, categoria, conta_id)
+  VALUES (auth.uid(), v_dash, 'Cofre', 1000, '2099-12-31', 'Financeira', v_investimento) RETURNING id INTO v_antigo;
+  PERFORM public.registrar_aporte(v_antigo, 50, '2026-04-14', v_principal);
+  UPDATE public.contas_financeiras SET arquivada = true WHERE id = v_investimento;
+  FOREACH v_valor IN ARRAY ARRAY[10, -10]::numeric[] LOOP
+    BEGIN
+      PERFORM public.registrar_aporte(v_antigo, v_valor, '2026-04-15', v_principal);
+      RAISE EXCEPTION 'FALHA: movimentou conta de objetivo arquivada (%)', v_valor;
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM NOT LIKE 'A conta do objetivo está arquivada. Escolha outra conta no objetivo.' THEN RAISE; END IF;
+    END;
+  END LOOP;
+  -- sem conta de origem não há transferência: o aporte simples continua valendo
+  PERFORM public.registrar_aporte(v_antigo, 5, '2026-04-15');
+  IF (SELECT valor_atual FROM public.metas WHERE id = v_antigo) <> 55 THEN
+    RAISE EXCEPTION 'FALHA: aporte sem transferência em objetivo com conta arquivada';
   END IF;
 
   -- o backfill não é RPC pública

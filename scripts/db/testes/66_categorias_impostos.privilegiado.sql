@@ -107,6 +107,8 @@ END $$;
 CREATE OR REPLACE FUNCTION public.hoje_brasil() RETURNS date LANGUAGE sql STABLE AS $f$ SELECT date '2026-12-05' $f$;
 
 -- (dados de teste) imposto antigo sem perfil: o gatilho que preenche o perfil fica desligado só para este insert
+-- O gatilho que converte na inserção também: estas linhas são as que já existiam quando a migração rodou.
+ALTER TABLE public.impostos DISABLE TRIGGER converter_imposto_inserido;
 ALTER TABLE public.impostos DISABLE TRIGGER ensure_imposto_dashboard_trigger;
 INSERT INTO public.impostos (user_id, dashboard_id, tipo, descricao, valor, vencimento, pago)
 VALUES ('aaaaaaaa-0000-0000-0000-000000000001', NULL, 'taxa', 'Taxa sem perfil', 45, '2026-10-05', false);
@@ -288,3 +290,142 @@ BEGIN
     RAISE EXCEPTION 'FALHA: imposto não convertido deixou de gerar a próxima obrigação';
   END IF;
 END $$;
+
+-- Depois da migração: imposto fixo inserido no perfil pessoal vira despesa na hora --------------------
+ALTER TABLE public.impostos ENABLE TRIGGER converter_imposto_inserido;
+
+-- (dados de teste) um imposto de C, alvo do legado_imposto_id alheio
+SELECT set_config('teste.imposto_c', (SELECT min(id)::text FROM public.impostos
+                                      WHERE user_id = 'cccccccc-0000-0000-0000-000000000003'), true);
+
+-- como o app/n8n, pela API
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', true),
+       set_config('request.jwt.claim.role', 'authenticated', true);
+DO $$
+DECLARE
+  v_pessoal constant uuid := 'aaaaaaaa-1111-0000-0000-000000000001';
+  v_freela constant uuid := 'aaaaaaaa-2222-0000-0000-000000000001';
+  v_fixo bigint;
+  v_percentual bigint;
+  v_empresarial bigint;
+  v_d public.despesas;
+BEGIN
+  INSERT INTO public.impostos (user_id, dashboard_id, tipo, descricao, valor, vencimento, pago)
+  VALUES (auth.uid(), v_pessoal, 'taxa', 'IPVA novo', 900, '2026-12-22', false) RETURNING id INTO v_fixo;
+  INSERT INTO public.impostos (user_id, dashboard_id, tipo, descricao, valor, valor_tipo, vencimento)
+  VALUES (auth.uid(), v_pessoal, 'imposto', 'Percentual novo', 5, 'porcentagem', '2026-12-22')
+  RETURNING id INTO v_percentual;
+  INSERT INTO public.impostos (user_id, dashboard_id, tipo, descricao, valor, vencimento)
+  VALUES (auth.uid(), v_freela, 'imposto', 'DAS novo', 70, '2026-12-22') RETURNING id INTO v_empresarial;
+
+  SELECT * INTO v_d FROM public.despesas WHERE legado_imposto_id = v_fixo;
+  IF v_d.id IS NULL OR v_d.dashboard_id <> v_pessoal OR v_d.valor <> 900 OR v_d.status <> 'pendente'
+     OR v_d.categoria <> 'impostos-taxas'
+     OR (SELECT migrado_em FROM public.impostos WHERE id = v_fixo) IS NULL THEN
+    RAISE EXCEPTION 'FALHA: imposto fixo novo do pessoal não virou despesa %', row_to_json(v_d);
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.despesas WHERE legado_imposto_id IN (v_percentual, v_empresarial))
+     OR EXISTS (SELECT 1 FROM public.impostos WHERE id IN (v_percentual, v_empresarial) AND migrado_em IS NOT NULL) THEN
+    RAISE EXCEPTION 'FALHA: percentual ou empresarial convertido na inserção';
+  END IF;
+
+  BEGIN
+    PERFORM public._converter_imposto_legado(v_empresarial, 'business');
+    RAISE EXCEPTION 'FALHA: authenticated executou a conversão de uma linha';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  -- legado_imposto_id é do backend: o cliente não grava o imposto de outra pessoa nem troca a marca
+  INSERT INTO public.despesas (user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento, legado_imposto_id)
+  VALUES (auth.uid(), v_pessoal, '2026-12-22', 'Intrusa', 'outros', 1, 'pix',
+          current_setting('teste.imposto_c')::bigint) RETURNING * INTO v_d;
+  IF v_d.legado_imposto_id IS NOT NULL THEN
+    RAISE EXCEPTION 'FALHA: cliente gravou legado_imposto_id %', v_d.legado_imposto_id;
+  END IF;
+  UPDATE public.despesas SET legado_imposto_id = current_setting('teste.imposto_c')::bigint
+  WHERE id = v_d.id RETURNING * INTO v_d;
+  IF v_d.legado_imposto_id IS NOT NULL THEN
+    RAISE EXCEPTION 'FALHA: cliente alterou legado_imposto_id para %', v_d.legado_imposto_id;
+  END IF;
+  UPDATE public.despesas SET legado_imposto_id = NULL WHERE legado_imposto_id = v_fixo;
+  IF NOT EXISTS (SELECT 1 FROM public.despesas WHERE legado_imposto_id = v_fixo) THEN
+    RAISE EXCEPTION 'FALHA: cliente apagou a marca da despesa convertida';
+  END IF;
+END $$;
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claim.role', '', true);
+
+-- Conversão que falha não recusa o imposto
+ALTER TABLE public.despesas ADD CONSTRAINT teste_recusa CHECK (descricao <> 'Recusado') NOT VALID;
+DO $$
+DECLARE
+  v_id bigint;
+BEGIN
+  INSERT INTO public.impostos (user_id, dashboard_id, tipo, descricao, valor, vencimento)
+  VALUES ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-1111-0000-0000-000000000001', 'taxa', 'Recusado', 10,
+          '2026-12-22') RETURNING id INTO v_id;
+  IF NOT EXISTS (SELECT 1 FROM public.impostos WHERE id = v_id AND migrado_em IS NULL) THEN
+    RAISE EXCEPTION 'FALHA: o imposto que não converteu deveria ficar em impostos';
+  END IF;
+END $$;
+ALTER TABLE public.despesas DROP CONSTRAINT teste_recusa;
+
+-- Orçamento acompanha a categoria -------------------------------------------------------------------
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', true),
+       set_config('request.jwt.claim.role', 'authenticated', true);
+DO $$
+DECLARE
+  v_pessoal constant uuid := 'aaaaaaaa-1111-0000-0000-000000000001';
+  v_freela constant uuid := 'aaaaaaaa-2222-0000-0000-000000000001';
+  v_despesa uuid;
+  v_receita uuid;
+  v_n integer;
+BEGIN
+  INSERT INTO public.categorias_personalizadas (user_id, dashboard_id, nome, tipo)
+  VALUES (auth.uid(), v_pessoal, 'Horta', 'despesa') RETURNING id INTO v_despesa;
+  INSERT INTO public.categorias_personalizadas (user_id, dashboard_id, nome, tipo)
+  VALUES (auth.uid(), v_pessoal, 'Horta', 'receita') RETURNING id INTO v_receita;
+  INSERT INTO public.orcamentos (user_id, dashboard_id, categoria, categoria_personalizada, valor_mensal) VALUES
+    (auth.uid(), v_pessoal, 'outros', 'Horta', 100),
+    (auth.uid(), v_freela, 'outros', 'Horta', 70);
+
+  -- renomear a categoria de entrada com o mesmo nome não mexe no limite
+  UPDATE public.categorias_personalizadas SET nome = 'Feira' WHERE id = v_receita;
+  IF NOT EXISTS (SELECT 1 FROM public.orcamentos WHERE dashboard_id = v_pessoal AND categoria_personalizada = 'Horta') THEN
+    RAISE EXCEPTION 'FALHA: renomear a categoria de entrada moveu o limite';
+  END IF;
+  -- renomear a de gasto leva o limite, só no perfil dela
+  UPDATE public.categorias_personalizadas SET nome = 'Jardim' WHERE id = v_despesa;
+  IF (SELECT valor_mensal FROM public.orcamentos WHERE dashboard_id = v_pessoal AND categoria_personalizada = 'Jardim')
+     IS DISTINCT FROM 100
+     OR NOT EXISTS (SELECT 1 FROM public.orcamentos WHERE dashboard_id = v_freela AND categoria_personalizada = 'Horta') THEN
+    RAISE EXCEPTION 'FALHA: o limite não seguiu a categoria renomeada';
+  END IF;
+  -- renomear para um nome que já tem limite (órfão): a categoria é renomeada e os dois limites ficam
+  INSERT INTO public.orcamentos (user_id, dashboard_id, categoria, categoria_personalizada, valor_mensal)
+  VALUES (auth.uid(), v_pessoal, 'outros', 'Quintal', 30);
+  UPDATE public.categorias_personalizadas SET nome = 'Quintal' WHERE id = v_despesa;
+  IF (SELECT count(*) FROM public.orcamentos WHERE dashboard_id = v_pessoal
+      AND categoria_personalizada IN ('Jardim', 'Quintal')) <> 2
+     OR (SELECT nome FROM public.categorias_personalizadas WHERE id = v_despesa) <> 'Quintal' THEN
+    RAISE EXCEPTION 'FALHA: conflito de nome no orçamento';
+  END IF;
+  -- remover como o app (ativo = false) apaga o limite
+  UPDATE public.categorias_personalizadas SET ativo = false WHERE id = v_despesa;
+  IF EXISTS (SELECT 1 FROM public.orcamentos WHERE dashboard_id = v_pessoal AND categoria_personalizada = 'Quintal') THEN
+    RAISE EXCEPTION 'FALHA: desativar a categoria deixou o limite';
+  END IF;
+  -- apagar de vez (DELETE) também
+  INSERT INTO public.categorias_personalizadas (user_id, dashboard_id, nome, tipo)
+  VALUES (auth.uid(), v_pessoal, 'Aquário', 'ambos') RETURNING id INTO v_despesa;
+  INSERT INTO public.orcamentos (user_id, dashboard_id, categoria, categoria_personalizada, valor_mensal)
+  VALUES (auth.uid(), v_pessoal, 'outros', 'Aquário', 40);
+  DELETE FROM public.categorias_personalizadas WHERE id = v_despesa;
+  IF EXISTS (SELECT 1 FROM public.orcamentos WHERE categoria_personalizada = 'Aquário') THEN
+    RAISE EXCEPTION 'FALHA: apagar a categoria deixou o limite';
+  END IF;
+END $$;
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claim.role', '', true);

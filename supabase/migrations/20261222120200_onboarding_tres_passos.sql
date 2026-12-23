@@ -6,6 +6,7 @@
 --   - saldo_conta + saldo_carteira: saldo_inicial da conta principal do perfil padrão, a partir de hoje (São Paulo);
 --   - cartao { nome, limite, dia_fechamento, dia_vencimento } (opcional): conta cartao_credito paga pela principal.
 --     Nome de 1 a 60 caracteres, limite de 0 a 99.999.999 e dias inteiros de 1 a 31; senão, 22023;
+--   - saldo_conta, saldo_carteira e limite "NaN" ou infinito são recusados com 22023, antes de qualquer escrita;
 --   - prazo (AAAA-MM-DD, opcional): prazo do objetivo; sem ele, vale o prazo_meta ('3-meses', '1-ano'...).
 -- contas_financeiras não tem gatilho de limite (só o paywall por RLS, que esta função atravessa como dona).
 --
@@ -172,6 +173,13 @@ BEGIN
     RETURN jsonb_build_object('dashboard_id', v_dashboard, 'ja_concluido', true);
   END IF;
 
+  -- O tipo numeric aceita "NaN" e "Infinity": o saldo da conta principal ficaria inutilizável.
+  v_saldo_conta := (p_dados ->> 'saldo_conta')::numeric;
+  v_saldo_carteira := (p_dados ->> 'saldo_carteira')::numeric;
+  IF v_saldo_conta IN ('NaN', 'Infinity', '-Infinity') OR v_saldo_carteira IN ('NaN', 'Infinity', '-Infinity') THEN
+    RAISE EXCEPTION 'Saldo inválido.' USING ERRCODE = '22023';
+  END IF;
+
   -- Cartão opcional (mesmas regras da tela) e prazo do objetivo: recusados antes de qualquer escrita.
   IF v_cartao IS NOT NULL THEN
     IF jsonb_typeof(v_cartao) <> 'object' THEN
@@ -260,7 +268,7 @@ BEGIN
   ) VALUES (
     v_uid, v_tipo_usuario, nullif(p_dados ->> 'how_did_you_know', ''), nullif(p_dados ->> 'salary_range', ''),
     nullif(p_dados ->> 'revenue_range', ''), v_nome_preferido, coalesce((p_dados ->> 'termos_aceitos')::boolean, false),
-    (p_dados ->> 'saldo_conta')::numeric, (p_dados ->> 'saldo_carteira')::numeric,
+    v_saldo_conta, v_saldo_carteira,
     (p_dados ->> 'dividas_atuais')::numeric, (p_dados ->> 'receita_mensal')::numeric
   );
 
@@ -268,8 +276,6 @@ BEGIN
   -- fica como está.
   SELECT id INTO v_principal FROM public.contas_financeiras
   WHERE dashboard_id = v_dashboard AND user_id = v_uid AND principal;
-  v_saldo_conta := (p_dados ->> 'saldo_conta')::numeric;
-  v_saldo_carteira := (p_dados ->> 'saldo_carteira')::numeric;
   IF v_saldo_conta IS NOT NULL OR v_saldo_carteira IS NOT NULL THEN
     UPDATE public.contas_financeiras
     SET saldo_inicial = round(coalesce(v_saldo_conta, 0) + coalesce(v_saldo_carteira, 0), 2),

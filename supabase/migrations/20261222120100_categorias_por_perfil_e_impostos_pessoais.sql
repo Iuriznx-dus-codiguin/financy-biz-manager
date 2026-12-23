@@ -7,12 +7,14 @@
 --    - gatilho BEFORE INSERT preenche o perfil nulo com o padrão. Só preenche: um insert do n8n ou do app sem
 --      dashboard_id continua aceito;
 --    - o único (user_id, nome, tipo) vira (dashboard_id, nome, tipo): o mesmo nome pode existir em dois perfis. A
---      linha que continua sem perfil segue única por usuário (índice parcial).
+--      linha que continua sem perfil segue única por usuário (índice parcial);
+--    - renomear uma categoria de gasto leva o limite de orçamento junto; removê-la (ativo = false ou DELETE)
+--      apaga o limite (orcamentos guarda o nome). Os lançamentos antigos continuam com o nome antigo.
 -- 2. Marcas da conversão:
 --    - impostos.migrado_em (nova, nula) diz quando o imposto virou despesa. Imposto migrado não é convertido de
 --      novo nem gera cópias, mesmo que o usuário apague a despesa;
 --    - despesas.legado_imposto_id aponta o imposto de origem (único quando preenchido, a segunda trava contra
---      duplicar).
+--      duplicar). Só o backend grava essa coluna: o que o cliente manda é ignorado.
 -- 3. public._migrar_impostos_legados(tipo do perfil) converte em despesa cada imposto de valor fixo, ainda não
 --    migrado, dos perfis do tipo pedido, e marca migrado_em no mesmo comando. O perfil é o do imposto, ou o padrão
 --    do usuário quando nulo.
@@ -25,11 +27,20 @@
 --      migrado_em.
 -- 4. _gerar_recorrencias_impostos ignora o imposto migrado: agora quem recorre é a despesa.
 -- 5. Esta migração converte os perfis pessoais. Os empresariais ficam para a fase 3, com a mesma função.
+-- 6. Imposto fixo inserido depois num perfil pessoal (n8n, telas antigas) é convertido na inserção, porque a
+--    tela de impostos não existe no modo pessoal. Se a conversão falhar, o imposto é gravado do mesmo jeito.
 -- Teste: scripts/db/testes/66_categorias_impostos.privilegiado.sql.
 --
 -- Idempotente. Não apaga dados.
 --
 -- REVERSÃO:
+--   DROP TRIGGER IF EXISTS converter_imposto_inserido ON public.impostos;
+--   DROP FUNCTION IF EXISTS public.converter_imposto_inserido();
+--   DROP TRIGGER IF EXISTS proteger_legado_imposto ON public.despesas;
+--   DROP FUNCTION IF EXISTS public.proteger_legado_imposto();
+--   DROP TRIGGER IF EXISTS renomear_categoria_nos_orcamentos ON public.categorias_personalizadas;
+--   DROP TRIGGER IF EXISTS remover_categoria_dos_orcamentos ON public.categorias_personalizadas;
+--   DROP FUNCTION IF EXISTS public.acompanhar_categoria_nos_orcamentos();
 --   -- 1. Categorias. O ADD CONSTRAINT falha (23505) se o mesmo nome/tipo já existir em dois perfis do mesmo
 --   --    usuário: renomeie ou apague uma das duas antes. O dashboard_id preenchido pelo backfill pode ficar.
 --   DROP TRIGGER IF EXISTS ensure_categoria_dashboard_trigger ON public.categorias_personalizadas;
@@ -45,6 +56,7 @@
 --   FROM public.despesas d
 --   WHERE d.legado_imposto_id = i.id AND d.recorrente AND i.recorrente AND d.proxima_data IS NOT NULL;
 --   DROP FUNCTION IF EXISTS public._migrar_impostos_legados(text);
+--   DROP FUNCTION IF EXISTS public._converter_imposto_legado(bigint, text);
 --   -- As despesas convertidas (e as ocorrências que geraram) são dados do cliente e ficam. Apagá-las é decisão do
 --   -- produto: DELETE FROM public.despesas WHERE legado_imposto_id IS NOT NULL; e só então
 --   -- DROP INDEX IF EXISTS public.despesas_legado_imposto_id_key;
@@ -181,6 +193,66 @@ $$;
 CREATE UNIQUE INDEX IF NOT EXISTS categorias_personalizadas_sem_perfil_nome_tipo_key
   ON public.categorias_personalizadas (user_id, nome, tipo) WHERE dashboard_id IS NULL;
 
+-- O orçamento guarda o nome da categoria (orcamentos.categoria_personalizada): renomear leva o limite junto e
+-- remover apaga. Vale para qualquer caminho (app, n8n, excluir_dashboard). Só categorias de gasto, e só quando
+-- não sobra outra categoria de gasto ativa com o mesmo nome no perfil (ex.: uma 'despesa' e uma 'ambos').
+-- SECURITY INVOKER: quem pode alterar ou apagar a categoria pode o mesmo no próprio orçamento (apagar não pede
+-- assinatura; renomear e desativar já pedem). Conveniência: se falhar, a categoria é gravada do mesmo jeito.
+CREATE OR REPLACE FUNCTION public.acompanhar_categoria_nos_orcamentos()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+  v_novo text;
+BEGIN
+  -- v_novo nulo = a categoria saiu (apagada ou desativada).
+  IF TG_OP = 'UPDATE' THEN
+    IF NOT OLD.ativo OR (NEW.nome = OLD.nome AND NEW.ativo) THEN
+      RETURN NULL;
+    END IF;
+    IF NEW.ativo THEN
+      v_novo := NEW.nome;
+    END IF;
+  END IF;
+  IF OLD.tipo = 'receita' OR OLD.dashboard_id IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  BEGIN
+    IF EXISTS (SELECT 1 FROM public.categorias_personalizadas c
+               WHERE c.dashboard_id = OLD.dashboard_id AND c.nome = OLD.nome AND c.id <> OLD.id
+                 AND c.ativo AND c.tipo <> 'receita') THEN
+      RETURN NULL;
+    END IF;
+    IF v_novo IS NULL THEN
+      DELETE FROM public.orcamentos o
+      WHERE o.dashboard_id = OLD.dashboard_id AND o.user_id = OLD.user_id AND o.categoria_personalizada = OLD.nome;
+    ELSE
+      -- Se já houver limite com o nome novo, ele vale e o antigo fica como está.
+      UPDATE public.orcamentos o SET categoria_personalizada = v_novo
+      WHERE o.dashboard_id = OLD.dashboard_id AND o.user_id = OLD.user_id AND o.categoria_personalizada = OLD.nome
+        AND NOT EXISTS (SELECT 1 FROM public.orcamentos x
+                        WHERE x.dashboard_id = o.dashboard_id AND x.categoria = o.categoria
+                          AND x.categoria_personalizada = v_novo);
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'Orçamento da categoria % não atualizado: %', OLD.id, SQLERRM;
+  END;
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS renomear_categoria_nos_orcamentos ON public.categorias_personalizadas;
+CREATE TRIGGER renomear_categoria_nos_orcamentos
+  AFTER UPDATE OF nome, ativo ON public.categorias_personalizadas
+  FOR EACH ROW EXECUTE FUNCTION public.acompanhar_categoria_nos_orcamentos();
+
+DROP TRIGGER IF EXISTS remover_categoria_dos_orcamentos ON public.categorias_personalizadas;
+CREATE TRIGGER remover_categoria_dos_orcamentos
+  AFTER DELETE ON public.categorias_personalizadas
+  FOR EACH ROW EXECUTE FUNCTION public.acompanhar_categoria_nos_orcamentos();
+
 -- 2. Marcas da conversão ------------------------------------------------------------------------------
 
 ALTER TABLE public.impostos ADD COLUMN IF NOT EXISTS migrado_em timestamptz;
@@ -196,13 +268,39 @@ COMMENT ON COLUMN public.despesas.legado_imposto_id IS
 CREATE UNIQUE INDEX IF NOT EXISTS despesas_legado_imposto_id_key
   ON public.despesas (legado_imposto_id) WHERE legado_imposto_id IS NOT NULL;
 
+-- A marca é do backend: senão um cliente apontaria a própria despesa para o imposto de outra pessoa, que nunca
+-- seria convertido. SECURITY INVOKER de propósito: current_user é o papel da API na escrita direta do cliente e
+-- o dono das funções na conversão (SECURITY DEFINER), mesmo quando quem inseriu o imposto foi o cliente.
+CREATE OR REPLACE FUNCTION public.proteger_legado_imposto()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF current_user IN ('authenticated', 'anon') THEN
+    IF TG_OP = 'INSERT' THEN
+      NEW.legado_imposto_id := NULL;
+    ELSE
+      NEW.legado_imposto_id := OLD.legado_imposto_id;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS proteger_legado_imposto ON public.despesas;
+CREATE TRIGGER proteger_legado_imposto
+  BEFORE INSERT OR UPDATE ON public.despesas
+  FOR EACH ROW EXECUTE FUNCTION public.proteger_legado_imposto();
+
 -- 3. Conversão ---------------------------------------------------------------------------------------------
 
--- Os gatilhos de despesas completam o resto: conta principal do perfil, competência e data de pagamento da paga.
--- Imposto cujo perfil não existe mais, ou é de outro usuário, fica de fora. O imposto convertido recebe migrado_em
--- no mesmo comando; já migrado não volta, nem quando o usuário apagou a despesa. Devolve quantas despesas criou.
-CREATE OR REPLACE FUNCTION public._migrar_impostos_legados(p_tipo_perfil text)
-RETURNS integer
+-- Converte um imposto em despesa, se ele for de valor fixo, ainda não migrado e de um perfil do tipo pedido. Os
+-- gatilhos de despesas completam o resto: conta principal do perfil, competência e data de pagamento da paga.
+-- Imposto cujo perfil não existe mais, ou é de outro usuário, fica de fora. O imposto convertido recebe
+-- migrado_em no mesmo comando; já migrado não volta, nem quando o usuário apagou a despesa.
+CREATE OR REPLACE FUNCTION public._converter_imposto_legado(p_imposto_id bigint, p_tipo_perfil text DEFAULT 'personal')
+RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
@@ -210,10 +308,6 @@ AS $$
 DECLARE
   v_criadas integer;
 BEGIN
-  IF p_tipo_perfil IS NULL OR p_tipo_perfil NOT IN ('personal', 'business') THEN
-    RAISE EXCEPTION 'Tipo de perfil inválido: %', p_tipo_perfil USING ERRCODE = '22023';
-  END IF;
-
   WITH convertidas AS (
     INSERT INTO public.despesas (
       user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento, status,
@@ -241,23 +335,73 @@ BEGIN
              (coalesce(i.recorrente, false) AND i.tipo_recorrencia IS NOT NULL AND i.proxima_data IS NOT NULL) AS recorre
     ) r
     JOIN public.user_dashboards d ON d.id = r.dashboard_id AND d.user_id = i.user_id AND d.type = p_tipo_perfil
-    WHERE i.valor_tipo = 'fixo'
+    WHERE i.id = p_imposto_id
+      AND i.valor_tipo = 'fixo'
       AND i.migrado_em IS NULL
-      AND NOT EXISTS (SELECT 1 FROM public.despesas x WHERE x.legado_imposto_id = i.id)
-    ORDER BY i.id
+      AND NOT EXISTS (SELECT 1 FROM public.despesas x WHERE x.legado_imposto_id = i.id AND x.user_id = i.user_id)
     ON CONFLICT (legado_imposto_id) WHERE legado_imposto_id IS NOT NULL DO NOTHING
-    RETURNING legado_imposto_id
+    RETURNING legado_imposto_id, user_id
   )
   UPDATE public.impostos i
   SET migrado_em = now()
   FROM convertidas c
-  WHERE i.id = c.legado_imposto_id;
+  WHERE i.id = c.legado_imposto_id AND i.user_id = c.user_id;
   GET DIAGNOSTICS v_criadas = ROW_COUNT;
+  RETURN v_criadas > 0;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public._converter_imposto_legado(bigint, text) FROM PUBLIC, anon, authenticated;
+
+-- Lote: todos os impostos dos perfis do tipo pedido. Devolve quantas despesas criou.
+CREATE OR REPLACE FUNCTION public._migrar_impostos_legados(p_tipo_perfil text)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_id bigint;
+  v_criadas integer := 0;
+BEGIN
+  IF p_tipo_perfil IS NULL OR p_tipo_perfil NOT IN ('personal', 'business') THEN
+    RAISE EXCEPTION 'Tipo de perfil inválido: %', p_tipo_perfil USING ERRCODE = '22023';
+  END IF;
+
+  FOR v_id IN SELECT i.id FROM public.impostos i
+              WHERE i.valor_tipo = 'fixo' AND i.migrado_em IS NULL ORDER BY i.id LOOP
+    IF public._converter_imposto_legado(v_id, p_tipo_perfil) THEN
+      v_criadas := v_criadas + 1;
+    END IF;
+  END LOOP;
   RETURN v_criadas;
 END;
 $$;
 
 REVOKE EXECUTE ON FUNCTION public._migrar_impostos_legados(text) FROM PUBLIC, anon, authenticated;
+
+-- Imposto inserido depois desta migração num perfil pessoal (n8n, telas antigas) vira despesa na hora. O insert
+-- nunca é recusado: se a conversão falhar, o imposto fica em impostos com um aviso no log.
+CREATE OR REPLACE FUNCTION public.converter_imposto_inserido()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  BEGIN
+    PERFORM public._converter_imposto_legado(NEW.id, 'personal');
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'Imposto % não convertido em despesa: %', NEW.id, SQLERRM;
+  END;
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS converter_imposto_inserido ON public.impostos;
+CREATE TRIGGER converter_imposto_inserido
+  AFTER INSERT ON public.impostos
+  FOR EACH ROW EXECUTE FUNCTION public.converter_imposto_inserido();
 
 -- 4. Gerador de impostos -----------------------------------------------------------------------------------
 
@@ -327,6 +471,6 @@ GRANT EXECUTE ON FUNCTION public._gerar_recorrencias_impostos(uuid) TO service_r
 UPDATE public.impostos i
 SET migrado_em = now()
 WHERE i.migrado_em IS NULL
-  AND EXISTS (SELECT 1 FROM public.despesas d WHERE d.legado_imposto_id = i.id);
+  AND EXISTS (SELECT 1 FROM public.despesas d WHERE d.legado_imposto_id = i.id AND d.user_id = i.user_id);
 
 SELECT public._migrar_impostos_legados('personal');

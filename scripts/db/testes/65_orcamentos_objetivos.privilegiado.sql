@@ -11,8 +11,9 @@ DECLARE
   v_m public.metas;
   v_a public.metas_aportes;
 BEGIN
-  -- como antes: valor_atual gravado direto. O gatilho calcula progresso e status, mas não mexe em valor_atual.
+  -- como antes: valor_atual gravado direto e nenhum aporte (o gatilho de ajuste ainda não existia). O gatilho calcula progresso e status, mas não mexe em valor_atual.
   -- 01:30 UTC de 10/03 ainda é 09/03 em São Paulo.
+  ALTER TABLE public.metas DISABLE TRIGGER ajustar_aportes_da_meta;
   INSERT INTO public.metas (user_id, dashboard_id, titulo, valor_meta, valor_atual, prazo, categoria, created_at)
   VALUES (v_a_uid, v_dash, 'Carro', 1000, 250, '2099-01-01', 'Financeira', '2026-03-10 01:30:00+00')
   RETURNING * INTO v_m;
@@ -61,5 +62,22 @@ BEGIN
   IF (SELECT count(*) FROM public.metas_aportes WHERE meta_id = v_antiga) <> 1
      OR (SELECT valor_atual FROM public.metas WHERE id = v_antiga) <> 250 THEN
     RAISE EXCEPTION 'FALHA: o backfill reaplicado mexeu na meta antiga';
+  END IF;
+END $$;
+
+-- Valor que arredonda para fora da faixa (ou para zero): o backfill pula a meta em vez de abortar a migração.
+ALTER TABLE public.metas DISABLE TRIGGER ajustar_aportes_da_meta;
+INSERT INTO public.metas (user_id, dashboard_id, titulo, valor_meta, valor_atual, prazo, categoria) VALUES
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-1111-0000-0000-000000000001', 'Gigante', 1000, 99999999.999,
+   '2099-01-01', 'Financeira'),
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-1111-0000-0000-000000000001', 'Poeira', 1000, 0.004,
+   '2099-01-01', 'Financeira');
+ALTER TABLE public.metas ENABLE TRIGGER ajustar_aportes_da_meta;
+DO $$
+BEGIN
+  IF public._backfill_aportes_metas() <> 0
+     OR EXISTS (SELECT 1 FROM public.metas_aportes a JOIN public.metas m ON m.id = a.meta_id
+                WHERE m.titulo IN ('Gigante', 'Poeira')) THEN
+    RAISE EXCEPTION 'FALHA: backfill de valor fora da faixa';
   END IF;
 END $$;
