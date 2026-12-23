@@ -39,6 +39,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Link } from 'react-router-dom';
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
 import { useIsAdmin } from '@/features/admin/useIsAdmin';
+import { CategoriasSecao } from '@/features/categorias/Categorias';
 import { ehFuncaoAusente, mensagemDeErro, textoDoErro } from '@/shared/lib/erros';
 import { rpcNova } from '@/shared/lib/rpcNovas';
 import {
@@ -834,6 +835,8 @@ const Configuracoes = () => {
           </div>
         </CardContent>
       </Card>
+
+      <CategoriasSecao />
 
       {/* Status da Conta */}
       <Card>

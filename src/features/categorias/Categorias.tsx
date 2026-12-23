@@ -1,16 +1,19 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
-import { Card } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Edit2, Trash2, TrendingUp, TrendingDown } from 'lucide-react';
+import { Plus, Edit2, Trash2, TrendingUp, TrendingDown, Folder } from 'lucide-react';
 import { iconeDaCategoria } from '@/shared/ui/iconesCategoria';
 import { useCategoriasPersonalizadas, CategoriaPersonalizada } from '@/features/categorias/useCategoriasPersonalizadas';
 import { useAppContext } from '@/features/financeiro/AppContext';
+import { useDashboard } from '@/features/dashboards/useDashboard';
+import { useAssinatura } from '@/features/assinatura/useAssinatura';
 import { format, startOfMonth, endOfMonth } from 'date-fns';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -32,19 +35,38 @@ const coresDisponiveis = [
   '#14B8A6', '#F43F5E', '#A855F7', '#22D3EE', '#FB923C'
 ];
 
-export function Categorias() {
+const CATEGORIA_VAZIA = {
+  nome: '',
+  tipo: 'despesa' as 'receita' | 'despesa' | 'ambos',
+  cor: '#3B82F6',
+  icone: 'folder'
+};
+
+/** Categorias personalizadas do perfil atual, como seção de Configurações (`/configuracoes#categorias`). */
+export function CategoriasSecao() {
   const { categorias, loading, adicionarCategoria, atualizarCategoria, removerCategoria, contarUsoCategoria } = useCategoriasPersonalizadas();
   const { despesas, receitas } = useAppContext();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingCategoria, setEditingCategoria] = useState<CategoriaPersonalizada | null>(null);
   const [deletingCategoria, setDeletingCategoria] = useState<CategoriaPersonalizada | null>(null);
   const [deletingUsageCount, setDeletingUsageCount] = useState<number | null>(null);
-  const [novaCategoria, setNovaCategoria] = useState({
-    nome: '',
-    tipo: 'despesa' as 'receita' | 'despesa' | 'ambos',
-    cor: '#3B82F6',
-    icone: 'folder'
-  });
+  const [novaCategoria, setNovaCategoria] = useState(CATEGORIA_VAZIA);
+  const { currentDashboard } = useDashboard();
+  // Sem assinatura, Configurações continua aberta, mas o banco recusa a escrita: a lista fica só para leitura.
+  const { bloqueada } = useAssinatura();
+  const { hash, key } = useLocation();
+  const tituloRef = useRef<HTMLHeadingElement>(null);
+  const secaoRef = useRef<HTMLDivElement>(null);
+  const jaRolou = useRef('');
+
+  // `#categorias`: rola até a seção e foca o título, uma vez por navegação, depois que a lista tem a altura final.
+  useEffect(() => {
+    if (hash !== '#categorias' || loading || jaRolou.current === key) return;
+    jaRolou.current = key;
+    const semAnimacao = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    tituloRef.current?.focus({ preventScroll: true });
+    secaoRef.current?.scrollIntoView({ behavior: semAnimacao ? 'auto' : 'smooth', block: 'start' });
+  }, [hash, key, loading]);
 
   // Calcular gastos do mês atual por categoria
   const gastosPorCategoria = useMemo(() => {
@@ -78,6 +100,15 @@ export function Categorias() {
     return gastos;
   }, [despesas, receitas]);
 
+  // Fechar de qualquer jeito (Cancelar, Esc, X) limpa o formulário: "Nova Categoria" não reabre em modo de edição.
+  const aoMudarDialogo = (aberto: boolean) => {
+    setIsDialogOpen(aberto);
+    if (!aberto) {
+      setEditingCategoria(null);
+      setNovaCategoria(CATEGORIA_VAZIA);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -88,14 +119,7 @@ export function Categorias() {
         await adicionarCategoria({ ...novaCategoria, ativo: true });
       }
       
-      setIsDialogOpen(false);
-      setEditingCategoria(null);
-      setNovaCategoria({
-        nome: '',
-        tipo: 'despesa',
-        cor: '#3B82F6',
-        icone: 'folder'
-      });
+      aoMudarDialogo(false);
     } catch (error) {
       console.error('Erro ao salvar categoria:', error);
     }
@@ -135,32 +159,25 @@ export function Categorias() {
 
   const getIcon = iconeDaCategoria;
 
-  if (loading) {
-    return (
-      <div className="p-3 sm:p-4 lg:p-6 space-y-6">
-        <div className="h-8 w-48 rounded-md bg-muted animate-pulse" />
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="h-32 rounded-xl bg-muted animate-pulse" />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="p-3 sm:p-4 lg:p-6 space-y-6">
-
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1"><h1 className="text-2xl sm:text-3xl font-bold text-foreground font-display tracking-tight">Categorias</h1><SectionTourTrigger tourId="categorias" /></div>
-          <p className="text-muted-foreground">Gerencie suas categorias personalizadas de receitas e despesas</p>
+    // Sem assinatura há um aviso fixo no topo: a rolagem até a seção para abaixo dele.
+    <Card ref={secaoRef} id="categorias" className={bloqueada ? 'scroll-mt-48 sm:scroll-mt-32' : 'scroll-mt-4'}>
+      <CardHeader className="gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex items-center gap-1">
+            <CardTitle ref={tituloRef} tabIndex={-1} className="flex min-w-0 items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <Folder aria-hidden="true" className="h-5 w-5 shrink-0" />
+              <span className="min-w-0 break-words">{currentDashboard ? `Categorias do perfil ${currentDashboard.name}` : 'Categorias'}</span>
+            </CardTitle>
+            <SectionTourTrigger tourId="categorias" />
+          </div>
+          <p className="text-sm text-muted-foreground">Categorias personalizadas de receitas e despesas, com a movimentação deste mês.</p>
         </div>
-        
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+
+        <Dialog open={isDialogOpen} onOpenChange={aoMudarDialogo}>
           <DialogTrigger asChild>
-            <Button data-tutorial="add-categoria-btn">
-              <Plus className="mr-2 h-4 w-4" />
+            <Button className="h-11 shrink-0 sm:h-10" disabled={bloqueada} data-tutorial="add-categoria-btn">
+              <Plus aria-hidden="true" className="mr-2 h-4 w-4" />
               Nova Categoria
             </Button>
           </DialogTrigger>
@@ -191,7 +208,7 @@ export function Categorias() {
                     setNovaCategoria(prev => ({ ...prev, tipo: value }))
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="tipo">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -209,7 +226,9 @@ export function Categorias() {
                     <button
                       key={cor}
                       type="button"
-                      className={`w-8 h-8 rounded-full border-2 ${
+                      aria-label={`Cor ${cor}`}
+                      aria-pressed={novaCategoria.cor === cor}
+                      className={`w-11 h-11 sm:w-8 sm:h-8 rounded-full border-2 ${
                         novaCategoria.cor === cor ? 'border-primary' : 'border-transparent'
                       }`}
                       style={{ backgroundColor: cor }}
@@ -225,7 +244,7 @@ export function Categorias() {
                   value={novaCategoria.icone}
                   onValueChange={(value) => setNovaCategoria(prev => ({ ...prev, icone: value }))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="icone">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -248,16 +267,7 @@ export function Categorias() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => {
-                    setIsDialogOpen(false);
-                    setEditingCategoria(null);
-                    setNovaCategoria({
-                      nome: '',
-                      tipo: 'despesa',
-                      cor: '#3B82F6',
-                      icone: 'folder'
-                    });
-                  }}
+                  onClick={() => aoMudarDialogo(false)}
                 >
                   Cancelar
                 </Button>
@@ -268,114 +278,126 @@ export function Categorias() {
             </form>
           </DialogContent>
         </Dialog>
-      </div>
+      </CardHeader>
 
-      {/* Grid de categorias com gastos do mês */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        {categorias.map(categoria => {
-          const IconComponent = getIcon(categoria.icone);
-          const gastos = gastosPorCategoria.get(categoria.nome) || { despesas: 0, receitas: 0 };
-          const valorLiquido = gastos.receitas - gastos.despesas;
-          
-          return (
-            <Card key={categoria.id} className="p-4 relative group">
-              <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                <div className="flex gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => handleEdit(categoria)}
-                  >
-                    <Edit2 className="h-3 w-3" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => handleDelete(categoria)}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
-              </div>
-              
-              <div className="flex items-center gap-3 mb-3">
-                <div
-                  className="p-2 rounded-lg"
-                  style={{ backgroundColor: `${categoria.cor}20`, color: categoria.cor }}
-                >
-                  <IconComponent className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-foreground">{categoria.nome}</h3>
-                  <Badge variant="secondary" className="text-xs">
-                    {categoria.tipo === 'ambos' ? 'Receitas & Despesas' : 
-                     categoria.tipo === 'receita' ? 'Receitas' : 'Despesas'}
-                  </Badge>
-                </div>
-              </div>
-              
-              <div className="space-y-2">
-                {categoria.tipo !== 'receita' && gastos.despesas > 0 && (
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <TrendingDown className="h-4 w-4 text-destructive" />
-                      Despesas
-                    </div>
-                    <span className="text-sm font-medium text-destructive">
-                      -R$ {gastos.despesas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                )}
-                
-                {categoria.tipo !== 'despesa' && gastos.receitas > 0 && (
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <TrendingUp className="h-4 w-4 text-green-500" />
-                      Receitas
-                    </div>
-                    <span className="text-sm font-medium text-green-500">
-                      +R$ {gastos.receitas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                )}
-                
-                {categoria.tipo === 'ambos' && (gastos.receitas > 0 || gastos.despesas > 0) && (
-                  <div className="pt-2 border-t">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-muted-foreground">Saldo:</span>
-                      <span className={`text-sm font-bold ${
-                        valorLiquido >= 0 ? 'text-green-500' : 'text-destructive'
-                      }`}>
-                        {valorLiquido >= 0 ? '+' : ''}R$ {valorLiquido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                  </div>
-                )}
-                
-                {gastos.receitas === 0 && gastos.despesas === 0 && (
-                  <div className="text-center py-2">
-                    <span className="text-sm text-muted-foreground">Nenhuma movimentação este mês</span>
-                  </div>
-                )}
-              </div>
-            </Card>
-          );
-        })}
-      </div>
-      
-      {categorias.length === 0 && (
-        <Card className="p-8 text-center">
-          <div className="flex flex-col items-center gap-4">
-            <div className="p-4 bg-muted rounded-full">
-              <Plus className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <div>
-              <h3 className="text-lg font-semibold text-foreground">Nenhuma categoria encontrada</h3>
-              <p className="text-muted-foreground">Crie sua primeira categoria personalizada para organizar melhor suas finanças.</p>
-            </div>
+      <CardContent className="space-y-4">
+        {bloqueada && (
+          <p role="status" className="rounded-md border bg-muted/50 p-3 text-sm">
+            Assine um plano para criar ou editar categorias.
+          </p>
+        )}
+
+        {loading ? (
+          <div role="status" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <span className="sr-only">Carregando categorias...</span>
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} aria-hidden="true" className="h-32 rounded-xl bg-muted animate-pulse" />
+            ))}
           </div>
-        </Card>
-      )}
+        ) : categorias.length === 0 ? (
+          <div className="rounded-lg border border-dashed p-6 text-center">
+            <p className="font-semibold text-foreground">Nenhuma categoria encontrada</p>
+            <p className="text-sm text-muted-foreground">Crie sua primeira categoria personalizada para organizar melhor suas finanças.</p>
+          </div>
+        ) : (
+          /* Grid de categorias com gastos do mês */
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {categorias.map(categoria => {
+              const IconComponent = getIcon(categoria.icone);
+              const gastos = gastosPorCategoria.get(categoria.nome) || { despesas: 0, receitas: 0 };
+              const valorLiquido = gastos.receitas - gastos.despesas;
+
+              return (
+                <li key={categoria.id} className="rounded-lg border p-4">
+                  <div className="mb-3 flex items-start gap-3">
+                    <div
+                      aria-hidden="true"
+                      className="p-2 rounded-lg"
+                      style={{ backgroundColor: `${categoria.cor}20`, color: categoria.cor }}
+                    >
+                      <IconComponent className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="break-words font-semibold text-foreground">{categoria.nome}</h4>
+                      <Badge variant="secondary" className="text-xs">
+                        {categoria.tipo === 'ambos' ? 'Receitas & Despesas' :
+                         categoria.tipo === 'receita' ? 'Receitas' : 'Despesas'}
+                      </Badge>
+                    </div>
+                    <div className="flex shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-11 w-11 sm:h-9 sm:w-9"
+                        disabled={bloqueada}
+                        aria-label={`Editar a categoria ${categoria.nome}`}
+                        onClick={() => handleEdit(categoria)}
+                      >
+                        <Edit2 aria-hidden="true" className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-11 w-11 sm:h-9 sm:w-9"
+                        disabled={bloqueada}
+                        aria-label={`Remover a categoria ${categoria.nome}`}
+                        onClick={() => handleDelete(categoria)}
+                      >
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    {categoria.tipo !== 'receita' && gastos.despesas > 0 && (
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <TrendingDown className="h-4 w-4 text-destructive" />
+                          Despesas
+                        </div>
+                        <span className="text-sm font-medium text-destructive">
+                          -R$ {gastos.despesas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    )}
+
+                    {categoria.tipo !== 'despesa' && gastos.receitas > 0 && (
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <TrendingUp className="h-4 w-4 text-green-700 dark:text-green-500" />
+                          Receitas
+                        </div>
+                        <span className="text-sm font-medium text-green-700 dark:text-green-500">
+                          +R$ {gastos.receitas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    )}
+
+                    {categoria.tipo === 'ambos' && (gastos.receitas > 0 || gastos.despesas > 0) && (
+                      <div className="pt-2 border-t">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium text-muted-foreground">Saldo:</span>
+                          <span className={`text-sm font-bold ${
+                            valorLiquido >= 0 ? 'text-green-700 dark:text-green-500' : 'text-destructive'
+                          }`}>
+                            {valorLiquido >= 0 ? '+' : ''}R$ {valorLiquido.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {gastos.receitas === 0 && gastos.despesas === 0 && (
+                      <div className="text-center py-2">
+                        <span className="text-sm text-muted-foreground">Nenhuma movimentação este mês</span>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </CardContent>
 
       <AlertDialog open={!!deletingCategoria} onOpenChange={(open) => { if (!open) { setDeletingCategoria(null); setDeletingUsageCount(null); } }}>
         <AlertDialogContent>
@@ -409,6 +431,6 @@ export function Categorias() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </Card>
   );
 }

@@ -125,7 +125,7 @@ export default function RelatoriosPessoais() {
               <p className="text-sm font-medium text-muted-foreground">
                 Total do mês <span className="block font-display text-2xl font-bold tracking-tight text-foreground">{formatarBRL(total)}</span>
               </p>
-              <div className="grid gap-6 lg:grid-cols-2" data-tutorial="charts">
+              <div className="grid gap-6 lg:grid-cols-2">
                 <ul className="space-y-3">
                   {gastos.map((g) => (
                     <li key={g.chave} className="space-y-1">
@@ -146,7 +146,7 @@ export default function RelatoriosPessoais() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card data-tutorial="charts">
         <CardContent className="space-y-4 p-4 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>

@@ -9,7 +9,6 @@ import { ROUTE_TO_SECTION } from '@/app/rotas';
 const ROUTE_TO_TOUR: Record<string, TourId> = {
   '/dashboard': 'dashboard',
   '/lancamentos': 'lancamentos',
-  '/categorias': 'categorias',
   '/metas': 'metas',
   '/relatorios': 'relatorios',
   '/agentes-ia': 'agentes-ia',

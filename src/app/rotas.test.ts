@@ -38,9 +38,25 @@ describe('menus por modo', () => {
   });
 
   it('usa o vocabulário pessoal onde ele existe', () => {
-    const impostos = MENU_ITEMS.find((i) => i.id === 'impostos')!;
-    expect(rotuloDoMenu(impostos, 'personal')).toBe('Contas e Compromissos');
-    expect(rotuloDoMenu(impostos, 'business')).toBe('Impostos e Taxas');
+    const metas = MENU_ITEMS.find((i) => i.id === 'metas')!;
+    expect(rotuloDoMenu(metas, 'personal')).toBe('Objetivos');
+    expect(rotuloDoMenu(metas, 'business')).toBe('Metas');
+  });
+
+  it('o menu pessoal são exatamente os 7 itens do spec', () => {
+    expect(MENU_POR_MODO.personal).toEqual(['painel', 'lancamentos', 'contas', 'orcamento', 'metas', 'relatorios', 'agentes-ia']);
+  });
+
+  it('categorias saiu dos dois menus (fica em Configurações), mas a rota antiga continua mapeada', () => {
+    expect(MENU_POR_MODO.personal).not.toContain('categorias');
+    expect(MENU_POR_MODO.business).not.toContain('categorias');
+    expect(MENU_ITEMS.map((i) => i.id)).not.toContain('categorias');
+    expect(SECTION_TO_ROUTE.categorias).toBe('/categorias');
+  });
+
+  it('impostos saiu do pessoal e continua no empresarial', () => {
+    expect(MENU_POR_MODO.personal).not.toContain('impostos');
+    expect(MENU_POR_MODO.business).toContain('impostos');
   });
 });
 

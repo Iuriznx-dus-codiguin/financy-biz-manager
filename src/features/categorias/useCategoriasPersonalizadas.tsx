@@ -43,7 +43,12 @@ export const useCategoriasPersonalizadas = () => {
 
   const fetchCategorias = async () => {
     const leitura = ++ultimaLeitura.current;
-    if (!user || !dashboardId) return;
+    // Sem perfil não há o que ler: a lista fica vazia em vez de carregar para sempre.
+    if (!user || !dashboardId) {
+      setCategorias([]);
+      setLoading(false);
+      return;
+    }
 
     try {
       setLoading(true);
@@ -161,6 +166,7 @@ export const useCategoriasPersonalizadas = () => {
   /**
    * Conta quantas transações (receitas + despesas) ainda referenciam a categoria.
    * Útil para alertar o usuário antes de remover.
+   * A personalizada é gravada como `categoria: 'outros'` + `categoria_personalizada: <nome>`.
    */
   const contarUsoCategoria = async (categoriaNome: string): Promise<number> => {
     if (!user || !dashboardId) return 0;
@@ -171,13 +177,13 @@ export const useCategoriasPersonalizadas = () => {
           .select('id', { count: 'exact', head: true })
           .eq('user_id', user.id)
           .eq('dashboard_id', dashboardId)
-          .eq('categoria', categoriaNome),
+          .eq('categoria_personalizada', categoriaNome),
         supabase
           .from('despesas')
           .select('id', { count: 'exact', head: true })
           .eq('user_id', user.id)
           .eq('dashboard_id', dashboardId)
-          .eq('categoria', categoriaNome),
+          .eq('categoria_personalizada', categoriaNome),
       ]);
       return (receitasCount || 0) + (despesasCount || 0);
     } catch (e) {

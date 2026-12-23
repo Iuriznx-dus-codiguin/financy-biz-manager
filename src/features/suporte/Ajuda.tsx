@@ -23,7 +23,7 @@ const Ajuda = () => {
   const tourRouteSection: Record<Exclude<TourId, 'general'>, string> = {
     dashboard: 'dashboard',
     lancamentos: 'lancamentos',
-    categorias: 'categorias',
+    categorias: 'configuracoes',
     metas: 'metas',
     relatorios: 'relatorios',
     'agentes-ia': 'agentes-ia',
@@ -381,19 +381,21 @@ const Ajuda = () => {
               </div>
             </Button>
 
-            <Button 
-              variant="outline" 
-              className="w-full justify-start h-auto py-4"
-              onClick={() => restartTutorial('impostos')}
-            >
-              <div className="flex items-center gap-3">
-                <FileText className="w-5 h-5 text-warning" />
-                <div className="text-left">
-                  <div className="font-semibold">Impostos</div>
-                  <div className="text-xs text-muted-foreground">Gerenciar tributos</div>
+            {!isPersonalDashboard && (
+              <Button 
+                variant="outline" 
+                className="w-full justify-start h-auto py-4"
+                onClick={() => restartTutorial('impostos')}
+              >
+                <div className="flex items-center gap-3">
+                  <FileText className="w-5 h-5 text-warning" />
+                  <div className="text-left">
+                    <div className="font-semibold">Impostos</div>
+                    <div className="text-xs text-muted-foreground">Gerenciar tributos</div>
+                  </div>
                 </div>
-              </div>
-            </Button>
+              </Button>
+            )}
 
             <Button 
               variant="outline" 

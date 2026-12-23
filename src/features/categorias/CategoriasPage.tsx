@@ -1,5 +1,6 @@
-import { Categorias } from '@/features/categorias/Categorias';
+import { Navigate } from 'react-router-dom';
 
+/** As categorias ficam em Configurações; o endereço antigo continua valendo. */
 export default function CategoriasPage() {
-  return <Categorias />;
+  return <Navigate to="/configuracoes#categorias" replace />;
 }

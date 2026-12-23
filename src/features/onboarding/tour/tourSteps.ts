@@ -22,8 +22,9 @@ export type TourId =
   | 'fechamento';
 
 // Tours that should only appear for business-type dashboards. Must mirror the
-// menu-level access rules (only Equipe and Fechamento are business-exclusive).
-export const BUSINESS_ONLY_TOURS: TourId[] = ['equipe', 'fechamento'];
+// menu-level access rules: Equipe e Fechamento são só empresariais, e no pessoal
+// /impostos redireciona para Lançamentos.
+export const BUSINESS_ONLY_TOURS: TourId[] = ['equipe', 'fechamento', 'impostos'];
 
 // ─────────────────────────────────────────────────────────────────
 // General tour — adaptativo (desktop destaca itens da sidebar,
@@ -69,14 +70,6 @@ const generalDesktop: TourStep[] = [
     title: '🏦 Contas e cartões',
     content:
       'Cadastre contas e cartões, veja saldos e faturas, transfira entre contas, pague a fatura e importe o extrato do banco.',
-    position: 'right',
-  },
-  {
-    id: 'g-categorias',
-    target: '[data-tutorial="nav-categorias"]',
-    title: '🗂️ Categorias',
-    content:
-      'Crie e organize categorias personalizadas. Quanto melhor a organização, mais úteis os relatórios e a IA.',
     position: 'right',
   },
   {
@@ -126,7 +119,7 @@ const generalDesktop: TourStep[] = [
     target: '[data-tutorial="nav-configuracoes"]',
     title: '⚙️ Configurações',
     content:
-      'Perfil, preferências, notificações e gerenciamento da conta.',
+      'Perfil, preferências, categorias personalizadas, notificações e gerenciamento da conta.',
     position: 'right',
   },
   {
@@ -161,7 +154,7 @@ const generalMobile: TourStep[] = [
     target: '[data-tutorial="barra-inferior"]',
     title: '📱 Barra inferior',
     content:
-      'Início, Lançamentos e Contas e cartões ficam a um toque. O botão "+ Lançar" registra um gasto ou entrada por texto ou foto, e "Mais" abre o menu completo.',
+      'Os atalhos principais ficam a um toque. O botão "+ Lançar" registra um gasto ou entrada por texto ou foto, e "Mais" abre o menu completo.',
     position: 'top',
   },
   {

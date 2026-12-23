@@ -49,8 +49,7 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: 'lancamentos', label: 'Lançamentos', businessOnly: false },
   { id: 'contas', label: 'Contas e cartões', businessOnly: false },
   { id: 'orcamento', label: 'Orçamento', businessOnly: false },
-  { id: 'categorias', label: 'Categorias', businessOnly: false },
-  { id: 'impostos', label: 'Impostos e Taxas', labelPessoal: 'Contas e Compromissos', businessOnly: false },
+  { id: 'impostos', label: 'Impostos e Taxas', businessOnly: false },
   { id: 'equipe', label: 'Equipe', businessOnly: true },
   { id: 'metas', label: 'Metas', labelPessoal: 'Objetivos', businessOnly: false },
   { id: 'relatorios', label: 'Relatórios', businessOnly: false },
@@ -65,10 +64,10 @@ export const MENU_ITEMS: MenuItem[] = [
 
 export type Modo = 'personal' | 'business';
 
-/** Itens do menu principal de cada modo (ids de MENU_ITEMS, na ordem). As fases 2 e 3 trocam as listas pelas finais do spec. */
+/** Itens do menu principal de cada modo (ids de MENU_ITEMS, na ordem). O pessoal é a lista final do spec (§7); a fase 3 fecha a do empresarial. */
 export const MENU_POR_MODO: Record<Modo, string[]> = {
-  personal: ['painel', 'lancamentos', 'contas', 'orcamento', 'categorias', 'impostos', 'metas', 'relatorios', 'agentes-ia'],
-  business: ['painel', 'lancamentos', 'contas', 'categorias', 'impostos', 'equipe', 'metas', 'relatorios', 'fechamento', 'agentes-ia'],
+  personal: ['painel', 'lancamentos', 'contas', 'orcamento', 'metas', 'relatorios', 'agentes-ia'],
+  business: ['painel', 'lancamentos', 'contas', 'impostos', 'equipe', 'metas', 'relatorios', 'fechamento', 'agentes-ia'],
 };
 
 /** Grupo "Conta": igual nos dois modos e sempre liberado, mesmo sem assinatura. */
