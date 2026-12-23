@@ -8,17 +8,22 @@
 --      dashboard_id continua aceito;
 --    - o único (user_id, nome, tipo) vira (dashboard_id, nome, tipo): o mesmo nome pode existir em dois perfis. A
 --      linha que continua sem perfil segue única por usuário (índice parcial).
--- 2. despesas.legado_imposto_id marca a despesa convertida de um imposto (único quando preenchido), o que torna a
---    conversão idempotente.
--- 3. public._migrar_impostos_legados(tipo do perfil) converte em despesa cada imposto de valor fixo dos perfis do
---    tipo pedido. O perfil é o do imposto, ou o padrão do usuário quando nulo.
+-- 2. Marcas da conversão:
+--    - impostos.migrado_em (nova, nula) diz quando o imposto virou despesa. Imposto migrado não é convertido de
+--      novo nem gera cópias, mesmo que o usuário apague a despesa;
+--    - despesas.legado_imposto_id aponta o imposto de origem (único quando preenchido, a segunda trava contra
+--      duplicar).
+-- 3. public._migrar_impostos_legados(tipo do perfil) converte em despesa cada imposto de valor fixo, ainda não
+--    migrado, dos perfis do tipo pedido, e marca migrado_em no mesmo comando. O perfil é o do imposto, ou o padrão
+--    do usuário quando nulo.
 --    - pago → paga, senão pendente; data = vencimento; mesma descrição e valor; forma de pagamento boleto;
 --      categoria impostos-taxas (pessoal) ou impostos (empresarial); origem app.
 --    - Recorre só o imposto que o gerador antigo recorria (recorrente, com periodicidade e próxima data). A despesa
 --      herda a periodicidade, a próxima data e o dia do vencimento como âncora, e gera as próximas "a pagar". O
 --      recorrente sem regra vira despesa simples, e as cópias já geradas (recorrente = false) também.
---    - Percentuais ficam só em impostos. A tabela impostos não é apagada nem alterada.
--- 4. _gerar_recorrencias_impostos ignora o imposto que já tem despesa convertida: agora quem recorre é a despesa.
+--    - Percentuais ficam só em impostos. Nenhuma linha de impostos é apagada, e a conversão só preenche
+--      migrado_em.
+-- 4. _gerar_recorrencias_impostos ignora o imposto migrado: agora quem recorre é a despesa.
 -- 5. Esta migração converte os perfis pessoais. Os empresariais ficam para a fase 3, com a mesma função.
 -- Teste: scripts/db/testes/66_categorias_impostos.privilegiado.sql.
 --
@@ -95,6 +100,9 @@
 --     RETURN v_total;
 --   END;
 --   $$;
+--   -- 4. Marca dos impostos migrados: só depois do gerador antigo, porque o atual lê a coluna. Sem ela, um imposto
+--   --    recorrente cuja despesa convertida foi apagada volta a gerar cópias, e a conversão o converteria de novo.
+--   ALTER TABLE public.impostos DROP COLUMN IF EXISTS migrado_em;
 -- =============================================================================
 
 -- 1. Categorias por perfil ---------------------------------------------------------------------------
@@ -173,7 +181,12 @@ $$;
 CREATE UNIQUE INDEX IF NOT EXISTS categorias_personalizadas_sem_perfil_nome_tipo_key
   ON public.categorias_personalizadas (user_id, nome, tipo) WHERE dashboard_id IS NULL;
 
--- 2. Despesa convertida de imposto ---------------------------------------------------------------------
+-- 2. Marcas da conversão ------------------------------------------------------------------------------
+
+ALTER TABLE public.impostos ADD COLUMN IF NOT EXISTS migrado_em timestamptz;
+
+COMMENT ON COLUMN public.impostos.migrado_em IS
+  'Quando o imposto virou despesa (_migrar_impostos_legados). Migrado não é convertido de novo nem gera cópias.';
 
 ALTER TABLE public.despesas ADD COLUMN IF NOT EXISTS legado_imposto_id bigint;
 
@@ -186,7 +199,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS despesas_legado_imposto_id_key
 -- 3. Conversão ---------------------------------------------------------------------------------------------
 
 -- Os gatilhos de despesas completam o resto: conta principal do perfil, competência e data de pagamento da paga.
--- Imposto cujo perfil não existe mais, ou é de outro usuário, fica de fora. Devolve quantas despesas criou.
+-- Imposto cujo perfil não existe mais, ou é de outro usuário, fica de fora. O imposto convertido recebe migrado_em
+-- no mesmo comando; já migrado não volta, nem quando o usuário apagou a despesa. Devolve quantas despesas criou.
 CREATE OR REPLACE FUNCTION public._migrar_impostos_legados(p_tipo_perfil text)
 RETURNS integer
 LANGUAGE plpgsql
@@ -200,36 +214,44 @@ BEGIN
     RAISE EXCEPTION 'Tipo de perfil inválido: %', p_tipo_perfil USING ERRCODE = '22023';
   END IF;
 
-  INSERT INTO public.despesas (
-    user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento, status,
-    recorrente, tipo_recorrencia, proxima_data, status_recorrencia, configuracao_recorrencia,
-    origem, legado_imposto_id
+  WITH convertidas AS (
+    INSERT INTO public.despesas (
+      user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento, status,
+      recorrente, tipo_recorrencia, proxima_data, status_recorrencia, configuracao_recorrencia,
+      origem, legado_imposto_id
+    )
+    SELECT i.user_id, d.id, i.vencimento, i.descricao,
+           CASE WHEN p_tipo_perfil = 'personal' THEN 'impostos-taxas' ELSE 'impostos' END,
+           i.valor, 'boleto',
+           CASE WHEN coalesce(i.pago, false) THEN 'paga' ELSE 'pendente' END,
+           r.recorre,
+           CASE WHEN r.recorre THEN i.tipo_recorrencia END,
+           CASE WHEN r.recorre THEN i.proxima_data END,
+           CASE WHEN r.recorre THEN 'pendente' END,
+           CASE WHEN r.recorre THEN jsonb_build_object('dia_ancora', extract(day FROM i.vencimento)::integer) END,
+           'app', i.id
+    FROM public.impostos i
+    CROSS JOIN LATERAL (
+      SELECT coalesce(i.dashboard_id,
+                      (SELECT p.id FROM public.user_dashboards p
+                       WHERE p.user_id = i.user_id AND p.is_default
+                       ORDER BY p.created_at, p.id
+                       LIMIT 1)) AS dashboard_id,
+             -- como o gerador antigo: sem periodicidade ou sem próxima data, não recorre
+             (coalesce(i.recorrente, false) AND i.tipo_recorrencia IS NOT NULL AND i.proxima_data IS NOT NULL) AS recorre
+    ) r
+    JOIN public.user_dashboards d ON d.id = r.dashboard_id AND d.user_id = i.user_id AND d.type = p_tipo_perfil
+    WHERE i.valor_tipo = 'fixo'
+      AND i.migrado_em IS NULL
+      AND NOT EXISTS (SELECT 1 FROM public.despesas x WHERE x.legado_imposto_id = i.id)
+    ORDER BY i.id
+    ON CONFLICT (legado_imposto_id) WHERE legado_imposto_id IS NOT NULL DO NOTHING
+    RETURNING legado_imposto_id
   )
-  SELECT i.user_id, d.id, i.vencimento, i.descricao,
-         CASE WHEN p_tipo_perfil = 'personal' THEN 'impostos-taxas' ELSE 'impostos' END,
-         i.valor, 'boleto',
-         CASE WHEN coalesce(i.pago, false) THEN 'paga' ELSE 'pendente' END,
-         r.recorre,
-         CASE WHEN r.recorre THEN i.tipo_recorrencia END,
-         CASE WHEN r.recorre THEN i.proxima_data END,
-         CASE WHEN r.recorre THEN 'pendente' END,
-         CASE WHEN r.recorre THEN jsonb_build_object('dia_ancora', extract(day FROM i.vencimento)::integer) END,
-         'app', i.id
-  FROM public.impostos i
-  CROSS JOIN LATERAL (
-    SELECT coalesce(i.dashboard_id,
-                    (SELECT p.id FROM public.user_dashboards p
-                     WHERE p.user_id = i.user_id AND p.is_default
-                     ORDER BY p.created_at, p.id
-                     LIMIT 1)) AS dashboard_id,
-           -- como o gerador antigo: sem periodicidade ou sem próxima data, não recorre
-           (coalesce(i.recorrente, false) AND i.tipo_recorrencia IS NOT NULL AND i.proxima_data IS NOT NULL) AS recorre
-  ) r
-  JOIN public.user_dashboards d ON d.id = r.dashboard_id AND d.user_id = i.user_id AND d.type = p_tipo_perfil
-  WHERE i.valor_tipo = 'fixo'
-    AND NOT EXISTS (SELECT 1 FROM public.despesas x WHERE x.legado_imposto_id = i.id)
-  ORDER BY i.id
-  ON CONFLICT (legado_imposto_id) WHERE legado_imposto_id IS NOT NULL DO NOTHING;
+  UPDATE public.impostos i
+  SET migrado_em = now()
+  FROM convertidas c
+  WHERE i.id = c.legado_imposto_id;
   GET DIAGNOSTICS v_criadas = ROW_COUNT;
   RETURN v_criadas;
 END;
@@ -239,8 +261,8 @@ REVOKE EXECUTE ON FUNCTION public._migrar_impostos_legados(text) FROM PUBLIC, an
 
 -- 4. Gerador de impostos -----------------------------------------------------------------------------------
 
--- Corpo de 20261217120000_recorrencia_imposto_antecedencia.sql; só acrescenta a condição de ignorar o imposto que
--- já virou despesa.
+-- Corpo de 20261217120000_recorrencia_imposto_antecedencia.sql; só acrescenta a condição de ignorar o imposto
+-- migrado.
 CREATE OR REPLACE FUNCTION public._gerar_recorrencias_impostos(p_user_id uuid)
 RETURNS integer
 LANGUAGE plpgsql
@@ -262,8 +284,8 @@ BEGIN
       AND proxima_data IS NOT NULL
       AND tipo_recorrencia IS NOT NULL
       AND (p_user_id IS NULL OR user_id = p_user_id)
-      -- convertido em despesa (_migrar_impostos_legados): a despesa é que recorre
-      AND NOT EXISTS (SELECT 1 FROM public.despesas d WHERE d.legado_imposto_id = impostos.id)
+      -- migrado para despesa (_migrar_impostos_legados): a despesa é que recorre, mesmo se o usuário a apagou
+      AND migrado_em IS NULL
     ORDER BY proxima_data
     FOR UPDATE SKIP LOCKED
   LOOP
@@ -299,5 +321,12 @@ REVOKE EXECUTE ON FUNCTION public._gerar_recorrencias_impostos(uuid) FROM PUBLIC
 GRANT EXECUTE ON FUNCTION public._gerar_recorrencias_impostos(uuid) TO service_role;
 
 -- 5. Conversão dos perfis pessoais ---------------------------------------------------------------------------
+
+-- Imposto que já tem despesa convertida mas está sem a marca (reaplicação depois de uma reversão que manteve as
+-- despesas e tirou a coluna) é marcado, para o gerador antigo não voltar a copiá-lo.
+UPDATE public.impostos i
+SET migrado_em = now()
+WHERE i.migrado_em IS NULL
+  AND EXISTS (SELECT 1 FROM public.despesas d WHERE d.legado_imposto_id = i.id);
 
 SELECT public._migrar_impostos_legados('personal');

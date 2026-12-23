@@ -129,6 +129,7 @@ DECLARE
   v_recorrente bigint;
   v_sem_regra bigint;
   v_sem_data bigint;
+  v_apagado bigint;
   v_impostos_antes text;
   v_n integer;
   v_d public.despesas;
@@ -155,7 +156,8 @@ BEGIN
                                tipo_recorrencia)
   VALUES (v_a, v_pessoal, 'taxa', 'Mensalidade', 80, '2026-08-01', false, true, 'mensal') RETURNING id INTO v_sem_data;
 
-  SELECT string_agg(row_to_json(i)::text, ',' ORDER BY i.id) INTO v_impostos_antes FROM public.impostos i;
+  -- retrato de impostos sem migrado_em (a única coluna que a conversão preenche)
+  SELECT string_agg((to_jsonb(i) - 'migrado_em')::text, ',' ORDER BY i.id) INTO v_impostos_antes FROM public.impostos i;
 
   v_n := public._migrar_impostos_legados('personal');
   IF v_n <> 6 THEN RAISE EXCEPTION 'FALHA: conversão criou % despesas (esperadas 6)', v_n; END IF;
@@ -206,9 +208,16 @@ BEGIN
     RAISE EXCEPTION 'FALHA: recorrente sem regra deveria virar despesa simples';
   END IF;
 
-  -- nada mudou em impostos
-  IF (SELECT string_agg(row_to_json(i)::text, ',' ORDER BY i.id) FROM public.impostos i) IS DISTINCT FROM v_impostos_antes THEN
-    RAISE EXCEPTION 'FALHA: a conversão alterou a tabela impostos';
+  -- em impostos, só migrado_em mudou: preenchido nos convertidos, nulo no percentual e nos empresariais
+  IF (SELECT string_agg((to_jsonb(i) - 'migrado_em')::text, ',' ORDER BY i.id) FROM public.impostos i)
+     IS DISTINCT FROM v_impostos_antes THEN
+    RAISE EXCEPTION 'FALHA: a conversão alterou a tabela impostos além de migrado_em';
+  END IF;
+  IF (SELECT count(*) FROM public.impostos
+      WHERE id IN (v_pago, v_pendente, v_sem_perfil, v_recorrente, v_sem_regra, v_sem_data) AND migrado_em IS NOT NULL) <> 6
+     OR EXISTS (SELECT 1 FROM public.impostos
+                WHERE id IN (v_percentual, v_do_freela, v_da_empresa) AND migrado_em IS NOT NULL) THEN
+    RAISE EXCEPTION 'FALHA: migrado_em deveria marcar só os impostos convertidos';
   END IF;
 
   -- rodar de novo: 0 e sem duplicatas
@@ -230,8 +239,27 @@ BEGIN
                                tipo_recorrencia, proxima_data)
   VALUES (v_c, v_empresa, 'imposto', 'DAS', 80, '2026-11-25', true, 'mensal', '2026-12-25');
 
+  -- Imposto recorrente convertido cuja despesa o usuário apagou: o imposto continua migrado
+  INSERT INTO public.impostos (user_id, dashboard_id, tipo, descricao, valor, vencimento, pago, recorrente,
+                               tipo_recorrencia, proxima_data)
+  VALUES (v_a, v_pessoal, 'taxa', 'Streaming', 39.90, '2026-11-28', false, true, 'mensal', '2026-12-28')
+  RETURNING id INTO v_apagado;
+  v_n := public._migrar_impostos_legados('personal');
+  IF v_n <> 1 THEN RAISE EXCEPTION 'FALHA: conversão do Streaming criou % despesas (esperada 1)', v_n; END IF;
+  DELETE FROM public.despesas WHERE legado_imposto_id = v_apagado;
+
   PERFORM public.processar_transacoes_recorrentes_usuario(v_a);  -- app
   PERFORM public.processar_impostos_recorrentes(), public.processar_despesas_recorrentes();  -- cron
+
+  -- apagar a despesa convertida não reativa o gerador de impostos, e a conversão não a recria
+  IF (SELECT count(*) FROM public.impostos WHERE user_id = v_a AND descricao = 'Streaming') <> 1
+     OR (SELECT proxima_data FROM public.impostos WHERE id = v_apagado) <> '2026-12-28' THEN
+    RAISE EXCEPTION 'FALHA: apagar a despesa convertida reativou o gerador de impostos';
+  END IF;
+  v_n := public._migrar_impostos_legados('personal');
+  IF v_n <> 0 OR EXISTS (SELECT 1 FROM public.despesas WHERE descricao LIKE 'Streaming%') THEN
+    RAISE EXCEPTION 'FALHA: a conversão recriou a despesa apagada (criou %)', v_n;
+  END IF;
 
   -- o imposto convertido não gera mais cópias em impostos nem avança
   IF (SELECT count(*) FROM public.impostos WHERE user_id = v_a AND descricao = 'Internet') <> 1
