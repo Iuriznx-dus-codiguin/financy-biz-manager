@@ -371,7 +371,7 @@ BEGIN
 END $$;
 ALTER TABLE public.despesas DROP CONSTRAINT teste_recusa;
 
--- Orçamento acompanha a categoria -------------------------------------------------------------------
+-- Orçamento e categoria removida --------------------------------------------------------------------
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', true),
        set_config('request.jwt.claim.role', 'authenticated', true);
@@ -381,7 +381,6 @@ DECLARE
   v_freela constant uuid := 'aaaaaaaa-2222-0000-0000-000000000001';
   v_despesa uuid;
   v_receita uuid;
-  v_n integer;
 BEGIN
   INSERT INTO public.categorias_personalizadas (user_id, dashboard_id, nome, tipo)
   VALUES (auth.uid(), v_pessoal, 'Horta', 'despesa') RETURNING id INTO v_despesa;
@@ -391,31 +390,24 @@ BEGIN
     (auth.uid(), v_pessoal, 'outros', 'Horta', 100),
     (auth.uid(), v_freela, 'outros', 'Horta', 70);
 
-  -- renomear a categoria de entrada com o mesmo nome não mexe no limite
-  UPDATE public.categorias_personalizadas SET nome = 'Feira' WHERE id = v_receita;
-  IF NOT EXISTS (SELECT 1 FROM public.orcamentos WHERE dashboard_id = v_pessoal AND categoria_personalizada = 'Horta') THEN
-    RAISE EXCEPTION 'FALHA: renomear a categoria de entrada moveu o limite';
-  END IF;
-  -- renomear a de gasto leva o limite, só no perfil dela
+  -- renomear não move o limite: os lançamentos (e as recorrências) continuam com o nome antigo
   UPDATE public.categorias_personalizadas SET nome = 'Jardim' WHERE id = v_despesa;
-  IF (SELECT valor_mensal FROM public.orcamentos WHERE dashboard_id = v_pessoal AND categoria_personalizada = 'Jardim')
+  IF (SELECT valor_mensal FROM public.orcamentos WHERE dashboard_id = v_pessoal AND categoria_personalizada = 'Horta')
      IS DISTINCT FROM 100
-     OR NOT EXISTS (SELECT 1 FROM public.orcamentos WHERE dashboard_id = v_freela AND categoria_personalizada = 'Horta') THEN
-    RAISE EXCEPTION 'FALHA: o limite não seguiu a categoria renomeada';
+     OR EXISTS (SELECT 1 FROM public.orcamentos WHERE categoria_personalizada = 'Jardim') THEN
+    RAISE EXCEPTION 'FALHA: renomear a categoria moveu o limite';
   END IF;
-  -- renomear para um nome que já tem limite (órfão): a categoria é renomeada e os dois limites ficam
-  INSERT INTO public.orcamentos (user_id, dashboard_id, categoria, categoria_personalizada, valor_mensal)
-  VALUES (auth.uid(), v_pessoal, 'outros', 'Quintal', 30);
-  UPDATE public.categorias_personalizadas SET nome = 'Quintal' WHERE id = v_despesa;
-  IF (SELECT count(*) FROM public.orcamentos WHERE dashboard_id = v_pessoal
-      AND categoria_personalizada IN ('Jardim', 'Quintal')) <> 2
-     OR (SELECT nome FROM public.categorias_personalizadas WHERE id = v_despesa) <> 'Quintal' THEN
-    RAISE EXCEPTION 'FALHA: conflito de nome no orçamento';
+  UPDATE public.categorias_personalizadas SET nome = 'Horta' WHERE id = v_despesa;
+  -- desativar a categoria de entrada com o mesmo nome não mexe no limite
+  UPDATE public.categorias_personalizadas SET ativo = false WHERE id = v_receita;
+  IF NOT EXISTS (SELECT 1 FROM public.orcamentos WHERE dashboard_id = v_pessoal AND categoria_personalizada = 'Horta') THEN
+    RAISE EXCEPTION 'FALHA: desativar a categoria de entrada apagou o limite';
   END IF;
   -- remover como o app (ativo = false) apaga o limite
   UPDATE public.categorias_personalizadas SET ativo = false WHERE id = v_despesa;
-  IF EXISTS (SELECT 1 FROM public.orcamentos WHERE dashboard_id = v_pessoal AND categoria_personalizada = 'Quintal') THEN
-    RAISE EXCEPTION 'FALHA: desativar a categoria deixou o limite';
+  IF EXISTS (SELECT 1 FROM public.orcamentos WHERE dashboard_id = v_pessoal AND categoria_personalizada = 'Horta')
+     OR NOT EXISTS (SELECT 1 FROM public.orcamentos WHERE dashboard_id = v_freela AND categoria_personalizada = 'Horta') THEN
+    RAISE EXCEPTION 'FALHA: desativar a categoria deveria apagar o limite só do perfil dela';
   END IF;
   -- apagar de vez (DELETE) também
   INSERT INTO public.categorias_personalizadas (user_id, dashboard_id, nome, tipo)

@@ -8,8 +8,8 @@
 --      dashboard_id continua aceito;
 --    - o único (user_id, nome, tipo) vira (dashboard_id, nome, tipo): o mesmo nome pode existir em dois perfis. A
 --      linha que continua sem perfil segue única por usuário (índice parcial);
---    - renomear uma categoria de gasto leva o limite de orçamento junto; removê-la (ativo = false ou DELETE)
---      apaga o limite (orcamentos guarda o nome). Os lançamentos antigos continuam com o nome antigo.
+--    - remover uma categoria de gasto (ativo = false ou DELETE) apaga o limite de orçamento dela (orcamentos
+--      guarda o nome). Renomear não mexe no limite: os lançamentos continuam com o nome antigo.
 -- 2. Marcas da conversão:
 --    - impostos.migrado_em (nova, nula) diz quando o imposto virou despesa. Imposto migrado não é convertido de
 --      novo nem gera cópias, mesmo que o usuário apague a despesa;
@@ -38,9 +38,9 @@
 --   DROP FUNCTION IF EXISTS public.converter_imposto_inserido();
 --   DROP TRIGGER IF EXISTS proteger_legado_imposto ON public.despesas;
 --   DROP FUNCTION IF EXISTS public.proteger_legado_imposto();
---   DROP TRIGGER IF EXISTS renomear_categoria_nos_orcamentos ON public.categorias_personalizadas;
+--   DROP TRIGGER IF EXISTS desativar_categoria_nos_orcamentos ON public.categorias_personalizadas;
 --   DROP TRIGGER IF EXISTS remover_categoria_dos_orcamentos ON public.categorias_personalizadas;
---   DROP FUNCTION IF EXISTS public.acompanhar_categoria_nos_orcamentos();
+--   DROP FUNCTION IF EXISTS public.remover_orcamento_da_categoria();
 --   -- 1. Categorias. O ADD CONSTRAINT falha (23505) se o mesmo nome/tipo já existir em dois perfis do mesmo
 --   --    usuário: renomeie ou apague uma das duas antes. O dashboard_id preenchido pelo backfill pode ficar.
 --   DROP TRIGGER IF EXISTS ensure_categoria_dashboard_trigger ON public.categorias_personalizadas;
@@ -193,26 +193,22 @@ $$;
 CREATE UNIQUE INDEX IF NOT EXISTS categorias_personalizadas_sem_perfil_nome_tipo_key
   ON public.categorias_personalizadas (user_id, nome, tipo) WHERE dashboard_id IS NULL;
 
--- O orçamento guarda o nome da categoria (orcamentos.categoria_personalizada): renomear leva o limite junto e
--- remover apaga. Vale para qualquer caminho (app, n8n, excluir_dashboard). Só categorias de gasto, e só quando
--- não sobra outra categoria de gasto ativa com o mesmo nome no perfil (ex.: uma 'despesa' e uma 'ambos').
--- SECURITY INVOKER: quem pode alterar ou apagar a categoria pode o mesmo no próprio orçamento (apagar não pede
--- assinatura; renomear e desativar já pedem). Conveniência: se falhar, a categoria é gravada do mesmo jeito.
-CREATE OR REPLACE FUNCTION public.acompanhar_categoria_nos_orcamentos()
+-- O orçamento guarda o nome da categoria (orcamentos.categoria_personalizada): remover a categoria apaga o limite.
+-- Vale para qualquer caminho (app, que desativa; n8n; excluir_dashboard). Só categorias de gasto, e só quando não
+-- sobra outra categoria de gasto ativa com o mesmo nome no perfil (ex.: uma 'despesa' e uma 'ambos').
+-- Renomear não move o limite: lançamentos, recorrências e parcelas continuam com o nome antigo, e é por ele que
+-- o gasto é somado. Levar o nome novo aos lançamentos altera dados do cliente (decisão pendente do dono).
+-- SECURITY INVOKER: quem pode apagar ou desativar a categoria pode apagar o próprio orçamento (apagar não pede
+-- assinatura; desativar já pede). Conveniência: se falhar, a categoria é gravada do mesmo jeito.
+CREATE OR REPLACE FUNCTION public.remover_orcamento_da_categoria()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public
 AS $$
-DECLARE
-  v_novo text;
 BEGIN
-  -- v_novo nulo = a categoria saiu (apagada ou desativada).
   IF TG_OP = 'UPDATE' THEN
-    IF NOT OLD.ativo OR (NEW.nome = OLD.nome AND NEW.ativo) THEN
+    IF NOT OLD.ativo OR NEW.ativo THEN
       RETURN NULL;
-    END IF;
-    IF NEW.ativo THEN
-      v_novo := NEW.nome;
     END IF;
   END IF;
   IF OLD.tipo = 'receita' OR OLD.dashboard_id IS NULL THEN
@@ -220,38 +216,27 @@ BEGIN
   END IF;
 
   BEGIN
-    IF EXISTS (SELECT 1 FROM public.categorias_personalizadas c
-               WHERE c.dashboard_id = OLD.dashboard_id AND c.nome = OLD.nome AND c.id <> OLD.id
-                 AND c.ativo AND c.tipo <> 'receita') THEN
-      RETURN NULL;
-    END IF;
-    IF v_novo IS NULL THEN
-      DELETE FROM public.orcamentos o
-      WHERE o.dashboard_id = OLD.dashboard_id AND o.user_id = OLD.user_id AND o.categoria_personalizada = OLD.nome;
-    ELSE
-      -- Se já houver limite com o nome novo, ele vale e o antigo fica como está.
-      UPDATE public.orcamentos o SET categoria_personalizada = v_novo
-      WHERE o.dashboard_id = OLD.dashboard_id AND o.user_id = OLD.user_id AND o.categoria_personalizada = OLD.nome
-        AND NOT EXISTS (SELECT 1 FROM public.orcamentos x
-                        WHERE x.dashboard_id = o.dashboard_id AND x.categoria = o.categoria
-                          AND x.categoria_personalizada = v_novo);
-    END IF;
+    DELETE FROM public.orcamentos o
+    WHERE o.dashboard_id = OLD.dashboard_id AND o.user_id = OLD.user_id AND o.categoria_personalizada = OLD.nome
+      AND NOT EXISTS (SELECT 1 FROM public.categorias_personalizadas c
+                      WHERE c.dashboard_id = OLD.dashboard_id AND c.nome = OLD.nome AND c.id <> OLD.id
+                        AND c.ativo AND c.tipo <> 'receita');
   EXCEPTION WHEN OTHERS THEN
-    RAISE WARNING 'Orçamento da categoria % não atualizado: %', OLD.id, SQLERRM;
+    RAISE WARNING 'Orçamento da categoria % não removido: %', OLD.id, SQLERRM;
   END;
   RETURN NULL;
 END;
 $$;
 
-DROP TRIGGER IF EXISTS renomear_categoria_nos_orcamentos ON public.categorias_personalizadas;
-CREATE TRIGGER renomear_categoria_nos_orcamentos
-  AFTER UPDATE OF nome, ativo ON public.categorias_personalizadas
-  FOR EACH ROW EXECUTE FUNCTION public.acompanhar_categoria_nos_orcamentos();
+DROP TRIGGER IF EXISTS desativar_categoria_nos_orcamentos ON public.categorias_personalizadas;
+CREATE TRIGGER desativar_categoria_nos_orcamentos
+  AFTER UPDATE OF ativo ON public.categorias_personalizadas
+  FOR EACH ROW EXECUTE FUNCTION public.remover_orcamento_da_categoria();
 
 DROP TRIGGER IF EXISTS remover_categoria_dos_orcamentos ON public.categorias_personalizadas;
 CREATE TRIGGER remover_categoria_dos_orcamentos
   AFTER DELETE ON public.categorias_personalizadas
-  FOR EACH ROW EXECUTE FUNCTION public.acompanhar_categoria_nos_orcamentos();
+  FOR EACH ROW EXECUTE FUNCTION public.remover_orcamento_da_categoria();
 
 -- 2. Marcas da conversão ------------------------------------------------------------------------------
 
