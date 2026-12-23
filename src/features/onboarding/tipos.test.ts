@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planoPorId } from '@/features/assinatura/regras';
-import { dadosParaRpc, errosDoPasso, RESPOSTAS_INICIAIS, tiposPermitidos, type RespostasDoOnboarding } from './tipos';
+import { dadosParaRpc, errosDoPasso, passosDoTipo, RESPOSTAS_INICIAIS, tiposPermitidos, type RespostasDoOnboarding } from './tipos';
 
 const HOJE = '2026-12-31';
 const pessoal: RespostasDoOnboarding = {
@@ -18,6 +18,14 @@ describe('tiposPermitidos', () => {
   });
   it('plano com empresa, os dois', () => {
     expect(tiposPermitidos(planoPorId('empresa_monthly'))).toEqual(['personal', 'business']);
+  });
+});
+
+describe('passosDoTipo', () => {
+  it('pessoal (ou ainda sem tipo) tem 3 passos; a empresa termina no 2', () => {
+    expect(passosDoTipo('personal')).toEqual([1, 2, 3]);
+    expect(passosDoTipo('')).toEqual([1, 2, 3]);
+    expect(passosDoTipo('business')).toEqual([1, 2]);
   });
 });
 

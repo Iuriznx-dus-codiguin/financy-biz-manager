@@ -1,4 +1,4 @@
-// Onboarding em 3 passos: Seu perfil, Seu dinheiro hoje e Seu primeiro objetivo (a empresa termina no passo 2).
+// Onboarding em 3 passos: Seu perfil, Seu dinheiro hoje e Seu primeiro objetivo (a empresa tem só os dois primeiros).
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -19,15 +19,13 @@ import { PassoDinheiro } from './PassoDinheiro';
 import { PassoObjetivo } from './PassoObjetivo';
 import { PassoPerfil } from './PassoPerfil';
 import {
-  dadosParaRpc, errosDoPasso, RESPOSTAS_INICIAIS, tiposPermitidos,
+  dadosParaRpc, errosDoPasso, passosDoTipo, RESPOSTAS_INICIAIS, tiposPermitidos,
   type ErrosDoPasso, type RespostasDoOnboarding,
 } from './tipos';
 
 interface OnboardingFlowProps {
   onComplete: (corpo: CorpoDoOnboarding) => Promise<void>;
 }
-
-const TOTAL_DE_PASSOS = 3;
 
 // Rascunho do onboarding em localStorage para sobreviver a fechar/abrir a aba.
 const DRAFT_KEY = 'financy-onboarding-draft';
@@ -65,8 +63,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
   const tipos = tiposPermitidos(ativa ? plano : null);
   const tipo = tipos.length === 1 ? tipos[0] : salvas.tipo;
   const respostas = { ...salvas, tipo };
-  const ultimoPasso = tipo === 'business' ? 2 : TOTAL_DE_PASSOS;
-  const passo = Math.min(passoSalvo, ultimoPasso);
+  const totalDePassos = passosDoTipo(tipo).length;
+  const passo = Math.min(passoSalvo, totalDePassos);
 
   // WhatsApp opcional: só o "+55" do campo vazio não conta.
   const telefone = respostas.whatsapp.length > 3 ? validateAndNormalizePhone(respostas.whatsapp) : null;
@@ -139,7 +137,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
     setSalvando(true);
     try {
       if (passo === 1 && e164 && (await telefoneJaUsado())) return;
-      if (passo < ultimoPasso) return irPara(passo + 1);
+      if (passo < totalDePassos) return irPara(passo + 1);
       await concluir();
     } catch (error) {
       console.error('Erro ao completar onboarding:', error);
@@ -162,10 +160,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
         <div className="flex items-center justify-between mb-3">
           <img src={financyLogo} alt="Financy" className="h-8 sm:h-10 object-contain" />
           <span aria-live="polite" className="text-xs sm:text-sm font-medium text-muted-foreground">
-            Etapa {passo} de {TOTAL_DE_PASSOS}
+            Etapa {passo} de {totalDePassos}
           </span>
         </div>
-        <Progress value={(passo / TOTAL_DE_PASSOS) * 100} aria-label="Progresso do cadastro" className="h-1.5" />
+        <Progress value={(passo / totalDePassos) * 100} aria-label="Progresso do cadastro" className="h-1.5" />
       </header>
 
       <main className="flex-1 w-full px-4 sm:px-6 py-4 sm:py-8 max-w-3xl mx-auto">
@@ -203,8 +201,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                   </Button>
                 )}
                 <Button type="submit" disabled={salvando} className="h-11 ml-auto min-w-[160px] sm:min-w-[180px]">
-                  {passo < ultimoPasso ? 'Continuar' : salvando ? 'Finalizando...' : 'Começar a usar'}
-                  {passo < ultimoPasso && <ChevronRight className="w-4 h-4 ml-1" />}
+                  {passo < totalDePassos ? 'Continuar' : salvando ? 'Finalizando...' : 'Começar a usar'}
+                  {passo < totalDePassos && <ChevronRight className="w-4 h-4 ml-1" />}
                 </Button>
               </div>
             </form>

@@ -69,6 +69,11 @@ export function tiposPermitidos(plano: Plano | null): TipoDePerfil[] {
   return plano && plano.limites.max_empresas === 0 ? ['personal'] : ['personal', 'business'];
 }
 
+/** Passos do fluxo: a empresa termina no 2 (o objetivo é só do perfil pessoal). */
+export function passosDoTipo(tipo: TipoDePerfil | ''): number[] {
+  return tipo === 'business' ? [1, 2] : [1, 2, 3];
+}
+
 function diaValido(texto: string): boolean {
   const dia = Number(texto.trim());
   return /^\d{1,2}$/.test(texto.trim()) && dia >= 1 && dia <= 31;
