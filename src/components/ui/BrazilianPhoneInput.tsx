@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils';
 import { validateAndNormalizePhone, formatPhoneForDisplay } from '@/shared/lib/evolutionPhoneValidation';
 
 interface BrazilianPhoneInputProps {
+  /** Liga o campo a um <label htmlFor> de fora. */
+  id?: string;
   value: string;
   onChange: (formatted: string, isValid: boolean, normalized: string) => void;
   placeholder?: string;
@@ -23,6 +25,7 @@ interface BrazilianPhoneInputProps {
 }
 
 export const BrazilianPhoneInput: React.FC<BrazilianPhoneInputProps> = ({
+  id,
   value,
   onChange,
   placeholder = 'Digite seu número',
@@ -165,6 +168,8 @@ export const BrazilianPhoneInput: React.FC<BrazilianPhoneInputProps> = ({
         </div>
         
         <Input
+          id={id}
+          aria-invalid={!!externalError}
           type="tel"
           value={inputValue}
           onChange={handleChange}

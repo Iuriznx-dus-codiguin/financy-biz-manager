@@ -46,6 +46,19 @@ export function sessaoFalsa() {
   };
 }
 
+/** Rascunho do onboarding (localStorage) já no passo pedido, para as capturas com CAPTURAS_ONBOARDING. */
+export function rascunhoDoOnboarding(passo, perfil) {
+  return {
+    versao: 2,
+    passo,
+    respostas: {
+      tipo: perfil, nomePreferido: 'Ana', nomeEmpresa: 'Ateliê Exemplo', whatsapp: '', aceitouTermos: true, saldo: '2.500,00',
+      temCartao: true, cartao: { nome: 'Cartão Roxinho', limite: '6.000,00', diaFechamento: '10', diaVencimento: '17' },
+      objetivo: { titulo: 'Reserva de emergência', valor: '6.000,00', prazo: '1-ano' },
+    },
+  };
+}
+
 /**
  * `perfil` escolhe qual perfil é o atual (o padrão do app): 'business' (Ateliê Exemplo) ou 'personal' (Pessoal).
  * Contas, lançamentos e transferências pertencem ao perfil escolhido, então cada um mostra os mesmos dados no seu modo.

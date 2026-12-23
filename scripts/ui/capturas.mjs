@@ -3,13 +3,15 @@
 // Opcional: CAPTURAS_CLIQUE="Importar extrato" clica no botão com esse nome (regex, sem diferenciar maiúsculas) antes de capturar,
 // para fotografar diálogos; o arquivo ganha o sufixo -clique.
 // Opcional: CAPTURAS_PERFIL=personal|business escolhe o perfil atual das fixtures (padrão: business); o arquivo ganha o sufixo -<perfil>.
+// Opcional: CAPTURAS_ONBOARDING=1|2|3 responde sem onboarding_data e abre o onboarding nesse passo (rascunho preenchido, do tipo
+// de CAPTURAS_PERFIL); o arquivo ganha o sufixo -passo<n>.
 // Saída: $CAPTURAS_DIR (padrão /tmp/financy-capturas)/<rota>-<claro|escuro>-<desktop|celular>.png
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHAVE_SESSAO, SUPABASE_URL, criarFixtures, sessaoFalsa } from './fixtures.mjs';
+import { CHAVE_SESSAO, SUPABASE_URL, criarFixtures, rascunhoDoOnboarding, sessaoFalsa } from './fixtures.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
@@ -25,6 +27,8 @@ if (process.env.CAPTURAS_PERFIL && !['personal', 'business'].includes(process.en
 }
 const perfilDados = process.env.CAPTURAS_PERFIL === 'personal' ? 'personal' : 'business';
 const sufixoPerfil = process.env.CAPTURAS_PERFIL ? `-${perfilDados}` : '';
+const passoDoOnboarding = Number(process.env.CAPTURAS_ONBOARDING || 0);
+const sufixoPasso = passoDoOnboarding ? `-passo${passoDoOnboarding}` : '';
 const rotas = process.argv.slice(2).length ? process.argv.slice(2) : ['/contas'];
 
 if (!existsSync(join(raiz, 'dist/index.html'))) {
@@ -35,6 +39,8 @@ mkdirSync(saida, { recursive: true });
 
 const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const { tabelas, rpcs } = criarFixtures(hoje, perfilDados);
+if (passoDoOnboarding) tabelas.onboarding_data = [];
+const rascunho = passoDoOnboarding ? JSON.stringify(rascunhoDoOnboarding(passoDoOnboarding, perfilDados)) : null;
 const naoSimuladas = new Set();
 
 const CORS = {
@@ -128,11 +134,12 @@ try {
     for (const [temaNome, tema] of temas) {
       for (const perfil of perfis) {
         const contexto = await navegador.newContext({ ...perfil.opcoes, colorScheme: tema, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo' });
-        await contexto.addInitScript(([chave, sessao, t]) => {
+        await contexto.addInitScript(([chave, sessao, t, r]) => {
+          if (r) localStorage.setItem('financy-onboarding-draft', r);
           localStorage.setItem(chave, JSON.stringify(sessao));
           localStorage.setItem('financy-ui-theme', t);
           localStorage.setItem('financy-general-tour-done', '1');
-        }, [CHAVE_SESSAO, sessaoFalsa(), tema]);
+        }, [CHAVE_SESSAO, sessaoFalsa(), tema, rascunho]);
         await simularSupabase(contexto);
         const pagina = await contexto.newPage();
         pagina.on('pageerror', (e) => console.warn(`  erro na página: ${e.message}`));
@@ -145,7 +152,7 @@ try {
           await pagina.waitForTimeout(800);
         }
         const larguraExtra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        const arquivo = join(saida, `${rota.replace(/^\//, '').replace(/\//g, '-') || 'inicio'}-${temaNome}-${perfil.nome}${sufixoPerfil}${clique ? '-clique' : ''}.png`);
+        const arquivo = join(saida, `${rota.replace(/^\//, '').replace(/\//g, '-') || 'inicio'}-${temaNome}-${perfil.nome}${sufixoPerfil}${sufixoPasso}${clique ? '-clique' : ''}.png`);
         await pagina.screenshot({ path: arquivo, fullPage: true });
         console.log(`${arquivo}${larguraExtra > 0 ? `  (ATENÇÃO: rolagem horizontal de ${larguraExtra}px)` : ''}`);
         await contexto.close();

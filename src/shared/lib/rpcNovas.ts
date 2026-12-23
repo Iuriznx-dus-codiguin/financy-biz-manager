@@ -4,10 +4,28 @@ import type { PostgrestError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
 
+/** Corpo de concluir_onboarding (20261222120200). Objetivo só no perfil pessoal; cartão só quando marcado. */
+export type CorpoDoOnboarding = {
+  user_type: 'pessoal' | 'empresarial';
+  nome_preferido: string | null;
+  nome_empresa: string | null;
+  termos_aceitos: boolean;
+  /** E.164. */
+  whatsapp: string | null;
+  /** Saldo de hoje da conta principal, em reais. */
+  saldo_conta: number | null;
+  cartao?: { nome: string; limite: number; dia_fechamento: number; dia_vencimento: number };
+  meta_financeira?: string;
+  valor_meta?: number;
+  prazo_meta?: string;
+  /** Data-alvo do objetivo (AAAA-MM-DD). */
+  prazo?: string;
+};
+
 interface RpcsNovas {
   excluir_dashboard: { args: { p_dashboard_id: string }; retorno: null };
   apagar_meus_dados: { args: Record<string, never>; retorno: null };
-  concluir_onboarding: { args: { p_dados: Json }; retorno: { dashboard_id: string | null; ja_concluido: boolean } };
+  concluir_onboarding: { args: { p_dados: CorpoDoOnboarding }; retorno: { dashboard_id: string | null; ja_concluido: boolean } };
   // Migrações de 2026-12-17 (contas, cartão e importação).
   criar_compra_parcelada: {
     args: {

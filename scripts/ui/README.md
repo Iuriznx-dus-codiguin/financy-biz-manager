@@ -20,6 +20,10 @@ rm -rf dist                                    # dist/ não é versionado
   (padrão `business`, "Ateliê Exemplo"; `personal` é "Pessoal"). Contas, lançamentos e transferências pertencem ao perfil
   escolhido, então os dois modos mostram os mesmos dados com o menu de cada um. Com a variável definida, o arquivo ganha
   o sufixo `-personal` ou `-business`; para fotografar os dois, rode duas vezes.
+- **Onboarding:** `CAPTURAS_ONBOARDING=1 CAPTURAS_PERFIL=personal node scripts/ui/capturas.mjs /dashboard` responde sem
+  `onboarding_data` (o app mostra o onboarding) e abre no passo 1, 2 ou 3 com um rascunho preenchido
+  (`rascunhoDoOnboarding` em `fixtures.mjs`); o arquivo ganha o sufixo `-passo<n>`. Com `CAPTURAS_CLIQUE="Continuar"`
+  dá para ver o passo seguinte ou os erros dos campos.
 - **Porta:** `CAPTURAS_PORTA` (padrão 4173). O preview sobe em `127.0.0.1` (o bloco `server` do `vite.config.ts` usa `::`,
   que não existe em alguns ambientes).
 - **Playwright:** precisa estar instalado (`require('playwright')`) com o Chromium; o script não instala nada.
