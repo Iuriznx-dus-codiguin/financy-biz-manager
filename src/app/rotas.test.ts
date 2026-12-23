@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BARRA_INFERIOR, BUSINESS_ONLY_SECTIONS, MENU_CONTA, MENU_ITEMS, MENU_POR_MODO, SECTION_TO_ROUTE,
-  itensDaBarra, itensDaConta, itensDoMenu, rotuloDoMenu,
+  isSectionAllowedWhenBlocked, itensDaBarra, itensDaConta, itensDoMenu, rotuloDoMenu,
 } from './rotas';
 
 const ids = (itens: { id: string }[]) => itens.map((i) => i.id);
@@ -51,5 +51,23 @@ describe('barra inferior', () => {
       for (const id of BARRA_INFERIOR[modo]) expect(MENU_POR_MODO[modo]).toContain(id);
       expect(ids(itensDaBarra(modo))).toEqual(BARRA_INFERIOR[modo]);
     }
+  });
+});
+
+describe('orçamento', () => {
+  it('entra no menu pessoal depois de contas, com rota própria', () => {
+    expect(MENU_POR_MODO.personal[MENU_POR_MODO.personal.indexOf('contas') + 1]).toBe('orcamento');
+    expect(SECTION_TO_ROUTE.orcamento).toBe('/orcamento');
+    expect(MENU_ITEMS.find((i) => i.id === 'orcamento')?.label).toBe('Orçamento');
+  });
+
+  it('está na barra inferior pessoal e a empresarial não muda', () => {
+    expect(BARRA_INFERIOR.personal).toEqual(['painel', 'lancamentos', 'orcamento']);
+    expect(BARRA_INFERIOR.business).toEqual(['painel', 'lancamentos', 'contas']);
+    expect(MENU_POR_MODO.business).not.toContain('orcamento');
+  });
+
+  it('fica bloqueado sem assinatura ativa', () => {
+    expect(isSectionAllowedWhenBlocked('orcamento')).toBe(false);
   });
 });

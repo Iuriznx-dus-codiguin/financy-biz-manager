@@ -18,6 +18,7 @@ export const SECTION_TO_ROUTE: Record<string, string> = {
   'painel': '/dashboard',
   'lancamentos': '/lancamentos',
   'contas': '/contas',
+  'orcamento': '/orcamento',
   'categorias': '/categorias',
   'impostos': '/impostos',
   'equipe': '/equipe',
@@ -47,6 +48,7 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: 'painel', label: 'Início', businessOnly: false },
   { id: 'lancamentos', label: 'Lançamentos', businessOnly: false },
   { id: 'contas', label: 'Contas e cartões', businessOnly: false },
+  { id: 'orcamento', label: 'Orçamento', businessOnly: false },
   { id: 'categorias', label: 'Categorias', businessOnly: false },
   { id: 'impostos', label: 'Impostos e Taxas', labelPessoal: 'Contas e Compromissos', businessOnly: false },
   { id: 'equipe', label: 'Equipe', businessOnly: true },
@@ -65,7 +67,7 @@ export type Modo = 'personal' | 'business';
 
 /** Itens do menu principal de cada modo (ids de MENU_ITEMS, na ordem). As fases 2 e 3 trocam as listas pelas finais do spec. */
 export const MENU_POR_MODO: Record<Modo, string[]> = {
-  personal: ['painel', 'lancamentos', 'contas', 'categorias', 'impostos', 'metas', 'relatorios', 'agentes-ia'],
+  personal: ['painel', 'lancamentos', 'contas', 'orcamento', 'categorias', 'impostos', 'metas', 'relatorios', 'agentes-ia'],
   business: ['painel', 'lancamentos', 'contas', 'categorias', 'impostos', 'equipe', 'metas', 'relatorios', 'fechamento', 'agentes-ia'],
 };
 
@@ -74,7 +76,7 @@ export const MENU_CONTA: string[] = ['assinatura', 'configuracoes', 'ajuda', 'su
 
 /** Os 3 itens da barra inferior do celular, além de "+ Lançar" (entre o 2º e o 3º) e "Mais". */
 export const BARRA_INFERIOR: Record<Modo, [string, string, string]> = {
-  personal: ['painel', 'lancamentos', 'contas'],
+  personal: ['painel', 'lancamentos', 'orcamento'],
   business: ['painel', 'lancamentos', 'contas'],
 };
 

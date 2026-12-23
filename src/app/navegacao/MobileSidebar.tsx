@@ -18,7 +18,7 @@ import financyLogoDark from '@/assets/financy-logo-new-dark.png';
 // Agrupamento semântico
 const MENU_GROUPS = [
   { label: 'Principal', ids: ['painel'] },
-  { label: 'Financeiro', ids: ['lancamentos', 'contas', 'categorias', 'impostos'] },
+  { label: 'Financeiro', ids: ['lancamentos', 'contas', 'orcamento', 'categorias', 'impostos'] },
   { label: 'Gestão', ids: ['equipe', 'metas', 'relatorios', 'fechamento'] },
   { label: 'Ferramentas', ids: ['agentes-ia'] },
   { label: 'Conta', ids: MENU_CONTA },

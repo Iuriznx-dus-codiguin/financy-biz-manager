@@ -102,6 +102,31 @@ export function criarFixtures(hoje, perfil = 'business') {
     })),
   ];
 
+  // Três meses de histórico (para as sugestões do orçamento) e gastos do mês corrente, inclusive numa personalizada.
+  for (const atras of [-3, -2, -1]) {
+    const comp = primeiroDoMes(hoje, atras);
+    receitas.push(receita({ descricao: 'Salário', valor: 3200, data: dia(comp, 4), conta_id: CONTA.principal, categoria: 'salario' }));
+    despesas.push(...[
+      ['Supermercado', 390 + atras * 15, 'alimentacao'],
+      ['Combustível', 180, 'transporte'],
+      ['Condomínio', 450, 'moradia'],
+      ['Cinema e passeios', 160, 'lazer'],
+    ].map(([descricao, valor, categoria]) => despesa({ descricao, valor, categoria, data: dia(comp, 9), conta_id: CONTA.principal })));
+  }
+  despesas.push(
+    despesa({ descricao: 'Condomínio', valor: 450, data: dia(esteMes, 4), conta_id: CONTA.principal, categoria: 'moradia' }),
+    despesa({ descricao: 'Ração e banho', valor: 130, data: dia(esteMes, 6), conta_id: CONTA.principal, categoria_personalizada: 'Pets' }),
+  );
+  const orcamento = (n, categoria, valor_mensal) => ({
+    id: `0c000000-0000-4000-8000-00000000000${n}`, user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, categoria, categoria_personalizada: '', valor_mensal,
+  });
+  // Um dentro do limite, um em atenção e um estourado.
+  const orcamentos = [orcamento(1, 'moradia', 1200), orcamento(2, 'alimentacao', 430), orcamento(3, 'transporte', 200)];
+  const categorias_personalizadas = [{
+    id: 'ca000000-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, nome: 'Pets', tipo: 'despesa',
+    cor: '#16a34a', icone: 'folder', ativo: true, created_at: agora, updated_at: agora,
+  }];
+
   const transferencias = [
     { id: 'aaaaaaaa-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, conta_origem_id: CONTA.principal, conta_destino_id: CONTA.poupanca, valor: 1000, data: dia(hoje, -6), descricao: 'Reserva do mês', tipo: 'transferencia' },
     { id: 'aaaaaaaa-0000-4000-8000-000000000002', user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, conta_origem_id: CONTA.principal, conta_destino_id: CONTA.cartao, valor: 200, data: dia(hoje, -3), descricao: 'Pagamento de fatura', tipo: 'pagamento_fatura' },
@@ -140,7 +165,7 @@ export function criarFixtures(hoje, perfil = 'business') {
       termos_aceitos: true, created_at: agora,
     }],
     payment_notifications: [], section_tutorials: [`${perfil}:lancamentos`, `${perfil}:dashboard`].map((n) => ({ section_name: n, user_id: USUARIO_ID })), impostos: [], metas: [], equipe_membros: [],
-    contas_financeiras, transferencias, transacoes_externas, receitas, despesas, categorias_personalizadas: [],
+    contas_financeiras, transferencias, transacoes_externas, receitas, despesas, categorias_personalizadas, orcamentos,
   };
 
   const rpcs = { ensure_user_has_subscription: null, processar_transacoes_recorrentes_usuario: null, pagar_fatura: 'dddddddd-0000-4000-8000-000000000001' };
