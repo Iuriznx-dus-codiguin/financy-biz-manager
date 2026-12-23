@@ -5,7 +5,7 @@
  * Com validação em tempo real e feedback visual
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Phone, CheckCircle2, AlertCircle, Info } from 'lucide-react';
@@ -24,6 +24,20 @@ interface BrazilianPhoneInputProps {
   showValidationFeedback?: boolean;
 }
 
+/** Só o "+55" do campo vazio não conta como número. */
+const temNumero = (valor: string) => valor.trim().length > 3;
+
+function estadoDaValidacao(valor: string) {
+  if (!temNumero(valor)) return null;
+  const result = validateAndNormalizePhone(valor);
+  if (!result.isValid) {
+    return { isValid: false, message: result.error || 'Número inválido', variant: 'error' as const };
+  }
+  // Variante conforme correções e avisos
+  const aviso = result.warning || result.corrections.map(c => c.message).join(' • ');
+  return { isValid: true, message: aviso || 'Número válido', variant: aviso ? 'warning' as const : 'success' as const };
+}
+
 export const BrazilianPhoneInput: React.FC<BrazilianPhoneInputProps> = ({
   id,
   value,
@@ -35,12 +49,6 @@ export const BrazilianPhoneInput: React.FC<BrazilianPhoneInputProps> = ({
   showValidationFeedback = true
 }) => {
   const [inputValue, setInputValue] = useState(value || '+55');
-  const [validationState, setValidationState] = useState<{
-    isValid: boolean;
-    message?: string;
-    variant?: 'success' | 'warning' | 'error';
-  }>({ isValid: false });
-
   useEffect(() => {
     // Se o valor estiver vazio, sempre inicializar com +55
     setInputValue(value || '+55');
@@ -66,43 +74,11 @@ export const BrazilianPhoneInput: React.FC<BrazilianPhoneInputProps> = ({
     setInputValue(rawValue);
 
     // Validar apenas se houver conteúdo suficiente (mais que apenas +55)
-    if (rawValue.trim().length <= 3) {
-      setValidationState({ isValid: false });
-      onChange(rawValue, false, '');
-      return;
-    }
-
-    // Executar validação
-    const result = validateAndNormalizePhone(rawValue);
-    
-    // Atualizar estado de validação
-    if (!result.isValid) {
-      setValidationState({
-        isValid: false,
-        message: result.error,
-        variant: 'error'
-      });
-      onChange(rawValue, false, '');
-    } else {
-      // Determinar variante baseado em correções e warnings
-      let variant: 'success' | 'warning' = 'success';
-      let message = '';
-      
-      if (result.warning) {
-        variant = 'warning';
-        message = result.warning;
-      } else if (result.corrections.length > 0) {
-        variant = 'warning';
-        message = result.corrections.map(c => c.message).join(' • ');
-      }
-      
-      setValidationState({
-        isValid: true,
-        message: message || 'Número válido',
-        variant
-      });
-      
+    const result = temNumero(rawValue) ? validateAndNormalizePhone(rawValue) : null;
+    if (result?.isValid) {
       onChange(rawValue, true, result.normalized!);
+    } else {
+      onChange(rawValue, false, '');
     }
   };
 
@@ -130,22 +106,32 @@ export const BrazilianPhoneInput: React.FC<BrazilianPhoneInputProps> = ({
     return formatInputMask(cleanDigits.slice(0, 11));
   };
 
+  // A validação sai do texto do campo, então vale também para o número que veio pronto (rascunho salvo).
+  const validationState = estadoDaValidacao(inputValue);
+  const mostrarValidacao = showValidationFeedback && !!validationState;
+  // Uma mensagem só: não repete o erro de fora, nem diz "Número válido" ao lado dele.
+  const mostrarMensagem = mostrarValidacao
+    && !(externalError && (validationState.variant === 'success' || validationState.message === externalError));
+  const temDescricao = mostrarMensagem || !!externalError;
+  const idGerado = useId();
+  const idDaMensagem = `${id ?? idGerado}-mensagem`;
+
   const getValidationIcon = () => {
-    if (!showValidationFeedback || inputValue.length < 5) return null;
+    if (!mostrarValidacao) return null;
     
     if (validationState.isValid) {
       return validationState.variant === 'warning' ? (
-        <Info className="h-4 w-4 text-warning" />
+        <Info aria-hidden className="h-4 w-4 text-warning" />
       ) : (
-        <CheckCircle2 className="h-4 w-4 text-success" />
+        <CheckCircle2 aria-hidden className="h-4 w-4 text-success" />
       );
     }
     
-    return <AlertCircle className="h-4 w-4 text-destructive" />;
+    return <AlertCircle aria-hidden className="h-4 w-4 text-destructive" />;
   };
 
   const getValidationColor = () => {
-    if (!showValidationFeedback || inputValue.length < 5) return '';
+    if (!mostrarValidacao) return '';
     
     if (validationState.isValid) {
       return validationState.variant === 'warning' ? 'border-warning' : 'border-success';
@@ -169,7 +155,8 @@ export const BrazilianPhoneInput: React.FC<BrazilianPhoneInputProps> = ({
         
         <Input
           id={id}
-          aria-invalid={!!externalError}
+          aria-invalid={!!externalError || (mostrarValidacao && !validationState.isValid)}
+          aria-describedby={temDescricao ? idDaMensagem : undefined}
           type="tel"
           value={inputValue}
           onChange={handleChange}
@@ -182,39 +169,41 @@ export const BrazilianPhoneInput: React.FC<BrazilianPhoneInputProps> = ({
           maxLength={15}
         />
         
-        {showValidationFeedback && inputValue.length >= 5 && (
+        {mostrarValidacao && (
           <div className="absolute right-3 top-1/2 -translate-y-1/2">
             {getValidationIcon()}
           </div>
         )}
       </div>
       
-      {/* Mensagens de validação */}
-      {showValidationFeedback && validationState.message && inputValue.length >= 5 && (
-        <div className={cn(
-          'flex items-start gap-2 text-xs rounded-md p-2',
-          validationState.variant === 'error' && 'bg-destructive/10 text-destructive',
-          validationState.variant === 'warning' && 'bg-warning/10 text-warning',
-          validationState.variant === 'success' && 'bg-success/10 text-success'
-        )}>
-          <div className="mt-0.5">
-            {validationState.variant === 'error' && <AlertCircle className="h-3 w-3" />}
-            {validationState.variant === 'warning' && <Info className="h-3 w-3" />}
-            {validationState.variant === 'success' && <CheckCircle2 className="h-3 w-3" />}
+      {/* Mensagens ligadas ao campo. A região existe sempre, para o aria-live anunciar o que entrar nela. */}
+      <div id={idDaMensagem} aria-live="polite" className="space-y-2 empty:!mt-0">
+        {mostrarMensagem && (
+          <div className={cn(
+            'flex items-start gap-2 text-xs rounded-md p-2',
+            validationState.variant === 'error' && 'bg-destructive/10 text-destructive',
+            validationState.variant === 'warning' && 'bg-warning/10 text-warning',
+            validationState.variant === 'success' && 'bg-success/10 text-success'
+          )}>
+            <div aria-hidden className="mt-0.5">
+              {validationState.variant === 'error' && <AlertCircle className="h-3 w-3" />}
+              {validationState.variant === 'warning' && <Info className="h-3 w-3" />}
+              {validationState.variant === 'success' && <CheckCircle2 className="h-3 w-3" />}
+            </div>
+            <p className="flex-1">{validationState.message}</p>
           </div>
-          <p className="flex-1">{validationState.message}</p>
-        </div>
-      )}
-      
-      {externalError && (
-        <div className="flex items-start gap-2 text-xs text-destructive bg-destructive/10 rounded-md p-2">
-          <AlertCircle className="h-3 w-3 mt-0.5" />
-          <p className="flex-1">{externalError}</p>
-        </div>
-      )}
+        )}
+        
+        {externalError && (
+          <div className="flex items-start gap-2 text-xs text-destructive bg-destructive/10 rounded-md p-2">
+            <AlertCircle aria-hidden className="h-3 w-3 mt-0.5" />
+            <p className="flex-1">{externalError}</p>
+          </div>
+        )}
+      </div>
       
       {/* Informação sobre o formato */}
-      {!validationState.message && !externalError && inputValue.length === 0 && (
+      {!externalError && inputValue.length === 0 && (
         <p className="text-xs text-muted-foreground flex items-center gap-1">
           <Info className="h-3 w-3" />
           Formato: (DD) 9XXXX-XXXX

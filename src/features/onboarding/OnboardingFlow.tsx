@@ -70,10 +70,6 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
   const telefone = respostas.whatsapp.length > 3 ? validateAndNormalizePhone(respostas.whatsapp) : null;
   const e164 = telefone?.isValid ? telefone.normalized! : '';
   const correcoes = telefone?.isValid ? telefone.corrections : [];
-  const erroDoTelefone = telefoneEmUso ?? (telefone && !telefone.isValid ? telefone.error || 'Número inválido' : undefined);
-  const avisoDoTelefone = telefone?.isValid
-    ? correcoes.map((c) => c.message).join('\n') || telefone.warning
-    : undefined;
 
   useEffect(() => {
     try {
@@ -184,8 +180,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                       mudar={mudar}
                       erros={erros}
                       tipos={tipos}
-                      erroDoTelefone={erroDoTelefone}
-                      avisoDoTelefone={avisoDoTelefone}
+                      erroDoTelefone={telefoneEmUso ?? undefined}
                     />
                   )}
                   {passo === 2 && <PassoDinheiro respostas={respostas} mudar={mudar} erros={erros} />}

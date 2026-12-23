@@ -18,11 +18,11 @@ interface Props {
   mudar: (parte: Partial<RespostasDoOnboarding>) => void;
   erros: ErrosDoPasso;
   tipos: TipoDePerfil[];
+  /** Só o que o campo não sabe sozinho (número já usado): o formato ele mesmo valida e mostra. */
   erroDoTelefone?: string;
-  avisoDoTelefone?: string;
 }
 
-export function PassoPerfil({ respostas, mudar, erros, tipos, erroDoTelefone, avisoDoTelefone }: Props) {
+export function PassoPerfil({ respostas, mudar, erros, tipos, erroDoTelefone }: Props) {
   const empresa = respostas.tipo === 'business';
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -92,11 +92,6 @@ export function PassoPerfil({ respostas, mudar, erros, tipos, erroDoTelefone, av
             error={erroDoTelefone}
             showValidationFeedback={respostas.whatsapp.length > 3}
           />
-          {avisoDoTelefone && (
-            <p className="whitespace-pre-line text-xs text-warning bg-warning/10 border border-warning/20 rounded-md p-2">
-              {avisoDoTelefone}
-            </p>
-          )}
           <p className="text-xs text-muted-foreground">Receba insights e alertas via WhatsApp. Você pode adicionar depois.</p>
         </div>
 
