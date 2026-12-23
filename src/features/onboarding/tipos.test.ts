@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planoPorId } from '@/features/assinatura/regras';
-import { dadosParaRpc, errosDoPasso, passosDoTipo, RESPOSTAS_INICIAIS, tiposPermitidos, type RespostasDoOnboarding } from './tipos';
+import { dadosParaRpc, errosDoPasso, passosDoTipo, primeiraFalha, RESPOSTAS_INICIAIS, tiposPermitidos, type RespostasDoOnboarding } from './tipos';
 
 const HOJE = '2026-12-31';
 const pessoal: RespostasDoOnboarding = {
@@ -88,5 +88,26 @@ describe('errosDoPasso', () => {
     expect(errosDoPasso(3, pessoal)).toEqual({});
     expect(errosDoPasso(3, { ...pessoal, objetivo: { titulo: 'Viagem', valor: '', prazo: '1-ano' } })).toHaveProperty('objetivoValor');
     expect(errosDoPasso(3, { ...pessoal, objetivo: { titulo: '', valor: '100', prazo: '1-ano' } })).toHaveProperty('objetivoTitulo');
+  });
+});
+
+describe('primeiraFalha', () => {
+  it('rascunho com o nome vazio não conclui: volta ao passo 1 e aponta o campo', () => {
+    const r = { ...pessoal, nomePreferido: '  ' };
+    expect(primeiraFalha(passosDoTipo('personal'), r, true)).toMatchObject({ passo: 1, campo: 'nome' });
+  });
+  it('WhatsApp inválido também volta ao passo 1', () => {
+    expect(primeiraFalha(passosDoTipo('personal'), pessoal, false)).toMatchObject({ passo: 1, campo: 'whatsapp', erros: {} });
+  });
+  it('aponta o passo do meio', () => {
+    expect(primeiraFalha(passosDoTipo('personal'), { ...pessoal, temCartao: true }, true))
+      .toMatchObject({ passo: 2, campo: 'cartaoNome' });
+  });
+  it('tudo certo (ou objetivo de um rascunho em empresa) não falha', () => {
+    expect(primeiraFalha(passosDoTipo('personal'), pessoal, true)).toBeNull();
+    const empresa: RespostasDoOnboarding = {
+      ...pessoal, tipo: 'business', objetivo: { titulo: 'x', valor: '', prazo: '1-ano' },
+    };
+    expect(primeiraFalha(passosDoTipo('business'), empresa, true)).toBeNull();
   });
 });

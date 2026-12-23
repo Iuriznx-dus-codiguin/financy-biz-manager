@@ -12,7 +12,7 @@ import { useDashboard } from '@/features/dashboards/useDashboard';
 import { paraRegraCategorizada } from '@/features/financeiro/modelo';
 import { useResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
 import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
-import { nomeDoMes, textoDoSaldo } from '@/features/orcamento/apresentacao';
+import { falhaDoOrcamento, nomeDoMes, textoDoSaldo } from '@/features/orcamento/apresentacao';
 import { BarraDoOrcamento } from '@/features/orcamento/BarraDoOrcamento';
 import { SeletorDeMes } from '@/features/orcamento/SeletorDeMes';
 import { useOrcamentos } from '@/features/orcamento/useOrcamentos';
@@ -40,7 +40,10 @@ export default function RelatoriosPessoais() {
   const regras = useMemo(() => lancamentos.map(paraRegraCategorizada), [lancamentos]);
   const gastos = useMemo(() => gastosPorCategoria(regras, mes, fimDoMes(mes)), [regras, mes]);
   const evolucao = useMemo(() => evolucaoMensal(regras, mes, meses), [regras, mes, meses]);
-  const orcado = useMemo(() => resumoDoOrcamento(orcamentosQ.data ?? [], regras, mes), [orcamentosQ.data, regras, mes]);
+  // Falha ao ler os orçamentos afeta só o cartão do orçado: os outros e a exportação seguem sem ele.
+  const orcamentos = orcamentosQ.error ? undefined : orcamentosQ.data;
+  const erroDoOrcado = falhaDoOrcamento(orcamentosQ.error);
+  const orcado = useMemo(() => resumoDoOrcamento(orcamentos ?? [], regras, mes), [orcamentos, regras, mes]);
   const nomeDe = (c: { categoria: string; categoria_personalizada: string | null }) =>
     nomeDaCategoria('personal', 'despesa', c.categoria, c.categoria_personalizada);
 
@@ -62,15 +65,14 @@ export default function RelatoriosPessoais() {
     );
   }
 
-  const falha = orcamentosQ.error ?? erro;
-  if (falha) {
+  if (erro) {
     return (
       <div className="space-y-4">
         {titulo}
         <Card>
           <CardContent className="space-y-3 p-6" role="alert">
             <p className="font-medium text-red-600 dark:text-red-400">Não foi possível carregar os relatórios.</p>
-            <p className="text-sm text-muted-foreground">{falha.message}</p>
+            <p className="text-sm text-muted-foreground">{erro.message}</p>
             <Button className="h-11 sm:h-10" onClick={() => { tentarNovamente(); void orcamentosQ.refetch(); }}>Tentar novamente</Button>
           </CardContent>
         </Card>
@@ -199,7 +201,13 @@ export default function RelatoriosPessoais() {
             <h2 className="font-display text-lg font-semibold">Orçado × realizado</h2>
             <p className="text-sm text-muted-foreground">Limites atuais e despesas pagas e pendentes de {nomeDoMes(mes)}.</p>
           </div>
-          {orcado.itens.length === 0 ? (
+          {erroDoOrcado ? (
+            <div className="space-y-3" role="alert">
+              <p className="font-medium text-red-600 dark:text-red-400">Não foi possível carregar o orçamento.</p>
+              <p className="text-sm text-muted-foreground">{erroDoOrcado}</p>
+              <Button variant="outline" className="h-11 sm:h-10" onClick={() => void orcamentosQ.refetch()}>Tentar novamente</Button>
+            </div>
+          ) : orcado.itens.length === 0 ? (
             <Button asChild variant="outline" className="h-11 sm:h-10">
               <Link to="/orcamento">Definir orçamento</Link>
             </Button>

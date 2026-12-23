@@ -19,6 +19,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { apenasAUltima } from './apenasAUltima';
 import { dataLocal } from '@/shared/lib/datas';
 import { mensagemDeErro } from '@/shared/lib/erros';
 
@@ -45,12 +46,15 @@ const CATEGORIA_VAZIA = {
 
 /** Categorias personalizadas do perfil atual, como seção de Configurações (`/configuracoes#categorias`). */
 export function CategoriasSecao() {
-  const { categorias, loading, adicionarCategoria, atualizarCategoria, removerCategoria, contarUsoCategoria } = useCategoriasPersonalizadas();
+  const { categorias, loading, adicionarCategoria, atualizarCategoria, removerCategoria, contarUsoCategoria, temOrcamentoNaCategoria } = useCategoriasPersonalizadas();
   const { despesas, receitas } = useAppContext();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingCategoria, setEditingCategoria] = useState<CategoriaPersonalizada | null>(null);
   const [deletingCategoria, setDeletingCategoria] = useState<CategoriaPersonalizada | null>(null);
   const [deletingUsageCount, setDeletingUsageCount] = useState<number | null>(null);
+  const [deletingTemOrcamento, setDeletingTemOrcamento] = useState(false);
+  // Só a contagem da categoria aberta no diálogo vale: fechar ou abrir outra descarta a que ainda vai chegar.
+  const contagemDaRemocao = useRef(0);
   const [novaCategoria, setNovaCategoria] = useState(CATEGORIA_VAZIA);
   const { currentDashboard } = useDashboard();
   // Sem assinatura, Configurações continua aberta, mas o banco recusa a escrita: a lista fica só para leitura.
@@ -137,12 +141,27 @@ export function CategoriasSecao() {
     setIsDialogOpen(true);
   };
 
+  const fecharRemocao = () => {
+    contagemDaRemocao.current++;
+    setDeletingCategoria(null);
+    setDeletingUsageCount(null);
+  };
+
   const handleDelete = async (categoria: CategoriaPersonalizada) => {
+    const aindaAberta = apenasAUltima(contagemDaRemocao);
     setDeletingCategoria(categoria);
     setDeletingUsageCount(null);
+    setDeletingTemOrcamento(false);
     try {
-      setDeletingUsageCount(await contarUsoCategoria(categoria.nome));
+      const [uso, temOrcamento] = await Promise.all([
+        contarUsoCategoria(categoria.nome),
+        temOrcamentoNaCategoria(categoria),
+      ]);
+      if (!aindaAberta()) return;
+      setDeletingTemOrcamento(temOrcamento);
+      setDeletingUsageCount(uso);
     } catch (error) {
+      if (!aindaAberta()) return;
       // Sem saber o uso, a remoção não é oferecida.
       console.error('Erro ao contar uso de categoria:', error);
       setDeletingCategoria(null);
@@ -161,8 +180,7 @@ export function CategoriasSecao() {
       return;
     }
     await removerCategoria(deletingCategoria.id);
-    setDeletingCategoria(null);
-    setDeletingUsageCount(null);
+    fecharRemocao();
   };
 
   const getIcon = iconeDaCategoria;
@@ -275,11 +293,12 @@ export function CategoriasSecao() {
                 <Button
                   type="button"
                   variant="outline"
+                  className="min-h-11 sm:min-h-0"
                   onClick={() => aoMudarDialogo(false)}
                 >
                   Cancelar
                 </Button>
-                <Button type="submit">
+                <Button type="submit" className="min-h-11 sm:min-h-0">
                   {editingCategoria ? 'Atualizar' : 'Criar'}
                 </Button>
               </div>
@@ -407,7 +426,7 @@ export function CategoriasSecao() {
         )}
       </CardContent>
 
-      <AlertDialog open={!!deletingCategoria} onOpenChange={(open) => { if (!open) { setDeletingCategoria(null); setDeletingUsageCount(null); } }}>
+      <AlertDialog open={!!deletingCategoria} onOpenChange={(open) => { if (!open) fecharRemocao(); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remover categoria?</AlertDialogTitle>
@@ -423,16 +442,19 @@ export function CategoriasSecao() {
                 </span>
               )}
               {deletingUsageCount === 0 && (
-                <>Tem certeza que deseja remover a categoria "{deletingCategoria?.nome}"? Esta ação não pode ser desfeita.</>
+                <>
+                  Tem certeza que deseja remover a categoria "{deletingCategoria?.nome}"? Esta ação não pode ser desfeita.
+                  {deletingTemOrcamento && ' O limite de orçamento desta categoria também será removido.'}
+                </>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel className="min-h-11 sm:min-h-0">Cancelar</AlertDialogCancel>
             <AlertDialogAction
               onClick={confirmDelete}
               disabled={deletingUsageCount === null || (deletingUsageCount ?? 0) > 0}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:min-h-0"
             >
               Remover
             </AlertDialogAction>

@@ -115,6 +115,14 @@ function listarCategorias(itens: ItemOrcamento[], nomeDe: (item: ItemOrcamento) 
   return resto > 0 ? `${nomes} e mais ${resto}` : nomes;
 }
 
+/** Fim do título: no limite exato ninguém "passou"; misturando os dois casos, "chegou a 100%". */
+function verboDoEstouro(itens: ItemOrcamento[]): string {
+  const um = itens.length === 1;
+  if (itens.every((i) => i.restante === 0)) return `${um ? 'atingiu' : 'atingiram'} o orçamento`;
+  if (itens.every((i) => i.restante < 0)) return `${um ? 'passou' : 'passaram'} do orçamento`;
+  return `${um ? 'chegou' : 'chegaram'} a 100% do orçamento`;
+}
+
 /** No máximo um alerta de categorias estouradas e um de categorias em 80% ou mais. */
 export function alertasDeOrcamento(resumo: ResumoOrcamento, nomeDe: (item: ItemOrcamento) => string): Alerta[] {
   const alertas: Alerta[] = [];
@@ -126,7 +134,7 @@ export function alertasDeOrcamento(resumo: ResumoOrcamento, nomeDe: (item: ItemO
     const n = estourados.length;
     alertas.push({
       tipo: 'orcamento_estourado',
-      titulo: `${n} ${n === 1 ? 'categoria passou' : 'categorias passaram'} do orçamento`,
+      titulo: `${n} ${n === 1 ? 'categoria' : 'categorias'} ${verboDoEstouro(estourados)}`,
       detalhe: listarCategorias(estourados, nomeDe),
       quantidade: n,
       valor: somar(estourados, (i) => -i.restante),

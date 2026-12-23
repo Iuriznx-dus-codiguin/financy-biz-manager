@@ -129,7 +129,7 @@ export default function LancamentosPage() {
 
   const importar = async (linhas: Parameters<typeof lancamentosDaPlanilha>[0]) => {
     if (!currentDashboard || !user) return { inserted: 0, skipped: linhas.length };
-    const { validos, ignoradas } = lancamentosDaPlanilha(linhas, currentDashboard.id, filtro.tipo);
+    const { validos, ignoradas } = lancamentosDaPlanilha(linhas, currentDashboard.id, filtro.tipo, { perfil, personalizadas });
     let inseridos = 0;
     let puladas = ignoradas;
     let motivo: string | undefined;

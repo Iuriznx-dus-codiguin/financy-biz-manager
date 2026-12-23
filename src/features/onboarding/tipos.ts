@@ -118,6 +118,21 @@ export function errosDoPasso(passo: number, r: RespostasDoOnboarding): ErrosDoPa
   return erros;
 }
 
+/**
+ * Primeiro passo com problema entre os informados, com o campo que recebe o foco; null se está tudo certo. O
+ * WhatsApp (passo 1) é validado na tela, que informa o resultado em `telefoneValido`.
+ */
+export function primeiraFalha(
+  passos: number[], r: RespostasDoOnboarding, telefoneValido: boolean,
+): { passo: number; erros: ErrosDoPasso; campo: string } | null {
+  for (const passo of passos) {
+    const erros = errosDoPasso(passo, r);
+    const campo = Object.keys(erros)[0] ?? (passo === 1 && !telefoneValido ? 'whatsapp' : undefined);
+    if (campo) return { passo, erros, campo };
+  }
+  return null;
+}
+
 /** Corpo de concluir_onboarding a partir de respostas já validadas. `whatsapp` vem normalizado (E.164) ou vazio. */
 export function dadosParaRpc(
   r: RespostasDoOnboarding,

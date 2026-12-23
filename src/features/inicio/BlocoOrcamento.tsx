@@ -72,7 +72,8 @@ export function BlocoOrcamento({ lancamentos, hoje }: { lancamentos: Lancamento[
                   <span className="font-medium">
                     {nomeDaCategoria(perfil, 'despesa', pior.categoria, pior.categoria_personalizada)} {pior.percentual}%
                   </span>
-                  {pior.nivel === 'estourado' ? ' · orçamento estourado' : ' · atenção, perto do limite'}
+                  {pior.nivel !== 'estourado' ? ' · atenção, perto do limite'
+                    : pior.restante === 0 ? ' · atingiu o limite' : ' · orçamento estourado'}
                 </span>
               </p>
             )}

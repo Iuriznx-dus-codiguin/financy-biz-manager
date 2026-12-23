@@ -23,14 +23,18 @@ const nomeDoArquivo = (dados: DadosRelatorio, extensao: 'pdf' | 'xlsx') => `rela
 
 export function montarAbas({ gastos, evolucao, orcado }: DadosRelatorio): SheetSpec[] {
   const aba = (name: string, cabecalho: string[], linhas: ValorCelula[][]): SheetSpec => ({ name, aoa: [cabecalho, ...linhas] });
-  return [
+  const abas = [
     aba('Gastos por categoria', ['Categoria', 'Valor', 'Percentual (%)'],
       gastos.map((g) => [nomeDoGasto(g), g.valor, g.percentual])),
     aba('Entradas x gastos', ['Mês', 'Entradas', 'Gastos', 'Sobrou'],
       evolucao.map((m) => [nomeDoMes(m.mes), m.receitas, m.despesas, m.resultado])),
-    aba('Orçado x realizado', ['Categoria', 'Orçado', 'Realizado', 'Percentual (%)'],
-      orcado.itens.map((i) => [nomeDoGasto(i), i.orcado, i.gasto, i.percentual])),
   ];
+  // Sem limite definido (ou sem conseguir lê-los), o arquivo não leva o orçado.
+  if (orcado.itens.length) {
+    abas.push(aba('Orçado x realizado', ['Categoria', 'Orçado', 'Realizado', 'Percentual (%)'],
+      orcado.itens.map((i) => [nomeDoGasto(i), i.orcado, i.gasto, i.percentual])));
+  }
+  return abas;
 }
 
 export async function exportarRelatorioPlanilha(dados: DadosRelatorio): Promise<void> {
@@ -98,9 +102,11 @@ export async function exportarRelatorioPdf(dados: DadosRelatorio): Promise<void>
   tabela('Entradas x gastos', ['Mês', 'Entradas', 'Gastos', 'Sobrou'],
     dados.evolucao.map((m) => [nomeDoMes(m.mes), formatarBRL(m.receitas), formatarBRL(m.despesas), formatarBRL(m.resultado)]),
     'Sem meses para mostrar.', 'Somente lançamentos pagos.');
-  tabela('Orçado x realizado', ['Categoria', 'Orçado', 'Realizado', 'Percentual'],
-    dados.orcado.itens.map((i) => [nomeDoGasto(i), formatarBRL(i.orcado), formatarBRL(i.gasto), porcento(i.percentual)]),
-    'Nenhum orçamento definido.', 'Realizado inclui despesas pagas e pendentes do mês.');
+  if (dados.orcado.itens.length) {
+    tabela('Orçado x realizado', ['Categoria', 'Orçado', 'Realizado', 'Percentual'],
+      dados.orcado.itens.map((i) => [nomeDoGasto(i), formatarBRL(i.orcado), formatarBRL(i.gasto), porcento(i.percentual)]),
+      '', 'Realizado inclui despesas pagas e pendentes do mês.');
+  }
 
   doc.save(nomeDoArquivo(dados, 'pdf'));
 }

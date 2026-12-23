@@ -4,6 +4,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/features/auth/useAuth';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { ehColunaAusente, ehTabelaAusente } from '@/shared/lib/erros';
+import { tabelaNova } from '@/shared/lib/tabelasNovas';
 
 type CategoriaPersonalizadaFromDB = {
   id: string;
@@ -191,6 +192,22 @@ export const useCategoriasPersonalizadas = () => {
     return (receitas.count || 0) + (despesas.count || 0);
   };
 
+  /**
+   * Se remover a categoria também apaga um limite de orçamento (gatilho no banco). Só serve para o aviso do
+   * diálogo: entrada não tem limite, outra categoria de gasto com o mesmo nome o mantém, e uma leitura que
+   * falha (ou tabela ainda ausente) não impede a remoção.
+   */
+  const temOrcamentoNaCategoria = async (categoria: CategoriaPersonalizada): Promise<boolean> => {
+    const outraComONome = categorias.some(
+      (c) => c.id !== categoria.id && c.nome === categoria.nome && c.tipo !== 'receita');
+    if (!dashboardId || categoria.tipo === 'receita' || outraComONome) return false;
+    const { count, error } = await tabelaNova('orcamentos')
+      .select('id', { count: 'exact', head: true })
+      .eq('dashboard_id', dashboardId)
+      .eq('categoria_personalizada', categoria.nome);
+    return !error && (count ?? 0) > 0;
+  };
+
   const removerCategoria = async (id: string) => {
     if (!user) return;
 
@@ -246,6 +263,7 @@ export const useCategoriasPersonalizadas = () => {
     atualizarCategoria,
     removerCategoria,
     contarUsoCategoria,
+    temOrcamentoNaCategoria,
     getCategoriasParaTipo,
     getCategoriasPorCor,
     refetch: fetchCategorias

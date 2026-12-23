@@ -134,6 +134,20 @@ describe('alertasDeOrcamento', () => {
     });
   });
 
+  it('em exatamente 100% diz que atingiu, não que passou', () => {
+    expect(alertasDeOrcamento(resumo([['a', 100, 100]]), nomeDe)[0]).toMatchObject({
+      tipo: 'orcamento_estourado', titulo: '1 categoria atingiu o orçamento', valor: 0,
+    });
+    expect(alertasDeOrcamento(resumo([['a', 100, 100], ['b', 50, 50]]), nomeDe)[0].titulo)
+      .toBe('2 categorias atingiram o orçamento');
+  });
+
+  it('com categorias no limite e acima dele, diz que chegaram a 100%', () => {
+    expect(alertasDeOrcamento(resumo([['a', 100, 100], ['b', 100, 130]]), nomeDe)[0]).toMatchObject({
+      titulo: '2 categorias chegaram a 100% do orçamento', valor: 30,
+    });
+  });
+
   it('usa o plural na atenção', () => {
     const [alerta] = alertasDeOrcamento(resumo([['a', 100, 90], ['b', 200, 170]]), nomeDe);
     expect(alerta).toMatchObject({

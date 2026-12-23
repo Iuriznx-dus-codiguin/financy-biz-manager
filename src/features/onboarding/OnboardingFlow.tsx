@@ -1,5 +1,5 @@
 // Onboarding em 3 passos: Seu perfil, Seu dinheiro hoje e Seu primeiro objetivo (a empresa tem só os dois primeiros).
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -19,7 +19,7 @@ import { PassoDinheiro } from './PassoDinheiro';
 import { PassoObjetivo } from './PassoObjetivo';
 import { PassoPerfil } from './PassoPerfil';
 import {
-  dadosParaRpc, errosDoPasso, passosDoTipo, RESPOSTAS_INICIAIS, tiposPermitidos,
+  dadosParaRpc, passosDoTipo, primeiraFalha, RESPOSTAS_INICIAIS, tiposPermitidos,
   type ErrosDoPasso, type RespostasDoOnboarding,
 } from './tipos';
 
@@ -58,6 +58,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
   const [erros, setErros] = useState<ErrosDoPasso>({});
   const [telefoneEmUso, setTelefoneEmUso] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // Campo a focar quando a etapa para onde se voltou terminar de montar (a anterior sai antes, animada).
+  const focoPendente = useRef<string | null>(null);
 
   // Com assinatura ativa, só os tipos que o plano permite (um rascunho de antes pode trazer o outro).
   const tipos = tiposPermitidos(ativa ? plano : null);
@@ -93,6 +95,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
 
   const focar = (id: string) => document.getElementById(id)?.focus();
 
+  const focarAoMontar = (etapa: HTMLDivElement | null) => {
+    const campo = focoPendente.current && etapa?.querySelector<HTMLElement>(`#${focoPendente.current}`);
+    if (!campo) return;
+    focoPendente.current = null;
+    campo.focus();
+  };
+
   const telefoneJaUsado = async () => {
     const { isDuplicate, error } = await checkPhoneDuplicate(e164);
     if (error) {
@@ -124,11 +133,15 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
 
   const enviar = async (evento: React.FormEvent) => {
     evento.preventDefault();
-    const encontrados = errosDoPasso(passo, respostas);
-    setErros(encontrados);
-    const primeiro = Object.keys(encontrados)[0];
-    if (primeiro) return focar(primeiro);
-    if (passo === 1 && telefone && !telefone.isValid) return focar('whatsapp');
+    // Antes de concluir, todas as etapas são conferidas de novo (o rascunho pode ter vindo direto para a última).
+    const passos = passo < totalDePassos ? [passo] : passosDoTipo(tipo);
+    const falha = primeiraFalha(passos, respostas, telefone?.isValid !== false);
+    if (falha && falha.passo !== passo) {
+      focoPendente.current = falha.campo;
+      setPasso(falha.passo);
+    }
+    setErros(falha?.erros ?? {});
+    if (falha) return falha.passo === passo ? focar(falha.campo) : undefined;
 
     setSalvando(true);
     try {
@@ -169,6 +182,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
               <AnimatePresence mode="wait">
                 <motion.div
                   key={passo}
+                  ref={focarAoMontar}
                   initial={semAnimacao ? false : { opacity: 0, x: 24 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={semAnimacao ? undefined : { opacity: 0, x: -24 }}

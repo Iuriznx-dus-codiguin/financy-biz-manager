@@ -50,3 +50,10 @@ describe('montarAbas', () => {
     ]);
   });
 });
+
+describe('montarAbas sem orçamento', () => {
+  it('omite a aba de orçado quando não há limite (ou a leitura falhou)', () => {
+    const abas = montarAbas({ ...dados, orcado: resumoDoOrcamento([], [], '2026-12-01') });
+    expect(abas.map((a) => a.name)).toEqual(['Gastos por categoria', 'Entradas x gastos']);
+  });
+});

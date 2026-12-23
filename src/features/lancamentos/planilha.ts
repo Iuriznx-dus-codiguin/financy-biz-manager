@@ -1,5 +1,6 @@
 // Planilha de lançamentos: colunas do modelo/exportação e leitura das linhas importadas (pura, testada em planilha.test.ts).
 import type { Lancamento, NovoLancamento } from '@/features/financeiro/modelo';
+import { categoriaDoCatalogo, type TipoPerfil } from '@/shared/lib/categorias';
 import { parseDate, parseNumber, type LinhaPlanilha, type TemplateColumn } from '@/shared/lib/spreadsheetIO';
 
 export const COLUNAS_MODELO: TemplateColumn[] = [
@@ -35,12 +36,29 @@ function tipoDaLinha(v: unknown, padrao?: 'receita' | 'despesa'): 'receita' | 'd
   return padrao ?? null;
 }
 
+/** Categorias do perfil, para reconhecer na importação as personalizadas exportadas pelo nome. */
+export interface CategoriasDaImportacao {
+  perfil: TipoPerfil;
+  personalizadas: { nome: string; tipo: 'receita' | 'despesa' | 'ambos' }[];
+}
+
+/** A personalizada volta como é gravada: `outros` + nome. O resto fica como veio. */
+function categoriaDaLinha(
+  texto: string, tipo: 'receita' | 'despesa', catalogo?: CategoriasDaImportacao,
+): { categoria: string; categoriaPersonalizada: string | null } {
+  const personalizada = !!catalogo && !categoriaDoCatalogo(catalogo.perfil, tipo, texto)
+    && catalogo.personalizadas.some((p) => p.nome === texto && (p.tipo === tipo || p.tipo === 'ambos'));
+  return personalizada
+    ? { categoria: 'outros', categoriaPersonalizada: texto }
+    : { categoria: texto || 'outros', categoriaPersonalizada: null };
+}
+
 /**
  * Converte as linhas lidas da planilha. Sem coluna `tipo` (planilhas antigas de receitas ou despesas) vale o tipo
  * padrão; linha sem descrição, sem valor positivo ou sem tipo é ignorada. Aceita as colunas antigas cliente/fornecedor.
  */
 export function lancamentosDaPlanilha(
-  linhas: LinhaPlanilha[], dashboardId: string, tipoPadrao?: 'receita' | 'despesa',
+  linhas: LinhaPlanilha[], dashboardId: string, tipoPadrao?: 'receita' | 'despesa', catalogo?: CategoriasDaImportacao,
 ): { validos: NovoLancamento[]; ignoradas: number } {
   const validos: NovoLancamento[] = [];
   let ignoradas = 0;
@@ -56,8 +74,7 @@ export function lancamentosDaPlanilha(
       tipo,
       descricao,
       valor,
-      categoria: texto(linha.categoria) || 'outros',
-      categoriaPersonalizada: null,
+      ...categoriaDaLinha(texto(linha.categoria), tipo, catalogo),
       data: parseDate(linha.data),
       competencia: null,
       status: texto(linha.status).toLowerCase() === 'pendente' ? 'pendente' : 'paga',
