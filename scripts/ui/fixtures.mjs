@@ -130,6 +130,19 @@ export function criarFixtures(hoje, perfil = 'business') {
   if (empresarial) {
     Object.assign(despesas[0], { recorrente: true, tipo_recorrencia: 'mensal', status_recorrencia: 'pendente', proxima_data: dia(hoje, 22) });
   }
+  // DRE: vendas e custos em meses anteriores (comparação) e movimentos abaixo da linha no mês.
+  if (empresarial) {
+    [[-3, 6100, 1900], [-2, 7400, 2300], [-1, 6800, 2100]].forEach(([atras, vendas, compras]) => {
+      const comp = primeiroDoMes(hoje, atras);
+      receitas.push(receita({ descricao: 'Vendas do mês', valor: vendas, data: dia(comp, 11), conta_id: CONTA.principal }));
+      despesas.push(
+        despesa({ descricao: 'Mercadorias', valor: compras, data: dia(comp, 12), conta_id: CONTA.principal, categoria: 'mercadorias-insumos' }),
+        despesa({ descricao: 'DAS do Simples', valor: Math.round(vendas * 0.06), data: dia(comp, 19), conta_id: CONTA.principal, categoria: 'impostos' }),
+      );
+    });
+    receitas.push(receita({ descricao: 'Aporte da sócia', valor: 2000, data: esteMes, conta_id: CONTA.principal, categoria: 'aportes-socios' }));
+    despesas.push(despesa({ descricao: 'Distribuição de lucros', valor: 900, data: esteMes, conta_id: CONTA.principal, categoria: 'distribuicao-lucros' }));
+  }
   despesas.push(
     despesa({ descricao: 'Condomínio', valor: 450, data: dia(esteMes, 4), conta_id: CONTA.principal, categoria: 'moradia' }),
     despesa({ descricao: 'Ração e banho', valor: 130, data: dia(esteMes, 6), conta_id: CONTA.principal, categoria_personalizada: 'Pets' }),
@@ -195,6 +208,10 @@ export function criarFixtures(hoje, perfil = 'business') {
       cakto_customer_id: null, cakto_subscription_id: null, created_at: agora, updated_at: agora,
     }],
     subscribers: [],
+    perfil_fiscal: empresarial ? [{
+      id: 'f1000000-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, regime: 'simples',
+      anexo_simples: 'III', atividade_mei: null, uf: 'SP', inicio_atividade: '2024-03-01',
+    }] : [],
     user_roles: [],
     onboarding_data: [{
       id: 'cccccccc-0000-4000-8000-000000000001', user_id: USUARIO_ID, user_type: empresarial ? 'business' : 'personal', nome_preferido: 'Ana', revenue_range: null,

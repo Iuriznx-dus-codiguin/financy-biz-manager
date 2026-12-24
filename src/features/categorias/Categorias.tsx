@@ -20,6 +20,8 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { apenasAUltima } from './apenasAUltima';
+import { grupoAoTrocarTipo } from '@/features/dre/apresentacao';
+import { gruposPermitidos, grupoPadrao, ROTULO_GRUPO_DRE, type GrupoDre } from '@/shared/lib/categorias';
 import { dataLocal } from '@/shared/lib/datas';
 import { mensagemDeErro } from '@/shared/lib/erros';
 
@@ -41,7 +43,8 @@ const CATEGORIA_VAZIA = {
   nome: '',
   tipo: 'despesa' as 'receita' | 'despesa' | 'ambos',
   cor: '#3B82F6',
-  icone: 'folder'
+  icone: 'folder',
+  grupo_dre: grupoPadrao('despesa') as GrupoDre,
 };
 
 /** Categorias personalizadas do perfil atual, como seção de Configurações (`/configuracoes#categorias`). */
@@ -57,6 +60,8 @@ export function CategoriasSecao() {
   const contagemDaRemocao = useRef(0);
   const [novaCategoria, setNovaCategoria] = useState(CATEGORIA_VAZIA);
   const { currentDashboard } = useDashboard();
+  // A DRE é só empresarial: no pessoal o grupo não aparece nem é gravado.
+  const empresarial = currentDashboard?.type === 'business';
   // Sem assinatura, Configurações continua aberta, mas o banco recusa a escrita: a lista fica só para leitura.
   const { bloqueada } = useAssinatura();
   const { hash, key } = useLocation();
@@ -117,11 +122,13 @@ export function CategoriasSecao() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
+    const { grupo_dre, ...semGrupo } = novaCategoria;
+    const dados = empresarial ? { ...semGrupo, grupo_dre } : semGrupo;
     try {
       if (editingCategoria) {
-        await atualizarCategoria(editingCategoria.id, novaCategoria);
+        await atualizarCategoria(editingCategoria.id, dados);
       } else {
-        await adicionarCategoria({ ...novaCategoria, ativo: true });
+        await adicionarCategoria({ ...dados, ativo: true });
       }
       
       aoMudarDialogo(false);
@@ -136,7 +143,8 @@ export function CategoriasSecao() {
       nome: categoria.nome,
       tipo: categoria.tipo,
       cor: categoria.cor,
-      icone: categoria.icone
+      icone: categoria.icone,
+      grupo_dre: grupoAoTrocarTipo(categoria.grupo_dre ?? grupoPadrao(categoria.tipo), categoria.tipo),
     });
     setIsDialogOpen(true);
   };
@@ -231,7 +239,7 @@ export function CategoriasSecao() {
                 <Select
                   value={novaCategoria.tipo}
                   onValueChange={(value: 'receita' | 'despesa' | 'ambos') => 
-                    setNovaCategoria(prev => ({ ...prev, tipo: value }))
+                    setNovaCategoria(prev => ({ ...prev, tipo: value, grupo_dre: grupoAoTrocarTipo(prev.grupo_dre, value) }))
                   }
                 >
                   <SelectTrigger id="tipo">
@@ -245,6 +253,27 @@ export function CategoriasSecao() {
                 </Select>
               </div>
               
+              {empresarial && (
+                <div>
+                  <Label htmlFor="grupo-dre">Grupo da DRE</Label>
+                  <Select
+                    value={novaCategoria.grupo_dre}
+                    // Quando o tipo troca as opções, o Select avisa com "" antes de achar a nova: não é uma escolha.
+                    onValueChange={(value) => value && setNovaCategoria(prev => ({ ...prev, grupo_dre: value as GrupoDre }))}
+                  >
+                    <SelectTrigger id="grupo-dre" className="h-11 sm:h-10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {gruposPermitidos(novaCategoria.tipo).map(grupo => (
+                        <SelectItem key={grupo} value={grupo}>{ROTULO_GRUPO_DRE[grupo]}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="mt-1 text-xs text-muted-foreground">A linha da DRE em que esta categoria entra.</p>
+                </div>
+              )}
+
               <div>
                 <Label htmlFor="cor">Cor da Categoria</Label>
                 <div className="flex flex-wrap gap-2 mt-2">
@@ -350,6 +379,11 @@ export function CategoriasSecao() {
                         {categoria.tipo === 'ambos' ? 'Receitas & Despesas' :
                          categoria.tipo === 'receita' ? 'Receitas' : 'Despesas'}
                       </Badge>
+                      {empresarial && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          DRE: {ROTULO_GRUPO_DRE[categoria.grupo_dre ?? grupoPadrao(categoria.tipo)]}
+                        </p>
+                      )}
                     </div>
                     <div className="flex shrink-0">
                       <Button

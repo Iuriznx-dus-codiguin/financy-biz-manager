@@ -3,7 +3,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/features/auth/useAuth';
 import { useDashboard } from '@/features/dashboards/useDashboard';
-import { ehColunaAusente, ehTabelaAusente } from '@/shared/lib/erros';
+import type { GrupoDre } from '@/shared/lib/categorias';
+import { ehColunaAusente, ehTabelaAusente, mensagemDeErro } from '@/shared/lib/erros';
 import { tabelaNova } from '@/shared/lib/tabelasNovas';
 
 type CategoriaPersonalizadaFromDB = {
@@ -17,6 +18,7 @@ type CategoriaPersonalizadaFromDB = {
   created_at: string;
   updated_at: string;
   dashboard_id: string | null;
+  grupo_dre?: string | null;
 };
 
 export interface CategoriaPersonalizada {
@@ -30,11 +32,25 @@ export interface CategoriaPersonalizada {
   created_at: string;
   updated_at: string;
   dashboard_id?: string;
+  /** Grupo da DRE (perfil empresarial); ausente ou nulo vale o padrão do tipo. */
+  grupo_dre?: GrupoDre | null;
+}
+
+/** Banco ainda sem a coluna `grupo_dre` (migração não aplicada): grava sem o grupo. */
+async function gravarComGrupo<D extends { grupo_dre?: GrupoDre | null }, R extends { error: unknown }>(
+  dados: D, gravar: (dados: D) => PromiseLike<R>,
+): Promise<R> {
+  const resposta = await gravar(dados);
+  if (!resposta.error || !('grupo_dre' in dados) || !ehColunaAusente(resposta.error)) return resposta;
+  const semGrupo = { ...dados };
+  delete semGrupo.grupo_dre;
+  return gravar(semGrupo);
 }
 
 export const useCategoriasPersonalizadas = () => {
   const [categorias, setCategorias] = useState<CategoriaPersonalizada[]>([]);
   const [loading, setLoading] = useState(true);
+  const [erro, setErro] = useState<Error | null>(null);
   const { user } = useAuth();
   const { toast } = useToast();
   const { currentDashboard, loading: carregandoPerfis } = useDashboard();
@@ -42,7 +58,8 @@ export const useCategoriasPersonalizadas = () => {
   // Só a leitura mais recente vale: trocar de perfil não deixa a resposta do anterior sobrescrever a lista.
   const ultimaLeitura = useRef(0);
 
-  const fetchCategorias = async () => {
+  /** `silencioso` relê sem voltar ao estado de carregando (a tela por trás continua montada). */
+  const fetchCategorias = async (silencioso = false) => {
     const leitura = ++ultimaLeitura.current;
     // Enquanto os perfis carregam, a lista continua carregando. Terminado sem perfil, não há o que ler:
     // fica vazia em vez de carregar para sempre.
@@ -53,7 +70,8 @@ export const useCategoriasPersonalizadas = () => {
     }
 
     try {
-      setLoading(true);
+      if (!silencioso) setLoading(true);
+      setErro(null);
       const { data, error } = await supabase
         .from('categorias_personalizadas')
         .select('*')
@@ -67,7 +85,8 @@ export const useCategoriasPersonalizadas = () => {
       const categoriasFormatadas = (data || []).map((cat: CategoriaPersonalizadaFromDB): CategoriaPersonalizada => ({
         ...cat,
         tipo: cat.tipo as 'receita' | 'despesa' | 'ambos',
-        dashboard_id: cat.dashboard_id || undefined
+        dashboard_id: cat.dashboard_id || undefined,
+        grupo_dre: cat.grupo_dre as GrupoDre | null | undefined,
       }));
       setCategorias(categoriasFormatadas);
     } catch (error) {
@@ -78,6 +97,7 @@ export const useCategoriasPersonalizadas = () => {
         return;
       }
       console.error('Erro ao buscar categorias:', error);
+      setErro(new Error(mensagemDeErro(error)));
       toast({
         title: "Erro",
         description: "Não foi possível carregar as categorias.",
@@ -92,23 +112,18 @@ export const useCategoriasPersonalizadas = () => {
     if (!user) return;
 
     try {
-      const { data, error } = await supabase
-        .from('categorias_personalizadas')
-        .insert({
-          ...categoria,
-          user_id: user.id,
-          dashboard_id: dashboardId,
-          ativo: categoria.ativo ?? true,
-        })
-        .select()
-        .single();
+      const { data, error } = await gravarComGrupo(
+        { ...categoria, user_id: user.id, dashboard_id: dashboardId, ativo: categoria.ativo ?? true },
+        (dados) => supabase.from('categorias_personalizadas').insert(dados).select().single(),
+      );
 
       if (error) throw error;
       
       const novaCategoria: CategoriaPersonalizada = {
         ...data,
         tipo: data.tipo as 'receita' | 'despesa' | 'ambos',
-        dashboard_id: data.dashboard_id || undefined
+        dashboard_id: data.dashboard_id || undefined,
+        grupo_dre: (data as CategoriaPersonalizadaFromDB).grupo_dre as GrupoDre | null | undefined,
       };
       setCategorias(prev => [...prev, novaCategoria]);
       toast({
@@ -132,20 +147,18 @@ export const useCategoriasPersonalizadas = () => {
     if (!user) return;
 
     try {
-      const { data, error } = await supabase
-        .from('categorias_personalizadas')
-        .update(updates)
-        .eq('id', id)
-        .eq('user_id', user.id)
-        .select()
-        .single();
+      const { data, error } = await gravarComGrupo(
+        updates,
+        (dados) => supabase.from('categorias_personalizadas').update(dados).eq('id', id).eq('user_id', user.id).select().single(),
+      );
 
       if (error) throw error;
       
       const categoriaAtualizada: CategoriaPersonalizada = {
         ...data,
         tipo: data.tipo as 'receita' | 'despesa' | 'ambos',
-        dashboard_id: data.dashboard_id || undefined
+        dashboard_id: data.dashboard_id || undefined,
+        grupo_dre: (data as CategoriaPersonalizadaFromDB).grupo_dre as GrupoDre | null | undefined,
       };
       setCategorias(prev => prev.map(cat => cat.id === id ? categoriaAtualizada : cat));
       toast({
@@ -259,6 +272,7 @@ export const useCategoriasPersonalizadas = () => {
   return {
     categorias,
     loading,
+    erro,
     adicionarCategoria,
     atualizarCategoria,
     removerCategoria,

@@ -24,7 +24,7 @@ import { categoriasDo, ehNaoClassificada, nomeDaCategoria } from '@/shared/lib/c
 import { dataLocal, formatarData, hojeISO } from '@/shared/lib/datas';
 import { formatarBRL } from '@/shared/lib/dinheiro';
 import { getLabel } from '@/shared/lib/nomenclature';
-import { paraLinha } from '@/features/financeiro/modelo';
+import { paraFormulario, paraLinha } from '@/features/financeiro/modelo';
 import { mensagemDeErro } from '@/shared/lib/erros';
 import { tabelaDeLancamentos } from '@/shared/lib/tabelasNovas';
 import { SpreadsheetImportExport } from '@/shared/ui/SpreadsheetImportExport';
@@ -40,15 +40,6 @@ import { useExcluirLancamento, useLancamentos, useMarcarComoPendente } from './u
 const BOTAO = 'h-11 sm:h-10';
 
 const tituloDoDia = (iso: string) => dataLocal(iso).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-
-function inicialDe(l: Lancamento): NonNullable<LancamentoFormProps['inicial']> {
-  return {
-    id: l.id, tipo: l.tipo, descricao: l.descricao, valor: l.valor, categoria: l.categoria,
-    categoriaPersonalizada: l.categoriaPersonalizada, data: l.data, competencia: l.competencia, status: l.status,
-    contaId: l.contaId, contraparte: l.contraparte, formaPagamento: l.formaPagamento, recorrente: l.recorrente,
-    tipoRecorrencia: l.tipoRecorrencia, statusRecorrencia: l.statusRecorrencia,
-  };
-}
 
 export default function LancamentosPage() {
   const { toast } = useToast();
@@ -108,7 +99,7 @@ export default function LancamentosPage() {
     ehNaoClassificada(perfil, l.tipo, l.categoria, l.categoriaPersonalizada) && !nomesPersonalizados.has(l.categoria);
 
   const abrirNovo = () => setFormulario({ chave: Date.now(), inicial: filtro.tipo ? { tipo: filtro.tipo } : undefined });
-  const abrirEdicao = (l: Lancamento) => setFormulario({ chave: l.id, inicial: inicialDe(l) });
+  const abrirEdicao = (l: Lancamento) => setFormulario({ chave: l.id, inicial: paraFormulario(l) });
 
   const voltarParaPendente = (l: Lancamento) => {
     marcarPendente.mutate({ tipo: l.tipo, id: l.id }, {

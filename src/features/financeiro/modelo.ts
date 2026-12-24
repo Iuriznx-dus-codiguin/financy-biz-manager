@@ -121,6 +121,16 @@ export function paraLinha(l: NovoLancamento): Linha {
   return linha;
 }
 
+/** Valores iniciais do formulário para editar um lançamento. */
+export function paraFormulario(l: Lancamento): Partial<NovoLancamento> & { id: number } {
+  return {
+    id: l.id, tipo: l.tipo, descricao: l.descricao, valor: l.valor, categoria: l.categoria,
+    categoriaPersonalizada: l.categoriaPersonalizada, data: l.data, competencia: l.competencia, status: l.status,
+    contaId: l.contaId, contraparte: l.contraparte, formaPagamento: l.formaPagamento, recorrente: l.recorrente,
+    tipoRecorrencia: l.tipoRecorrencia, statusRecorrencia: l.statusRecorrencia,
+  };
+}
+
 /** Cartão → cartão de crédito, dinheiro → dinheiro, o resto (ou sem conta) → pix. */
 export function formaPagamentoPadrao(conta: Pick<ContaFinanceira, 'tipo'> | null): string {
   if (conta?.tipo === 'cartao_credito') return 'cartao_credito';
