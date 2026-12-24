@@ -98,6 +98,17 @@ export function referenciaDoLancamento(l: LancamentoCartao, cartao: DiasDoCartao
   return faturaDaCompra(l.data, cartao.dia_fechamento, cartao.dia_vencimento).referencia;
 }
 
+/** Valor de cada fatura, em centavos, por referência: despesas somam e estornos (receitas) subtraem. */
+export function centavosPorReferencia(cartao: DiasDoCartao, lancamentos: LancamentoCartao[]): Map<DataISO, number> {
+  const porReferencia = new Map<DataISO, number>();
+  for (const l of lancamentos) {
+    const ref = referenciaDoLancamento(l, cartao);
+    const c = paraCentavos(l.valor);
+    porReferencia.set(ref, (porReferencia.get(ref) ?? 0) + (l.tipo === 'despesa' ? c : -c));
+  }
+  return porReferencia;
+}
+
 export interface ResumoCartao {
   atual: Fatura & { valor: number };
   fechada: Fatura & { valor: number };
@@ -115,12 +126,7 @@ export function resumoDoCartao(
   pagamentos: { valor: number; data: DataISO }[],
   hoje: DataISO,
 ): ResumoCartao {
-  const porReferencia = new Map<string, number>();
-  for (const l of lancamentos) {
-    const ref = referenciaDoLancamento(l, cartao);
-    const c = paraCentavos(l.valor);
-    porReferencia.set(ref, (porReferencia.get(ref) ?? 0) + (l.tipo === 'despesa' ? c : -c));
-  }
+  const porReferencia = centavosPorReferencia(cartao, lancamentos);
   const pagos = pagamentos.filter((p) => p.data <= hoje).reduce((s, p) => s + paraCentavos(p.valor), 0);
   const devidoAte = (ref: DataISO) =>
     [...porReferencia].reduce((s, [r, v]) => (r <= ref ? s + v : s), 0);
