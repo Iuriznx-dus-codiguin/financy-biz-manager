@@ -59,12 +59,53 @@ export function rascunhoDoOnboarding(passo, perfil) {
   };
 }
 
+const linhaFiscal = (n, chave, vigencia_inicio, vigencia_fim, valor, provisorio, fonte) => ({
+  id: `fa000000-0000-4000-8000-${String(n).padStart(12, '0')}`, chave, vigencia_inicio, vigencia_fim, valor, provisorio, fonte,
+});
+const faixas = (...linhas) => linhas.map(([ate, aliquota, deducao]) => ({ ate, aliquota, deducao }));
+const ANEXO_III = faixas([180000, 0.06, 0], [360000, 0.112, 9360], [720000, 0.135, 17640], [1800000, 0.16, 35640], [3600000, 0.21, 125640], [4800000, 0.33, 648000]);
+const reforma = (n, ano, cbs, ibs, provisorio, marco) => linhaFiscal(
+  n, 'reforma_aliquotas', `${ano}-01-01`, ano === 2033 ? null : `${ano}-12-31`, { cbs, ibs, marco }, provisorio,
+  provisorio ? 'Estimativa' : 'LC 214/2025',
+);
+/** Resumo das sementes de parametros_fiscais (os anexos repetem o III). */
+const PARAMETROS_FISCAIS = [
+  linhaFiscal(1, 'mei_teto', '2018-01-01', null, { anual: 81000, tolerancia: 0.2 }, false, 'LC 123/2006, art. 18-A, §§ 1º e 7º (redação da LC 155/2016)'),
+  linhaFiscal(2, 'das_mei', '2026-01-01', '2026-12-31', { inss: 81.05, icms: 1, iss: 5 }, false, 'Salário mínimo de R$ 1.621 (Decreto 12.797/2025)'),
+  linhaFiscal(3, 'das_mei', '2027-01-01', null, { inss: 87.15, icms: 1, iss: 5 }, true, 'Salário mínimo de R$ 1.743 anunciado para 2027'),
+  linhaFiscal(4, 'simples_anexos', '2018-01-01', null, { I: ANEXO_III, II: ANEXO_III, III: ANEXO_III, IV: ANEXO_III, V: ANEXO_III }, false, 'LC 123/2006, Anexos I a V (redação da LC 155/2016)'),
+  linhaFiscal(5, 'fator_r', '2018-01-01', null, { meta: 0.28 }, false, 'LC 123/2006, art. 18, §§ 5º-J e 5º-M'),
+  linhaFiscal(6, 'dividendos_retencao', '2026-01-01', null, { limite_mensal: 50000, aliquota: 0.1 }, false, 'Lei 15.270/2025'),
+  linhaFiscal(7, 'calendario_fiscal', '2018-01-01', null, {
+    mei: [
+      { chave: 'das-mei', nome: 'DAS-MEI', periodicidade: 'mensal', dia: 20, pagamento: true },
+      { chave: 'dasn-simei', nome: 'DASN-SIMEI', periodicidade: 'anual', dia: 31, mes: 5, pagamento: false },
+    ],
+    simples: [
+      { chave: 'das', nome: 'DAS do Simples', periodicidade: 'mensal', dia: 20, pagamento: true },
+      { chave: 'defis', nome: 'DEFIS', periodicidade: 'anual', dia: 31, mes: 3, pagamento: false },
+    ],
+    presumido: [], real: [],
+  }, false, 'Resolução CGSN 140/2018 (DAS no dia 20; DASN-SIMEI até 31/05; DEFIS até 31/03)'),
+  reforma(8, 2026, 0.009, 0.001, false, 'Ano de teste: CBS e IBS destacados na nota, sem recolhimento.'),
+  reforma(9, 2027, 0.104, 0.001, false, 'A CBS substitui PIS e Cofins; o IBS segue em teste.'),
+  reforma(10, 2028, 0.104, 0.001, true, 'Mesmas regras de 2027; a CBS é fixada a cada ano.'),
+  reforma(11, 2029, 0.105, 0.016, true, 'ICMS e ISS caem 10% e o IBS começa a subir.'),
+  reforma(12, 2030, 0.105, 0.032, true, 'ICMS e ISS caem 20%.'),
+  reforma(13, 2031, 0.105, 0.048, true, 'ICMS e ISS caem 30%.'),
+  reforma(14, 2032, 0.105, 0.064, true, 'ICMS e ISS caem 40%.'),
+  reforma(15, 2033, 0.105, 0.16, true, 'ICMS e ISS acabam; IBS e CBS integrais.'),
+];
+
 /**
  * `perfil` escolhe qual perfil é o atual (o padrão do app): 'business' (Ateliê Exemplo) ou 'personal' (Pessoal).
  * Contas, lançamentos e transferências pertencem ao perfil escolhido, então cada um mostra os mesmos dados no seu modo.
+ * CAPTURAS_REGIME=mei|simples|presumido|nenhum troca o regime do perfil fiscal (padrão: simples, Anexo III) e, quando
+ * informado, acrescenta o que aciona os avisos da tela de Impostos.
  */
 export function criarFixtures(hoje, perfil = 'business') {
   const empresarial = perfil !== 'personal';
+  const regime = process.env.CAPTURAS_REGIME || 'simples';
   const PERFIL_ATUAL = empresarial ? PERFIL_EMPRESA : PERFIL_PESSOAL;
   const agora = '2026-01-02T12:00:00Z';
   const inicio = dia(hoje, -120);
@@ -147,6 +188,17 @@ export function criarFixtures(hoje, perfil = 'business') {
     despesa({ descricao: 'Condomínio', valor: 450, data: dia(esteMes, 4), conta_id: CONTA.principal, categoria: 'moradia' }),
     despesa({ descricao: 'Ração e banho', valor: 130, data: dia(esteMes, 6), conta_id: CONTA.principal, categoria_personalizada: 'Pets' }),
   );
+  if (empresarial && process.env.CAPTURAS_REGIME && regime !== 'nenhum') {
+    if (regime === 'mei') receitas.push(receita({ descricao: 'Contrato anual', valor: 52000, data: dia(hoje, -20), conta_id: CONTA.principal }));
+    despesas.push(despesa({ descricao: 'Lucros da sócia', valor: 52000, data: esteMes, conta_id: CONTA.principal, categoria: 'distribuicao-lucros', fornecedor: 'Ana Exemplo' }));
+    // O próximo DAS já lançado, para a tela mostrar "Lançado" nele.
+    const vencimento = hoje.slice(8) <= '20' ? `${hoje.slice(0, 7)}-20` : `${proximoMes.slice(0, 7)}-20`;
+    const competencia = primeiroDoMes(vencimento, -1);
+    const nome = regime === 'mei' ? 'DAS-MEI' : 'DAS do Simples';
+    if (regime !== 'presumido') {
+      despesas.push(despesa({ descricao: `${nome} — competência ${competencia.slice(5, 7)}/${competencia.slice(0, 4)}`, valor: 86.05, data: vencimento, status: 'pendente', conta_id: CONTA.principal, categoria: 'impostos' }));
+    }
+  }
   const orcamento = (n, categoria, valor_mensal) => ({
     id: `0c000000-0000-4000-8000-00000000000${n}`, user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, categoria, categoria_personalizada: '', valor_mensal,
   });
@@ -208,10 +260,11 @@ export function criarFixtures(hoje, perfil = 'business') {
       cakto_customer_id: null, cakto_subscription_id: null, created_at: agora, updated_at: agora,
     }],
     subscribers: [],
-    perfil_fiscal: empresarial ? [{
-      id: 'f1000000-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, regime: 'simples',
-      anexo_simples: 'III', atividade_mei: null, uf: 'SP', inicio_atividade: '2024-03-01',
+    perfil_fiscal: empresarial && regime !== 'nenhum' ? [{
+      id: 'f1000000-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, regime,
+      anexo_simples: regime === 'simples' ? 'III' : null, atividade_mei: regime === 'mei' ? 'servicos' : null, uf: 'SP', inicio_atividade: '2024-03-01',
     }] : [],
+    parametros_fiscais: PARAMETROS_FISCAIS,
     contatos: empresarial ? [
       { id: 'c0000000-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome: 'Maria Silva', tipo: 'cliente', documento: null, email: 'maria@exemplo.com', telefone: '5511988880000' },
       { id: 'c0000000-0000-4000-8000-000000000002', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome: 'Papelaria Central', tipo: 'fornecedor', documento: '12.345.678/0001-90', email: null, telefone: null },

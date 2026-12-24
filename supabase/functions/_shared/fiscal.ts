@@ -339,16 +339,29 @@ export function simularReforma(
   return { aliquota, debito: reais(debito), credito: reais(credito), devido: reais(debito - credito) };
 }
 
-/** Uma linha por ano com parâmetro válido (a de início mais recente no ano), em ordem. */
+/** A linha de início mais recente dentro do ano, válida ou não (null sem nenhuma). */
+export function parametroDaReformaNoAno(lista: ParametroFiscal[], ano: number): ParametroFiscal | null {
+  let escolhido: ParametroFiscal | null = null;
+  for (const p of lista) {
+    if (p.chave !== 'reforma_aliquotas' || Number(p.vigencia_inicio.slice(0, 4)) !== ano) continue;
+    if (!escolhido || p.vigencia_inicio > escolhido.vigencia_inicio) escolhido = p;
+  }
+  return escolhido;
+}
+
+/**
+ * Uma linha por ano, em ordem. Se a linha mais recente do ano é inválida, o ano fica de fora: não se volta a uma
+ * mais antiga.
+ */
 export function linhaDoTempoReforma(
   lista: ParametroFiscal[],
 ): { ano: number; cbs: number; ibs: number; marco: string; provisorio: boolean; fonte: string }[] {
   const porAno = new Map<number, ParametroFiscal>();
   for (const p of lista) {
-    if (p.chave !== 'reforma_aliquotas' || validarParametro(p.chave, p.valor) !== null) continue;
+    if (p.chave !== 'reforma_aliquotas') continue;
     const ano = Number(p.vigencia_inicio.slice(0, 4));
-    const atual = porAno.get(ano);
-    if (!atual || p.vigencia_inicio > atual.vigencia_inicio) porAno.set(ano, p);
+    const doAno = parametroDaReformaNoAno(lista, ano);
+    if (doAno && validarParametro(doAno.chave, doAno.valor) === null) porAno.set(ano, doAno);
   }
   return [...porAno].sort(([a], [b]) => a - b).map(([ano, p]) => {
     const { cbs, ibs, marco } = p.valor as ValoresFiscais['reforma_aliquotas'];

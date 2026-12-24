@@ -12,7 +12,6 @@ const ROUTE_TO_TOUR: Record<string, TourId> = {
   '/metas': 'metas',
   '/relatorios': 'relatorios',
   '/agentes-ia': 'agentes-ia',
-  '/impostos': 'impostos',
   '/equipe': 'equipe',
   '/fechamento': 'fechamento',
 };

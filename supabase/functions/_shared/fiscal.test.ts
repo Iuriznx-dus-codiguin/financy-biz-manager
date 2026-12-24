@@ -11,6 +11,7 @@ import {
   fatorR,
   faturamentoBrutoNoAno,
   linhaDoTempoReforma,
+  parametroDaReformaNoAno,
   parametroVigente,
   provisaoDas,
   rbt12,
@@ -222,6 +223,17 @@ describe('reforma tributária', () => {
       { ano: 2026, cbs: 0.009, ibs: 0.001, marco: 'Teste', provisorio: false, fonte: 'fonte 2026' },
       { ano: 2027, cbs: 0.104, ibs: 0.001, marco: 'CBS plena', provisorio: false, fonte: 'fonte 2027' },
     ]);
+  });
+
+  it('com a linha mais recente do ano inválida, não cai numa mais antiga', () => {
+    const linha = (inicio: string, valor: unknown): ParametroFiscal => ({
+      chave: 'reforma_aliquotas', vigencia_inicio: inicio, vigencia_fim: null, valor, fonte: 'f', provisorio: false,
+    });
+    const antiga = linha('2027-01-01', { cbs: 0.104, ibs: 0.001, marco: 'antiga' });
+    const errada = linha('2027-07-01', { cbs: 2, ibs: 0.001, marco: 'errada' });
+    expect(parametroDaReformaNoAno([antiga, errada], 2027)).toBe(errada);
+    expect(parametroDaReformaNoAno([antiga, errada], 2028)).toBeNull();
+    expect(linhaDoTempoReforma([errada, antiga])).toEqual([]);
   });
 });
 
