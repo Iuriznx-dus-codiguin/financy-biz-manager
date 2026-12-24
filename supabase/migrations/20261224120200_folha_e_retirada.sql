@@ -2,8 +2,9 @@
 -- Folha e retirada do sócio (fase 3 — spec §8.5 e §8.6)
 -- =============================================================================
 -- 1. Colunas: despesas.equipe_membro_id, receitas/despesas.vinculo_id, equipe_membros.tipo e dia_pagamento.
--- 2. Folha: salvar_membro_folha grava o membro e _sincronizar_folha reprograma a conta a pagar recorrente dele
---    (nunca duas recorrências do mesmo membro); excluir o membro encerra a recorrência.
+-- 2. Folha: salvar_membro_folha grava o membro e _sincronizar_folha cuida da conta a pagar recorrente dele
+--    (nunca duas recorrências do mesmo membro). A agenda só é refeita quando periodicidade ou dia mudam, o membro é
+--    religado ou não há recorrência; excluir o membro encerra a recorrência.
 -- 3. O gerador de recorrências copia os vínculos do modelo: contato_id (receitas e despesas) e
 --    equipe_membro_id (despesas).
 -- 4. Retirada do sócio: registrar_retirada (despesa na empresa + receita no pessoal, ligadas por vinculo_id),
@@ -26,7 +27,8 @@
 --   DROP FUNCTION IF EXISTS public.encerrar_folha_do_membro();
 --   DROP FUNCTION IF EXISTS public._backfill_folha();
 --   DROP FUNCTION IF EXISTS public.salvar_membro_folha(uuid, uuid, text, text, numeric, text, integer, boolean);
---   DROP FUNCTION IF EXISTS public._sincronizar_folha(uuid);
+--   DROP FUNCTION IF EXISTS public._sincronizar_folha(uuid, boolean);
+--   DROP FUNCTION IF EXISTS public._folha_data_livre(uuid, uuid, text, date, integer);
 --   DROP FUNCTION IF EXISTS public.proximo_dia_de_pagamento(date, integer);
 --   ALTER TABLE public.despesas DROP COLUMN IF EXISTS equipe_membro_id, DROP COLUMN IF EXISTS vinculo_id;
 --   ALTER TABLE public.receitas DROP COLUMN IF EXISTS vinculo_id;
@@ -74,10 +76,44 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.proximo_dia_de_pagamento(date, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.proximo_dia_de_pagamento(date, integer) TO authenticated, service_role;
 
--- Encerra a recorrência do membro e, se ele está ativo, reprograma as contas pendentes futuras para o valor, a
--- periodicidade e o dia atuais; a última delas (ou uma nova) vira o modelo "a pagar". No mensal, um mês que já tem
--- conta paga ou vencida do membro é pulado, para não haver duas contas no mesmo mês.
-CREATE OR REPLACE FUNCTION public._sincronizar_folha(p_membro_id uuid)
+-- No mensal, um mês que já tem conta paga ou vencida do membro está ocupado: devolve a primeira data, a partir de
+-- p_data, num mês livre, para não haver duas contas no mesmo mês. Nas outras periodicidades devolve p_data.
+CREATE OR REPLACE FUNCTION public._folha_data_livre(
+  p_membro_id uuid, p_user_id uuid, p_periodo text, p_data date, p_dia integer
+)
+RETURNS date
+LANGUAGE plpgsql
+STABLE
+SET search_path = public
+AS $$
+DECLARE
+  v_hoje date := public.hoje_brasil();
+  v_d date := p_data;
+BEGIN
+  WHILE p_periodo = 'mensal' AND EXISTS (
+    SELECT 1 FROM public.despesas d
+    WHERE d.equipe_membro_id = p_membro_id AND d.user_id = p_user_id AND (d.status = 'paga' OR d.data < v_hoje)
+      AND coalesce(d.competencia, date_trunc('month', d.data::timestamp)::date) = date_trunc('month', v_d::timestamp)::date
+  ) LOOP
+    v_d := public.proxima_ocorrencia(v_d, p_periodo, p_dia);
+  END LOOP;
+  RETURN v_d;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public._folha_data_livre(uuid, uuid, text, date, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._folha_data_livre(uuid, uuid, text, date, integer) TO service_role;
+
+-- Versão anterior, de um parâmetro: com a nova (que tem padrão) a chamada ficaria ambígua.
+DROP FUNCTION IF EXISTS public._sincronizar_folha(uuid);
+
+-- Membro inativo: só encerra a recorrência. Ativo:
+--   p_reprogramar: refaz a agenda. As pendentes futuras vão para o valor, a periodicidade e o dia atuais e a última
+--     delas (ou uma nova) vira o modelo "a pagar".
+--   senão: datas e proxima_data ficam; só valor, categoria e descrição das pendentes futuras mudam. Como o gerador
+--     copia o modelo, um modelo já pago ou vencido passa a recorrência para a última pendente futura (ou, sem
+--     nenhuma, para a conta da proxima_data, criada já), sem alterar o que é histórico.
+CREATE OR REPLACE FUNCTION public._sincronizar_folha(p_membro_id uuid, p_reprogramar boolean DEFAULT true)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -92,17 +128,12 @@ DECLARE
   v_valor numeric;
   v_d date;
   v_data date;
+  v_proxima date;   -- proxima_data mantida; NULL = calcular a partir do modelo
   v_modelo integer;
   r record;
 BEGIN
   SELECT * INTO m FROM public.equipe_membros WHERE id = p_membro_id FOR UPDATE;
   IF NOT FOUND THEN
-    RETURN;
-  END IF;
-
-  UPDATE public.despesas SET recorrente = false, proxima_data = NULL
-  WHERE equipe_membro_id = m.id AND user_id = m.user_id AND (recorrente OR proxima_data IS NOT NULL);
-  IF m.status IS DISTINCT FROM 'ativo' THEN
     RETURN;
   END IF;
 
@@ -113,54 +144,75 @@ BEGIN
   v_valor := round(m.salario, 2);
   v_d := public.proximo_dia_de_pagamento(v_hoje, m.dia_pagamento);
 
-  -- O NULL do fim é o passo que insere a conta quando não há pendente para reprogramar.
-  FOR r IN
-    SELECT t.id FROM (
-      SELECT d.id, d.data, 0 AS ordem FROM public.despesas d
-      WHERE d.equipe_membro_id = m.id AND d.user_id = m.user_id AND d.dashboard_id = m.dashboard_id
-        AND d.status = 'pendente' AND d.data >= v_hoje
-      UNION ALL
-      SELECT NULL, NULL, 1
-    ) t ORDER BY t.ordem, t.data, t.id
-  LOOP
-    EXIT WHEN r.id IS NULL AND v_modelo IS NOT NULL;
-    WHILE v_periodo = 'mensal' AND EXISTS (
-      SELECT 1 FROM public.despesas d
-      WHERE d.equipe_membro_id = m.id AND d.user_id = m.user_id AND (d.status = 'paga' OR d.data < v_hoje)
-        AND coalesce(d.competencia, date_trunc('month', d.data::timestamp)::date)
-            = date_trunc('month', v_d::timestamp)::date
-    ) LOOP
+  IF m.status = 'ativo' AND NOT p_reprogramar THEN
+    UPDATE public.despesas
+    SET valor = v_valor, categoria = v_categoria, categoria_personalizada = NULL, descricao = v_descricao
+    WHERE equipe_membro_id = m.id AND user_id = m.user_id AND dashboard_id = m.dashboard_id
+      AND status = 'pendente' AND data >= v_hoje;
+    IF EXISTS (SELECT 1 FROM public.despesas d
+               WHERE d.equipe_membro_id = m.id AND d.user_id = m.user_id AND d.dashboard_id = m.dashboard_id
+                 AND d.recorrente AND d.status = 'pendente' AND d.data >= v_hoje) THEN
+      RETURN;
+    END IF;
+    SELECT max(d.proxima_data) INTO v_proxima FROM public.despesas d
+    WHERE d.equipe_membro_id = m.id AND d.user_id = m.user_id AND d.recorrente;
+    SELECT d.id, d.data INTO v_modelo, v_data FROM public.despesas d
+    WHERE d.equipe_membro_id = m.id AND d.user_id = m.user_id AND d.dashboard_id = m.dashboard_id
+      AND d.status = 'pendente' AND d.data >= v_hoje
+    ORDER BY d.data DESC, d.id DESC LIMIT 1;
+    v_d := coalesce(v_proxima, v_d);
+  END IF;
+
+  UPDATE public.despesas SET recorrente = false, proxima_data = NULL
+  WHERE equipe_membro_id = m.id AND user_id = m.user_id AND (recorrente OR proxima_data IS NOT NULL);
+  IF m.status IS DISTINCT FROM 'ativo' THEN
+    RETURN;
+  END IF;
+
+  IF v_modelo IS NULL THEN
+    v_proxima := NULL;
+    -- O NULL do fim é o passo que insere a conta quando não há pendente para reprogramar.
+    FOR r IN
+      SELECT t.id FROM (
+        SELECT d.id, d.data, 0 AS ordem FROM public.despesas d
+        WHERE d.equipe_membro_id = m.id AND d.user_id = m.user_id AND d.dashboard_id = m.dashboard_id
+          AND d.status = 'pendente' AND d.data >= v_hoje
+        UNION ALL
+        SELECT NULL, NULL, 1
+      ) t ORDER BY t.ordem, t.data, t.id
+    LOOP
+      EXIT WHEN r.id IS NULL AND v_modelo IS NOT NULL;
+      v_d := public._folha_data_livre(m.id, m.user_id, v_periodo, v_d, m.dia_pagamento);
+      IF r.id IS NULL THEN
+        INSERT INTO public.despesas (user_id, dashboard_id, data, competencia, valor, categoria, descricao,
+                                     forma_pagamento, status, origem, equipe_membro_id)
+        VALUES (m.user_id, m.dashboard_id, v_d, date_trunc('month', v_d::timestamp)::date, v_valor, v_categoria,
+                v_descricao, 'pix', 'pendente', 'app', m.id)
+        RETURNING id INTO v_modelo;
+      ELSE
+        UPDATE public.despesas
+        SET valor = v_valor, categoria = v_categoria, categoria_personalizada = NULL, descricao = v_descricao,
+            data = v_d, competencia = date_trunc('month', v_d::timestamp)::date
+        WHERE id = r.id;
+        v_modelo := r.id;
+      END IF;
+      v_data := v_d;
       v_d := public.proxima_ocorrencia(v_d, v_periodo, m.dia_pagamento);
     END LOOP;
-
-    IF r.id IS NULL THEN
-      INSERT INTO public.despesas (user_id, dashboard_id, data, competencia, valor, categoria, descricao,
-                                   forma_pagamento, status, origem, equipe_membro_id)
-      VALUES (m.user_id, m.dashboard_id, v_d, date_trunc('month', v_d::timestamp)::date, v_valor, v_categoria,
-              v_descricao, 'pix', 'pendente', 'app', m.id)
-      RETURNING id INTO v_modelo;
-    ELSE
-      UPDATE public.despesas
-      SET valor = v_valor, categoria = v_categoria, categoria_personalizada = NULL, descricao = v_descricao,
-          data = v_d, competencia = date_trunc('month', v_d::timestamp)::date
-      WHERE id = r.id;
-      v_modelo := r.id;
-    END IF;
-    v_data := v_d;
-    v_d := public.proxima_ocorrencia(v_d, v_periodo, m.dia_pagamento);
-  END LOOP;
+  END IF;
 
   UPDATE public.despesas
   SET recorrente = true, tipo_recorrencia = v_periodo, status_recorrencia = 'pendente',
-      proxima_data = public.proxima_ocorrencia(v_data, v_periodo, m.dia_pagamento),
+      proxima_data = coalesce(v_proxima, public._folha_data_livre(
+        m.id, m.user_id, v_periodo, public.proxima_ocorrencia(v_data, v_periodo, m.dia_pagamento), m.dia_pagamento)),
       configuracao_recorrencia = coalesce(configuracao_recorrencia, '{}'::jsonb)
         || jsonb_build_object('dia_ancora', m.dia_pagamento)
   WHERE id = v_modelo;
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public._sincronizar_folha(uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public._sincronizar_folha(uuid) TO service_role;
+REVOKE EXECUTE ON FUNCTION public._sincronizar_folha(uuid, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._sincronizar_folha(uuid, boolean) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.salvar_membro_folha(
   p_dashboard_id uuid,
@@ -184,6 +236,8 @@ DECLARE
   v_valor numeric := round(p_valor, 2);
   v_status text := CASE WHEN coalesce(p_ativo, true) THEN 'ativo' ELSE 'inativo' END;
   v_id uuid;
+  v_antigo public.equipe_membros;
+  v_reprogramar boolean := true;
 BEGIN
   IF v_user IS NULL THEN
     RAISE EXCEPTION 'Entre na sua conta para continuar.' USING ERRCODE = 'insufficient_privilege';
@@ -231,6 +285,12 @@ BEGIN
             v_valor, p_periodicidade, p_tipo, p_dia_pagamento, v_status)
     RETURNING id INTO v_id;
   ELSE
+    -- A agenda só é refeita quando ela muda, o membro é religado ou não há recorrência ativa.
+    SELECT * INTO v_antigo FROM public.equipe_membros WHERE id = p_id FOR UPDATE;
+    v_reprogramar := v_antigo.periodicidade IS DISTINCT FROM p_periodicidade
+      OR v_antigo.dia_pagamento IS DISTINCT FROM p_dia_pagamento
+      OR v_antigo.status IS DISTINCT FROM 'ativo'
+      OR NOT EXISTS (SELECT 1 FROM public.despesas WHERE equipe_membro_id = p_id AND user_id = v_user AND recorrente);
     UPDATE public.equipe_membros
     SET nome = v_nome, salario = v_valor, periodicidade = p_periodicidade, tipo = p_tipo,
         dia_pagamento = p_dia_pagamento, status = v_status, updated_at = now()
@@ -238,13 +298,13 @@ BEGIN
     RETURNING id INTO v_id;
   END IF;
 
-  PERFORM public._sincronizar_folha(v_id);
+  PERFORM public._sincronizar_folha(v_id, v_reprogramar);
   RETURN v_id;
 END;
 $$;
 
 COMMENT ON FUNCTION public.salvar_membro_folha(uuid, uuid, text, text, numeric, text, integer, boolean) IS
-  'Cria (p_id nulo) ou altera um membro da folha e reprograma a conta a pagar recorrente dele. Devolve o id.';
+  'Cria (p_id nulo) ou altera um membro da folha e atualiza a conta a pagar recorrente dele. Devolve o id.';
 
 REVOKE EXECUTE ON FUNCTION public.salvar_membro_folha(uuid, uuid, text, text, numeric, text, integer, boolean)
   FROM PUBLIC, anon;

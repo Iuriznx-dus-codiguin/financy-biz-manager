@@ -21,7 +21,8 @@ DO $$ BEGIN
   IF has_function_privilege('anon', 'public.salvar_membro_folha(uuid, uuid, text, text, numeric, text, integer, boolean)', 'EXECUTE')
      OR has_function_privilege('anon', 'public.registrar_retirada(uuid, text, numeric, date, uuid, text, uuid, uuid)', 'EXECUTE')
      OR has_function_privilege('anon', 'public.excluir_retirada(uuid)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public._sincronizar_folha(uuid)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public._sincronizar_folha(uuid, boolean)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public._folha_data_livre(uuid, uuid, text, date, integer)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public._backfill_folha()', 'EXECUTE')
      OR NOT has_function_privilege('authenticated', 'public.salvar_membro_folha(uuid, uuid, text, text, numeric, text, integer, boolean)', 'EXECUTE')
      OR NOT has_function_privilege('authenticated', 'public.registrar_retirada(uuid, text, numeric, date, uuid, text, uuid, uuid)', 'EXECUTE')
@@ -169,6 +170,94 @@ BEGIN
     RAISE EXCEPTION 'FALHA: folha em perfil pessoal';
   EXCEPTION WHEN invalid_parameter_value THEN NULL;
   END;
+END $$;
+
+-- Correção 1 (R-F3-9): salvar sem mudar a agenda preserva as datas; meses pagos não ganham segunda conta
+DO $$
+DECLARE
+  v_dash constant uuid := 'cccccccc-1111-0000-0000-000000000003';
+  v_user constant uuid := 'cccccccc-0000-0000-0000-000000000003';
+  v_hoje date := public.hoje_brasil();
+  v_dia integer := extract(day FROM public.hoje_brasil())::integer;
+  v_outro_dia integer := extract(day FROM public.hoje_brasil() + 1)::integer;
+  v_id uuid;
+  v_x public.despesas;
+  v_datas date[];
+  v_proxima date;
+  v_modelo integer;
+BEGIN
+  -- (a) mês seguinte pago adiantado + reprogramação (religar) + gerador: nenhuma segunda conta no mês
+  v_id := public.salvar_membro_folha(v_dash, NULL, 'Adiantado', 'funcionario', 1000, 'mensal', v_dia);
+  PERFORM public.processar_transacoes_recorrentes_usuario(v_user);
+  SELECT * INTO v_x FROM public.despesas WHERE equipe_membro_id = v_id AND NOT recorrente;
+  IF v_x.id IS NULL THEN RAISE EXCEPTION 'FALHA: o gerador não criou o mês seguinte'; END IF;
+  PERFORM public.marcar_como_pago('despesa', v_x.id, v_hoje);
+  PERFORM public.salvar_membro_folha(v_dash, v_id, 'Adiantado', 'funcionario', 1000, 'mensal', v_dia, false);
+  PERFORM public.salvar_membro_folha(v_dash, v_id, 'Adiantado', 'funcionario', 1000, 'mensal', v_dia, true);
+  PERFORM public.processar_transacoes_recorrentes_usuario(v_user);
+  IF EXISTS (SELECT 1 FROM public.despesas WHERE equipe_membro_id = v_id GROUP BY competencia HAVING count(*) > 1)
+     OR (SELECT count(*) FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente) <> 1 THEN
+    RAISE EXCEPTION 'FALHA: segunda conta no mês pago %', (SELECT jsonb_agg(jsonb_build_array(data, competencia, status))
+                                                          FROM public.despesas WHERE equipe_membro_id = v_id);
+  END IF;
+
+  -- (d) mensal mudando só o nome: datas e proxima_data iguais (data ajustada à mão continua)
+  v_id := public.salvar_membro_folha(v_dash, NULL, 'Nome Velho', 'funcionario', 1000, 'mensal', v_outro_dia);
+  UPDATE public.despesas SET data = data + 1 WHERE equipe_membro_id = v_id;
+  SELECT data, proxima_data INTO v_x.data, v_proxima FROM public.despesas WHERE equipe_membro_id = v_id;
+  PERFORM public.salvar_membro_folha(v_dash, v_id, 'Nome Novo', 'pro_labore', 1000, 'mensal', v_outro_dia);
+  IF (SELECT count(*) FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente AND data = v_x.data
+        AND proxima_data = v_proxima AND descricao = 'Pró-labore — Nome Novo' AND categoria = 'pro-labore') <> 1
+     OR (SELECT count(*) FROM public.despesas WHERE equipe_membro_id = v_id) <> 1 THEN
+    RAISE EXCEPTION 'FALHA: mudar o nome mexeu na agenda';
+  END IF;
+
+  -- (b) semanal com pendentes futuras, mudando só o valor: mesmas datas, valor novo, 1 recorrente
+  v_id := public.salvar_membro_folha(v_dash, NULL, 'Semanal', 'funcionario', 300, 'semanal', v_dia);
+  PERFORM public.processar_transacoes_recorrentes_usuario(v_user);
+  UPDATE public.despesas SET data = data + 1 WHERE equipe_membro_id = v_id;
+  SELECT array_agg(data ORDER BY data) INTO v_datas FROM public.despesas WHERE equipe_membro_id = v_id;
+  SELECT proxima_data INTO v_proxima FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente;
+  PERFORM public.salvar_membro_folha(v_dash, v_id, 'Semanal', 'funcionario', 350, 'semanal', v_dia);
+  IF array_length(v_datas, 1) < 2
+     OR (SELECT array_agg(data ORDER BY data) FROM public.despesas WHERE equipe_membro_id = v_id) <> v_datas
+     OR EXISTS (SELECT 1 FROM public.despesas WHERE equipe_membro_id = v_id AND valor <> 350)
+     OR (SELECT count(*) FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente
+           AND proxima_data = v_proxima) <> 1 THEN
+    RAISE EXCEPTION 'FALHA: semanal mudando o valor %', v_datas;
+  END IF;
+
+  -- modelo já pago: a recorrência passa para a pendente, sem recriar a paga nem mudar a proxima_data
+  SELECT id INTO v_modelo FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente;
+  PERFORM public.marcar_como_pago('despesa', v_modelo, v_hoje);
+  PERFORM public.salvar_membro_folha(v_dash, v_id, 'Semanal', 'funcionario', 400, 'semanal', v_dia);
+  SELECT * INTO v_x FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente;
+  IF v_x.id = v_modelo OR v_x.status <> 'pendente' OR v_x.valor <> 400 OR v_x.proxima_data <> v_proxima
+     OR v_x.tipo_recorrencia <> 'semanal' OR v_x.status_recorrencia <> 'pendente'
+     OR (SELECT valor FROM public.despesas WHERE id = v_modelo) <> 350
+     OR (SELECT count(*) FROM public.despesas WHERE equipe_membro_id = v_id) <> array_length(v_datas, 1)
+     OR (SELECT count(*) FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente) <> 1 THEN
+    RAISE EXCEPTION 'FALHA: modelo pago %', row_to_json(v_x);
+  END IF;
+
+  -- tudo pago: a próxima ocorrência (a da proxima_data) nasce com o valor novo
+  PERFORM public.marcar_como_pago('despesa', v_x.id, v_hoje);
+  PERFORM public.salvar_membro_folha(v_dash, v_id, 'Semanal', 'funcionario', 450, 'semanal', v_dia);
+  SELECT * INTO v_x FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente;
+  IF v_x.status <> 'pendente' OR v_x.data <> v_proxima OR v_x.valor <> 450 OR v_x.proxima_data <> v_proxima + 7
+     OR (SELECT count(*) FROM public.despesas WHERE equipe_membro_id = v_id AND status = 'pendente') <> 1
+     OR (SELECT count(*) FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente) <> 1 THEN
+    RAISE EXCEPTION 'FALHA: tudo pago %', row_to_json(v_x);
+  END IF;
+
+  -- (c) semanal mudando o dia: reprograma
+  PERFORM public.salvar_membro_folha(v_dash, v_id, 'Semanal', 'funcionario', 450, 'semanal', v_outro_dia);
+  SELECT * INTO v_x FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente;
+  IF v_x.data <> public.proximo_dia_de_pagamento(v_hoje, v_outro_dia) OR v_x.proxima_data <> v_x.data + 7
+     OR (SELECT count(*) FROM public.despesas WHERE equipe_membro_id = v_id AND status = 'pendente') <> 1
+     OR (SELECT count(*) FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente) <> 1 THEN
+    RAISE EXCEPTION 'FALHA: semanal mudando o dia %', row_to_json(v_x);
+  END IF;
 END $$;
 
 -- C: retirada do sócio
