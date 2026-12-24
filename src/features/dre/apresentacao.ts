@@ -1,11 +1,12 @@
 // Textos e tabelas da DRE gerencial: o que a tela e as exportações mostram.
+import type { Lancamento } from '@/features/financeiro/modelo';
 import { nomeDoMes } from '@/features/orcamento/apresentacao';
 import {
   gruposPermitidos, grupoPadrao, type GrupoDre, type TipoLancamento,
 } from '@/shared/lib/categorias';
 import { formatarBRL } from '@/shared/lib/dinheiro';
 import { ORDEM_DRE, percentualDaReceita, variacao, type DreMes, type LinhaDre } from '@/shared/lib/dre';
-import type { SecaoPdf } from '@/shared/lib/exportarPdf';
+import { exportarTabelasPdf, type SecaoPdf } from '@/shared/lib/exportarPdf';
 import type { PerfilFiscal } from '@/shared/lib/fiscal';
 import type { SheetSpec } from '@/shared/lib/spreadsheetIO';
 
@@ -161,6 +162,22 @@ export function montarSecoesDre(meses: DreMes[], regime: Regime | null, colunas 
     linhas: abaixo.map((l, i) => [l.rotulo, ...celulasAbaixo[i].slice(de, de + COLUNAS_POR_BLOCO)]),
   }));
   return [...blocos, ...blocosAbaixo];
+}
+
+export async function exportarDrePdf(
+  perfil: string, meses: DreMes[], regime: Regime | null, colunas = meses.length,
+): Promise<void> {
+  const { competencia } = meses[meses.length - 1];
+  const comparacao = colunas === 1 ? '' : `\nComparação de ${colunas} meses`;
+  await exportarTabelasPdf(
+    `dre-${competencia.slice(0, 7)}.pdf`, 'DRE gerencial - Financy',
+    `Perfil: ${perfil}\nMês: ${nomeDoMes(competencia)}${comparacao}`, montarSecoesDre(meses, regime, colunas),
+  );
+}
+
+export function situacaoDoLancamento(l: Pick<Lancamento, 'tipo' | 'status'>): string {
+  if (l.status === 'pendente') return 'Pendente';
+  return l.tipo === 'receita' ? 'Recebida' : 'Paga';
 }
 
 /** Grupo da DRE de uma categoria ao trocar o tipo: o banco recusa o que o tipo não permite. */

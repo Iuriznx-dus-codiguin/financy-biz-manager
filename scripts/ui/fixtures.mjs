@@ -212,6 +212,10 @@ export function criarFixtures(hoje, perfil = 'business') {
       id: 'f1000000-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, regime: 'simples',
       anexo_simples: 'III', atividade_mei: null, uf: 'SP', inicio_atividade: '2024-03-01',
     }] : [],
+    contatos: empresarial ? [
+      { id: 'c0000000-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome: 'Maria Silva', tipo: 'cliente', documento: null, email: 'maria@exemplo.com', telefone: '5511988880000' },
+      { id: 'c0000000-0000-4000-8000-000000000002', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome: 'Papelaria Central', tipo: 'fornecedor', documento: '12.345.678/0001-90', email: null, telefone: null },
+    ] : [],
     user_roles: [],
     onboarding_data: [{
       id: 'cccccccc-0000-4000-8000-000000000001', user_id: USUARIO_ID, user_type: empresarial ? 'business' : 'personal', nome_preferido: 'Ana', revenue_range: null,

@@ -11,6 +11,7 @@ import type { GrupoDre, TipoLancamento } from '@/shared/lib/categorias';
 import { formatarData } from '@/shared/lib/datas';
 import { formatarBRL, somarCampo } from '@/shared/lib/dinheiro';
 import { lancamentosDaLinha } from '@/shared/lib/dre';
+import { situacaoDoLancamento } from './apresentacao';
 
 export interface LinhaAberta {
   rotulo: string;
@@ -28,11 +29,6 @@ interface DetalheDaLinhaProps {
   /** Chamado quando o formulário fecha. */
   aoEditar: () => void;
 }
-
-const situacao = (l: Lancamento) => {
-  if (l.status === 'pendente') return 'Pendente';
-  return l.tipo === 'receita' ? 'Recebida' : 'Paga';
-};
 
 export function DetalheDaLinha({ linha, competencia, lancamentos, personalizadas, aoFechar, aoEditar }: DetalheDaLinhaProps) {
   const [editando, setEditando] = useState<Lancamento | null>(null);
@@ -78,7 +74,7 @@ export function DetalheDaLinha({ linha, competencia, lancamentos, personalizadas
               <li key={`${l.tipo}-${l.id}`} className="flex items-center gap-3 p-3">
                 <div className="min-w-0 flex-1">
                   <p className="break-words font-medium">{l.descricao}</p>
-                  <p className="text-sm text-muted-foreground">{formatarData(l.data)} · {situacao(l)}</p>
+                  <p className="text-sm text-muted-foreground">{formatarData(l.data)} · {situacaoDoLancamento(l)}</p>
                 </div>
                 <span className={`whitespace-nowrap text-sm font-medium tabular-nums ${l.tipo === 'receita' ? 'text-green-700 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                   <span className="sr-only">{l.tipo === 'receita' ? 'Entrada: ' : 'Saída: '}</span>
