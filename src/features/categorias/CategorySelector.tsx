@@ -1,19 +1,22 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { Plus } from 'lucide-react';
-import { useCategoriasPersonalizadas } from '@/features/categorias/useCategoriasPersonalizadas';
-import { useDashboard } from '@/features/dashboards/useDashboard';
-import { getPredefinedCategories } from '@/features/categorias/categories';
+import type { useCategoriasPersonalizadas } from '@/features/categorias/useCategoriasPersonalizadas';
+import { opcoesDeCategoria } from '@/features/categorias/opcoes';
+import { useUserContext } from '@/features/dashboards/useUserContext';
+import { nomeDaCategoria } from '@/shared/lib/categorias';
 import { iconeDaCategoria } from '@/shared/ui/iconesCategoria';
 
 interface CategorySelectorProps {
   tipo: 'receita' | 'despesa';
   value: string;
   onChange: (value: string) => void;
+  /** A mesma leitura de quem grava o lançamento: a categoria criada aqui já vale lá. */
+  personalizadas: ReturnType<typeof useCategoriasPersonalizadas>;
   placeholder?: string;
   className?: string;
 }
@@ -29,9 +32,9 @@ const iconOptions = [
   'shopping-cart', 'briefcase', 'trending-up', 'credit-card', 'banknote'
 ];
 
-export function CategorySelector({ tipo, value, onChange, placeholder, className }: CategorySelectorProps) {
-  const { categorias, adicionarCategoria, getCategoriasParaTipo } = useCategoriasPersonalizadas();
-  const { currentDashboard } = useDashboard();
+export function CategorySelector({ tipo, value, onChange, personalizadas, placeholder, className }: CategorySelectorProps) {
+  const { categorias, adicionarCategoria } = personalizadas;
+  const { currentDashboardType: perfil } = useUserContext();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [novaCategoria, setNovaCategoria] = useState({
     nome: '',
@@ -39,11 +42,10 @@ export function CategorySelector({ tipo, value, onChange, placeholder, className
     icone: 'folder'
   });
 
-  const categoriasPersonalizadas = getCategoriasParaTipo(tipo);
-  
-  // Obter categorias predefinidas baseadas no tipo de dashboard
-  const dashboardType = currentDashboard?.type as 'pessoal' | 'empresarial' | null;
-  const categoriasParaExibir = getPredefinedCategories(dashboardType, tipo);
+  const opcoes = opcoesDeCategoria(perfil, tipo, categorias);
+  const primeiraPersonalizada = opcoes.findIndex((o) => o.cor);
+  // Valor antigo do lançamento (de outro perfil, personalizada removida): aparece para o campo não ficar vazio.
+  const foraDaLista = value && !opcoes.some((o) => o.valor === value) ? value : null;
 
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,37 +79,28 @@ export function CategorySelector({ tipo, value, onChange, placeholder, className
     <div className={className}>
       <Label htmlFor="categoria">Categoria</Label>
       <div className="flex gap-2">
-        <Select value={value} onValueChange={onChange}>
+        {/* Quando as opções mudam, o Select pode avisar com "": não é uma escolha. */}
+        <Select value={value} onValueChange={(v) => v && onChange(v)}>
           <SelectTrigger id="categoria" className="h-11 flex-1 rounded-xl bg-background sm:h-10">
             <SelectValue placeholder={placeholder || "Selecione uma categoria"} />
           </SelectTrigger>
           <SelectContent className="bg-background z-50">
-            {/* Categorias predefinidas */}
-            {categoriasParaExibir.map(categoria => (
-              <SelectItem key={categoria.value} value={categoria.value}>
-                {categoria.label}
-              </SelectItem>
-            ))}
-            
-            {/* Separador se houver categorias personalizadas */}
-            {categoriasPersonalizadas.length > 0 && (
-              <div className="border-t my-1" />
+            {foraDaLista && (
+              <SelectItem value={foraDaLista}>{nomeDaCategoria(perfil, tipo, foraDaLista)} (atual)</SelectItem>
             )}
-            
-            {/* Categorias personalizadas */}
-            {categoriasPersonalizadas.map(categoria => {
-              const IconComponent = getIcon(categoria.icone);
+            {opcoes.map((opcao, i) => {
+              const IconComponent = getIcon(opcao.icone);
               return (
-                <SelectItem key={categoria.id} value={categoria.nome}>
-                  <div className="flex items-center gap-2">
-                    <div
-                      className="w-3 h-3 rounded-full"
-                      style={{ backgroundColor: categoria.cor }}
-                    />
-                    <IconComponent className="h-4 w-4" />
-                    {categoria.nome}
-                  </div>
-                </SelectItem>
+                <Fragment key={`${opcao.cor ? 'p' : 'c'}:${opcao.valor}`}>
+                  {i === primeiraPersonalizada && <div className="border-t my-1" />}
+                  <SelectItem value={opcao.valor}>
+                    <div className="flex items-center gap-2">
+                      {opcao.cor && <div className="w-3 h-3 rounded-full" style={{ backgroundColor: opcao.cor }} />}
+                      <IconComponent aria-hidden="true" className="h-4 w-4" />
+                      {opcao.rotulo}
+                    </div>
+                  </SelectItem>
+                </Fragment>
               );
             })}
           </SelectContent>

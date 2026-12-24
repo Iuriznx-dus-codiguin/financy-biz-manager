@@ -15,29 +15,3 @@ export const BUSINESS_REVENUE_CATEGORIES: CategoryOption[] = opcoes('business', 
 export const BUSINESS_EXPENSE_CATEGORIES: CategoryOption[] = opcoes('business', 'despesa');
 export const PERSONAL_REVENUE_CATEGORIES: CategoryOption[] = opcoes('personal', 'receita');
 export const PERSONAL_EXPENSE_CATEGORIES: CategoryOption[] = opcoes('personal', 'despesa');
-
-/**
- * Retorna as categorias predefinidas baseadas no tipo de dashboard e tipo de transação
- */
-export const getPredefinedCategories = (
-  dashboardType: 'pessoal' | 'empresarial' | null,
-  transactionType: 'receita' | 'despesa'
-): CategoryOption[] => {
-  if (!dashboardType) {
-    // Se não houver dashboard definido, retorna categorias empresariais por padrão
-    if (transactionType === 'receita') {
-      return BUSINESS_REVENUE_CATEGORIES;
-    }
-    return BUSINESS_EXPENSE_CATEGORIES;
-  }
-
-  if (dashboardType === 'empresarial') {
-    return transactionType === 'receita' 
-      ? BUSINESS_REVENUE_CATEGORIES 
-      : BUSINESS_EXPENSE_CATEGORIES;
-  }
-
-  return transactionType === 'receita'
-    ? PERSONAL_REVENUE_CATEGORIES
-    : PERSONAL_EXPENSE_CATEGORIES;
-};

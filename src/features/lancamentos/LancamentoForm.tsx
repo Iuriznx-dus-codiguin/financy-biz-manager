@@ -13,10 +13,11 @@ import { useToast } from '@/hooks/use-toast';
 import { useContas } from '@/features/contas/useContas';
 import { ehCartao } from '@/features/contas/tipos';
 import { CategorySelector } from '@/features/categorias/CategorySelector';
+import { categoriaParaGravar } from '@/features/categorias/opcoes';
+import { useCategoriasPersonalizadas } from '@/features/categorias/useCategoriasPersonalizadas';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { useUserContext } from '@/features/dashboards/useUserContext';
 import { formaPagamentoPadrao, statusNaConta, type NovoLancamento } from '@/features/financeiro/modelo';
-import { categoriasDo } from '@/shared/lib/categorias';
 import { planoDeParcelas } from '@/shared/lib/cartao';
 import { formatarData, hojeISO } from '@/shared/lib/datas';
 import { formatarBRL, formatarNumeroBR, interpretarValor } from '@/shared/lib/dinheiro';
@@ -65,6 +66,7 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
   const { currentDashboard } = useDashboard();
   const { currentDashboardType: perfil } = useUserContext();
   const contasQ = useContas();
+  const personalizadas = useCategoriasPersonalizadas();
   const salvar = useSalvarLancamento();
   const id = inicial?.id;
   const editando = id !== undefined;
@@ -131,8 +133,8 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
     if (!data) return setErro('Informe a data.');
     if (!!cartaoComDias && !receita && !editando && (numeroParcelas < 1 || numeroParcelas > 48)) return setErro('As parcelas vão de 1 a 48.');
 
-    // Categoria do catálogo grava o slug; uma personalizada grava "outros" + o nome dela.
-    const doCatalogo = categoriasDo(perfil, tipo).some((c) => c.slug === categoria);
+    const gravada = categoriaParaGravar(categoria, perfil, tipo, personalizadas.categorias, editando ? inicial : undefined);
+    if (!gravada) return setErro('Escolha a categoria.');
     const recorrente = recorrencia !== SEM_RECORRENCIA && !parcelado && ehTipoRecorrencia(recorrencia);
     const jaRecorria = !!inicial?.recorrente;
     let proximaData: string | null | undefined;
@@ -150,8 +152,7 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
       tipo,
       descricao: descricao.trim(),
       valor: valorNumerico,
-      categoria: doCatalogo ? categoria : 'outros',
-      categoriaPersonalizada: doCatalogo ? null : categoria,
+      ...gravada,
       data,
       competencia: empresarial && competencia ? `${competencia}-01` : (inicial?.competencia ?? null),
       // No cartão a escolha some da tela e vale "paga" (o estado guarda a escolha para outra conta).
@@ -211,7 +212,7 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
         <Input id="lanc-descricao" className={CAMPO} maxLength={120} placeholder={receita ? 'Ex.: Venda, salário' : 'Ex.: Mercado, aluguel'} value={descricao} onChange={(e) => setDescricao(e.target.value)} required />
       </div>
 
-      <CategorySelector key={tipo} tipo={tipo} value={categoria} onChange={setCategoria} />
+      <CategorySelector key={tipo} tipo={tipo} value={categoria} onChange={setCategoria} personalizadas={personalizadas} />
 
       {contas.length > 0 && (
         <div className="space-y-2">
