@@ -2,6 +2,7 @@
 import { lancamentosDoPeriodo } from '../_shared/consultas.ts';
 import { hojeISO, inicioDoMes } from '../_shared/datas.ts';
 import { somarReais } from '../_shared/dinheiro.ts';
+import { semConvertidos } from '../_shared/impostos.ts';
 import type { SupabaseClient } from '../_shared/supabase.ts';
 
 type Linha = Record<string, unknown> & { valor?: number; categoria?: string };
@@ -91,7 +92,7 @@ async function montarContexto(supabase: SupabaseClient, userId: string, dashboar
     categoriasDespesas: porCategoria(despesasMes),
     categoriasReceitas: porCategoria(receitasMes),
     metas: ((metasRes.data ?? []) as Linha[]).slice(0, 5),
-    impostos: ((impostosRes.data ?? []) as Linha[]).slice(0, 10),
+    impostos: semConvertidos((impostosRes.data ?? []) as Linha[]).slice(0, 10),
     ultimasReceitas: receitasMes.slice(0, 5),
     ultimasDespesas: despesasMes.slice(0, 5),
     gastosEquipe,

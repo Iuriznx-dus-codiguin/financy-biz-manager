@@ -9,7 +9,7 @@ import { hojeISO, intervaloDoFiltro } from '../_shared/datas.ts';
 import { formatarBRL, percentual, somarReais } from '../_shared/dinheiro.ts';
 import { json, lerJson, requisicaoInvalida, servir } from '../_shared/http.ts';
 import { chamarIA } from '../_shared/ia.ts';
-import { totalDeImpostos } from '../_shared/impostos.ts';
+import { semConvertidos, totalDeImpostos } from '../_shared/impostos.ts';
 import { clienteServico } from '../_shared/supabase.ts';
 
 const FILTROS = ['hoje', 'esta-semana', 'este-mes', 'mes-passado', 'ultimos-30-dias', 'ultimos-90-dias', 'este-ano'];
@@ -122,7 +122,7 @@ servir('ai-financial-insights', async (req) => {
     metasQ.limit(20),
     equipeQ.limit(200),
   ]);
-  const impostos = (impostosRes.data ?? []) as (Record<string, unknown> & { valor: number; pago: boolean })[];
+  const impostos = semConvertidos((impostosRes.data ?? []) as (Record<string, unknown> & { valor: number; pago: boolean })[]);
   const metas = (metasRes.data ?? []) as { titulo: string; progresso: number }[];
   const equipe = (equipeRes.data ?? []) as { salario: number; status: string; periodicidade: string }[];
 
