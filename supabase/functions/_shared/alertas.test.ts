@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertasBasicos, alertasDeOrcamento } from './alertas';
+import { alertasBasicos, alertasDeOrcamento, alertasEmpresariais, type ContextoEmpresarial } from './alertas';
 import { formatarBRL } from './dinheiro';
 import type { LancamentoRegra } from './financeiro';
 import { type ItemOrcamento, resumoDoOrcamento } from './orcamento';
@@ -153,5 +153,61 @@ describe('alertasDeOrcamento', () => {
     expect(alerta).toMatchObject({
       titulo: '2 categorias chegaram a 80% do orçamento', detalhe: 'a 90%, b 85%', valor: 40,
     });
+  });
+});
+
+describe('alertasEmpresariais', () => {
+  const vazio: ContextoEmpresarial = { projecao30: null, tetoMei: null, fatorR: null };
+
+  it('avisa saldo previsto negativo, teto do MEI e Fator R', () => {
+    const alertas = alertasEmpresariais({
+      projecao30: { primeiroNegativo: '2027-01-08', menorSaldo: -1500.5 },
+      tetoMei: { percentual: 0.8567, faixa: 'atencao' },
+      fatorR: { fator: 0.2, meta: 0.28, faltaPorMes: 1600 },
+    });
+    expect(alertas).toEqual([
+      {
+        tipo: 'saldo_projetado_negativo', titulo: 'Saldo previsto negativo',
+        detalhe: `O caixa fica negativo em 08/01. Menor saldo: ${formatarBRL(-1500.5)}.`,
+        quantidade: 1, valor: -1500.5, rota: '/fluxo-caixa',
+      },
+      {
+        tipo: 'teto_mei', titulo: 'Faturamento perto do teto do MEI',
+        detalhe: 'Você já faturou 85% do teto do ano.', quantidade: 1, valor: 0, rota: '/impostos',
+      },
+      {
+        tipo: 'fator_r', titulo: 'Fator R abaixo de 28%',
+        detalhe: `Hoje em 20,0%. Faltam cerca de ${formatarBRL(1600)} por mês de pró-labore ou folha.`,
+        quantidade: 1, valor: 1600, rota: '/impostos',
+      },
+    ]);
+  });
+
+  it('muda o título do teto conforme a faixa', () => {
+    const titulo = (faixa: 'ok' | 'excedido' | 'retroativo') =>
+      alertasEmpresariais({ ...vazio, tetoMei: { percentual: 1.3, faixa } })[0]?.titulo;
+    expect(titulo('ok')).toBeUndefined();
+    expect(titulo('excedido')).toBe('Teto do MEI ultrapassado');
+    expect(titulo('retroativo')).toBe('Teto do MEI ultrapassado em mais de 20%');
+  });
+
+  it('não arredonda para cima até a meta nem até 100%', () => {
+    const [teto, fator] = alertasEmpresariais({
+      ...vazio,
+      tetoMei: { percentual: 0.9999, faixa: 'atencao' },
+      fatorR: { fator: 0.27999, meta: 0.28, faltaPorMes: 0.1 },
+    });
+    expect(teto.detalhe).toBe('Você já faturou 99% do teto do ano.');
+    expect(fator.detalhe).toContain('Hoje em 27,9%.');
+  });
+
+  it('sem dados, sem saldo negativo ou com o Fator R na meta não há alerta', () => {
+    expect(alertasEmpresariais(vazio)).toEqual([]);
+    expect(alertasEmpresariais({
+      projecao30: { primeiroNegativo: null, menorSaldo: 10 },
+      tetoMei: null,
+      fatorR: { fator: 0.3, meta: 0.28, faltaPorMes: 0 },
+    })).toEqual([]);
+    expect(alertasEmpresariais({ ...vazio, fatorR: { fator: null, meta: 0.28, faltaPorMes: 0 } })).toEqual([]);
   });
 });

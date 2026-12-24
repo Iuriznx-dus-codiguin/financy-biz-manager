@@ -46,7 +46,8 @@ export function competenciaDe(l: { data: string; competencia?: string | null }):
   return inicioDoMes(l.competencia || l.data);
 }
 
-function grupoDoLancamento(l: LancamentoDre, personalizadas?: CategoriaPersonalizada[]): GrupoDre {
+/** Grupo da DRE do lançamento (também usado pelas regras fiscais). */
+export function grupoDoLancamento(l: LancamentoDre, personalizadas?: CategoriaPersonalizada[]): GrupoDre {
   return grupoDreDe(l.tipo, l.categoria, l.categoria_personalizada, personalizadas);
 }
 

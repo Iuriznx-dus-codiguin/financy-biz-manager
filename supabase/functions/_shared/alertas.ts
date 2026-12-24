@@ -1,15 +1,17 @@
 // Alertas por regra (sem IA), spec §9.3. Fase 1: contas vencidas, contas vencendo e fatura fechando.
 // Fase 2: orçamento em 80% e estourado.
 // Pura e testada em alertas.test.ts; o front a reexporta em src/shared/lib/alertas.ts.
-// A fase 3 acrescenta saldo projetado, teto do MEI e Fator R.
+// Fase 3 (empresarial): saldo projetado, teto do MEI e Fator R.
 import { faturaDaReferencia } from './cartao.ts';
-import { paraCentavos, deCentavos, formatarBRL } from './dinheiro.ts';
-import { type DataISO, diferencaEmDias, inicioDoMes, somarDias, somarMeses } from './datas.ts';
+import { paraCentavos, deCentavos, formatarBRL, formatarNumeroBR } from './dinheiro.ts';
+import { type DataISO, diferencaEmDias, formatarDataBR, inicioDoMes, somarDias, somarMeses } from './datas.ts';
 import type { LancamentoRegra } from './financeiro.ts';
+import type { FaixaTetoMei } from './fiscal.ts';
 import type { ItemOrcamento, ResumoOrcamento } from './orcamento.ts';
 
 export type TipoAlerta =
-  | 'contas_vencidas' | 'vencendo_3_dias' | 'fatura_fechando' | 'orcamento_atencao' | 'orcamento_estourado';
+  | 'contas_vencidas' | 'vencendo_3_dias' | 'fatura_fechando' | 'orcamento_atencao' | 'orcamento_estourado'
+  | 'saldo_projetado_negativo' | 'teto_mei' | 'fator_r';
 
 export interface Alerta {
   tipo: TipoAlerta;
@@ -18,7 +20,8 @@ export interface Alerta {
   quantidade: number;
   /**
    * Em reais: soma das contas do alerta; no orçamento, o excesso (estourado) ou o que resta (atenção);
-   * 0 no alerta de fatura (o valor da fatura aparece no cartão).
+   * 0 no alerta de fatura (o valor da fatura aparece no cartão); no saldo projetado, o menor saldo; no
+   * Fator R, o que falta por mês; 0 no teto do MEI.
    */
   valor: number;
   /** Rota do app onde o usuário resolve o alerta (Lançamentos em todo o período: a conta pode ser de outro mês). */
@@ -152,6 +155,68 @@ export function alertasDeOrcamento(resumo: ResumoOrcamento, nomeDe: (item: ItemO
       quantidade: n,
       valor: somar(emAtencao, (i) => i.restante),
       rota: '/orcamento',
+    });
+  }
+
+  return alertas;
+}
+
+export interface ContextoEmpresarial {
+  /** null quando não há como calcular (dados ou parâmetro ausentes): sem alerta. */
+  projecao30: { primeiroNegativo: DataISO | null; menorSaldo: number } | null;
+  tetoMei: { percentual: number; faixa: FaixaTetoMei } | null;
+  fatorR: { fator: number | null; meta: number; faltaPorMes: number } | null;
+}
+
+const TITULO_DO_TETO: Record<Exclude<FaixaTetoMei, 'ok'>, string> = {
+  atencao: 'Faturamento perto do teto do MEI',
+  excedido: 'Teto do MEI ultrapassado',
+  retroativo: 'Teto do MEI ultrapassado em mais de 20%',
+};
+
+/** Percentual de uma fração, truncado: 27,99% não aparece como 28,0% num aviso de "abaixo de 28%". */
+function percentualTruncado(fracao: number, casas: number): string {
+  const escala = 10 ** casas;
+  return formatarNumeroBR(Math.floor(Number((fracao * 100 * escala).toFixed(6))) / escala, casas);
+}
+
+export function alertasEmpresariais(ctx: ContextoEmpresarial): Alerta[] {
+  const alertas: Alerta[] = [];
+  const { projecao30, tetoMei, fatorR } = ctx;
+
+  if (projecao30?.primeiroNegativo) {
+    const dia = formatarDataBR(projecao30.primeiroNegativo).slice(0, 5);
+    alertas.push({
+      tipo: 'saldo_projetado_negativo',
+      titulo: 'Saldo previsto negativo',
+      detalhe: `O caixa fica negativo em ${dia}. Menor saldo: ${formatarBRL(projecao30.menorSaldo)}.`,
+      quantidade: 1,
+      valor: projecao30.menorSaldo,
+      rota: '/fluxo-caixa',
+    });
+  }
+
+  if (tetoMei && tetoMei.faixa !== 'ok') {
+    alertas.push({
+      tipo: 'teto_mei',
+      titulo: TITULO_DO_TETO[tetoMei.faixa],
+      detalhe: `Você já faturou ${percentualTruncado(tetoMei.percentual, 0)}% do teto do ano.`,
+      quantidade: 1,
+      valor: 0,
+      rota: '/impostos',
+    });
+  }
+
+  if (fatorR && fatorR.fator !== null && fatorR.fator < fatorR.meta) {
+    const meta = (fatorR.meta * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    alertas.push({
+      tipo: 'fator_r',
+      titulo: `Fator R abaixo de ${meta}%`,
+      detalhe: `Hoje em ${percentualTruncado(fatorR.fator, 1)}%. Faltam cerca de ${formatarBRL(fatorR.faltaPorMes)} `
+        + 'por mês de pró-labore ou folha.',
+      quantidade: 1,
+      valor: fatorR.faltaPorMes,
+      rota: '/impostos',
     });
   }
 
