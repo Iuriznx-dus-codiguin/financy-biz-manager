@@ -93,6 +93,16 @@ export function dasEstimado(
   return detalhe?.provisao ? { valor: detalhe.provisao, usado: detalhe.usado } : SEM_VALOR;
 }
 
+/** MEI com atividade: alguma guia do calendário está numa competência sem `das_mei` válido. */
+export function faltaParametroDoDasMei(
+  perfil: PerfilFiscal, parametros: ParametroFiscal[], obrigacoes: ObrigacaoNoCalendario[],
+): boolean {
+  if (perfil.regime !== 'mei' || !perfil.atividade_mei) return false;
+  return obrigacoes.some(
+    (o) => o.pagamento && !!o.competencia && !valorDoParametro(parametros, 'das_mei', o.competencia),
+  );
+}
+
 /** O primeiro DAS a vencer a partir de hoje (MEI e Simples); null sem calendário. */
 export function proximaGuia(c: ContextoFiscal): (ObrigacaoNoCalendario & { competencia: string }) | null {
   const { regime } = c.perfil;

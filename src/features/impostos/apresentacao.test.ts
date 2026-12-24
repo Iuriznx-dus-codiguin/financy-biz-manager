@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LancamentoDre } from '@/shared/lib/dre';
 import type { ObrigacaoNoCalendario, ParametroFiscal, PerfilFiscal } from '@/shared/lib/fiscal';
 import {
-  dasEstimado, ferramentasDoRegime, obrigacoesComSituacao, preenchimentoDaObrigacao,
+  dasEstimado, faltaParametroDoDasMei, ferramentasDoRegime, obrigacoesComSituacao, preenchimentoDaObrigacao,
   proximoDas, textoDoSelo, type ContextoFiscal,
 } from './apresentacao';
 
@@ -128,5 +128,33 @@ describe('DAS estimado', () => {
     expect(proximoDas(contexto(mei, { hoje: '2027-01-21' }))).toMatchObject({ vencimento: '2027-02-20', valor: 92.15 });
     expect(proximoDas(contexto(perfil({ regime: 'presumido' })))).toBeNull();
     expect(proximoDas(contexto(mei, { parametros: [] }))).toBeNull();
+  });
+});
+
+describe('faltaParametroDoDasMei', () => {
+  const guia = (competencia: string): ObrigacaoNoCalendario => ({
+    chave: 'das-mei', nome: 'DAS-MEI', vencimento: competencia, competencia, anoBase: null, pagamento: true,
+  });
+  const guias = [guia('2026-12-01'), guia('2027-01-01')];
+  const mei = perfil({ regime: 'mei', atividade_mei: 'servicos' });
+  const com2027Invalido = parametros.map((p) =>
+    p.chave === 'das_mei' && p.vigencia_inicio === '2027-01-01' ? { ...p, valor: { inss: -1 } } : p);
+
+  it('não avisa quando todas as guias têm parâmetro válido', () => {
+    expect(faltaParametroDoDasMei(mei, parametros, guias)).toBe(false);
+  });
+
+  it('avisa quando só a vigência de 2027 é inválida', () => {
+    expect(faltaParametroDoDasMei(mei, com2027Invalido, guias)).toBe(true);
+  });
+
+  it('não avisa fora do MEI nem sem a atividade', () => {
+    expect(faltaParametroDoDasMei(perfil({ regime: 'simples', anexo_simples: 'III' }), [], guias)).toBe(false);
+    expect(faltaParametroDoDasMei(perfil({ regime: 'mei' }), [], guias)).toBe(false);
+  });
+
+  it('declaração sem competência não conta', () => {
+    const anual = { ...guia('2027-05-31'), competencia: null, anoBase: 2026, pagamento: false };
+    expect(faltaParametroDoDasMei(mei, [], [anual])).toBe(false);
   });
 });

@@ -7,7 +7,7 @@ import { LancamentoForm } from '@/features/lancamentos/LancamentoForm';
 import { formatarDataBR } from '@/shared/lib/datas';
 import { formatarBRL } from '@/shared/lib/dinheiro';
 import { calendarioFiscal, descricaoDaObrigacao, valorDoParametro, type ParametroUsado, type PerfilFiscal } from '@/shared/lib/fiscal';
-import { dasEstimado, obrigacoesComSituacao, preenchimentoDaObrigacao } from '../apresentacao';
+import { dasEstimado, faltaParametroDoDasMei, obrigacoesComSituacao, preenchimentoDaObrigacao } from '../apresentacao';
 import { SeloEstimativa } from '../SeloEstimativa';
 import type { ResumoFiscal } from '../useResumoFiscal';
 import { CartaoFerramenta, Indisponivel } from './CartaoFerramenta';
@@ -49,6 +49,7 @@ export function CalendarioFiscal({ resumo, perfil }: { resumo: ResumoFiscal; per
             <p className="text-sm">Cadastre os vencimentos que seu contador informar como contas a pagar em Lançamentos.</p>
           )}
           {!semGuia && itens.length === 0 && <p className="text-sm">Nenhuma obrigação nos próximos 12 meses.</p>}
+          {faltaParametroDoDasMei(perfil, parametros, itens) && <Indisponivel />}
           {itens.length > 0 && (
             <ul className="divide-y rounded-lg border">
               {itens.map((item) => (
