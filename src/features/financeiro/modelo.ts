@@ -2,6 +2,7 @@
 import type { LancamentoRegra } from '@/shared/lib/financeiro';
 import type { LancamentoCartao } from '@/shared/lib/cartao';
 import type { LancamentoCategorizado } from '@/shared/lib/orcamento';
+import type { LancamentoDre } from '@/shared/lib/dre';
 import type { ContaFinanceira } from '@/shared/lib/tabelasNovas';
 
 export interface Lancamento {
@@ -25,6 +26,15 @@ export interface Lancamento {
   tipoRecorrencia: string | null;
   statusRecorrencia: 'paga' | 'pendente' | null;
   dashboardId: string;
+  contatoId: string | null;
+  /** Retirada do sócio: liga a despesa da empresa à receita do perfil pessoal. */
+  vinculoId: string | null;
+  /** Membro da folha que originou a conta. */
+  equipeMembroId: string | null;
+  /** Próxima cópia da recorrência. */
+  proximaData: string | null;
+  /** Dia do mês que a recorrência persegue. */
+  diaAncora: number | null;
 }
 
 /**
@@ -33,8 +43,13 @@ export interface Lancamento {
  */
 export const TODO_PERIODO = { inicio: '1900-01-01', fim: '2999-12-31' } as const;
 
-export type NovoLancamento = Omit<Lancamento, 'id' | 'dataPagamento' | 'origem' | 'parcela'> & {
+export type NovoLancamento = Omit<
+  Lancamento,
+  'id' | 'dataPagamento' | 'origem' | 'parcela' | 'contatoId' | 'vinculoId' | 'equipeMembroId' | 'proximaData' | 'diaAncora'
+> & {
   parcelas?: number;
+  /** Ausente = não mexe; null = sem contato escolhido (o banco religa pelo nome). */
+  contatoId?: string | null;
   /** Próxima cópia da recorrência (o banco gera a partir dela). Ausente = não mexe; null = encerra a recorrência. */
   proximaData?: string | null;
 };
@@ -48,6 +63,7 @@ function deLinha(linha: Linha, tipo: Lancamento['tipo'], campoContraparte: 'clie
   const numero = Number(linha.parcela_numero);
   const total = Number(linha.parcela_total);
   const statusRecorrencia = linha.status_recorrencia;
+  const diaAncora = Number((linha.configuracao_recorrencia as { dia_ancora?: unknown } | null | undefined)?.dia_ancora);
   return {
     id: Number(linha.id),
     tipo,
@@ -68,6 +84,11 @@ function deLinha(linha: Linha, tipo: Lancamento['tipo'], campoContraparte: 'clie
     tipoRecorrencia: texto(linha.tipo_recorrencia),
     statusRecorrencia: statusRecorrencia === 'paga' || statusRecorrencia === 'pendente' ? statusRecorrencia : null,
     dashboardId: String(linha.dashboard_id ?? ''),
+    contatoId: texto(linha.contato_id),
+    vinculoId: texto(linha.vinculo_id),
+    equipeMembroId: texto(linha.equipe_membro_id),
+    proximaData: texto(linha.proxima_data),
+    diaAncora: diaAncora > 0 ? diaAncora : null,
   };
 }
 
@@ -96,6 +117,7 @@ export function paraLinha(l: NovoLancamento): Linha {
   if (l.competencia) linha.competencia = l.competencia;
   if (l.recorrente) linha.status_recorrencia = l.statusRecorrencia;
   if (l.proximaData !== undefined) linha.proxima_data = l.proximaData;
+  if (l.contatoId !== undefined) linha.contato_id = l.contatoId;
   return linha;
 }
 
@@ -129,6 +151,11 @@ export function paraRegra(l: Lancamento): LancamentoRegra {
 /** Entrada das regras de orçamento e relatórios: a da regra única mais o slug e a personalizada. */
 export function paraRegraCategorizada(l: Lancamento): LancamentoCategorizado {
   return { ...paraRegra(l), categoria: l.categoria, categoria_personalizada: l.categoriaPersonalizada || null };
+}
+
+/** Entrada da DRE e das regras fiscais: a categorizada mais o id e o cliente/fornecedor. */
+export function paraLancamentoDre(l: Lancamento): LancamentoDre {
+  return { ...paraRegraCategorizada(l), id: l.id, contraparte: l.contraparte };
 }
 
 export function paraLancamentoCartao(l: Lancamento): LancamentoCartao {

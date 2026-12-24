@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  deLinhaDespesa, deLinhaReceita, formaPagamentoPadrao, paraLancamentoCartao, paraLinha, paraRegra, paraRegraCategorizada, statusNaConta,
+  deLinhaDespesa, deLinhaReceita, formaPagamentoPadrao, paraLancamentoCartao, paraLancamentoDre, paraLinha, paraRegra, paraRegraCategorizada, statusNaConta,
   type Lancamento, type NovoLancamento,
 } from './modelo';
 
@@ -30,6 +30,25 @@ describe('deLinhaReceita / deLinhaDespesa', () => {
       tipo: 'despesa', contraparte: 'Loja', parcela: { numero: 2, total: 5, grupo: 'g1' }, dataPagamento: '2026-12-11',
       recorrente: true, tipoRecorrencia: 'mensal', statusRecorrencia: 'pendente',
     });
+  });
+});
+
+describe('colunas do modo empresarial', () => {
+  it('mapeia contato, vínculo, membro da folha, próxima data e dia âncora', () => {
+    const l = deLinhaDespesa({
+      ...linhaReceita, contato_id: 'ct1', vinculo_id: 'v1', equipe_membro_id: 'm1', proxima_data: '2027-01-05',
+      configuracao_recorrencia: { dia_ancora: 5 },
+    });
+    expect(l).toMatchObject({
+      contatoId: 'ct1', vinculoId: 'v1', equipeMembroId: 'm1', proximaData: '2027-01-05', diaAncora: 5,
+    });
+  });
+
+  it('linha sem essas colunas (antes da migração) vira null', () => {
+    expect(deLinhaReceita(linhaReceita)).toMatchObject({
+      contatoId: null, vinculoId: null, equipeMembroId: null, proximaData: null, diaAncora: null,
+    });
+    expect(deLinhaReceita({ ...linhaReceita, configuracao_recorrencia: {} }).diaAncora).toBeNull();
   });
 });
 
@@ -64,6 +83,12 @@ describe('paraLinha', () => {
     expect(paraLinha({ ...novo, proximaData: null })).toMatchObject({ proxima_data: null });
   });
 
+  it('envia contato_id só quando informado (null limpa; o banco religa pelo nome)', () => {
+    expect(paraLinha(novo)).not.toHaveProperty('contato_id');
+    expect(paraLinha({ ...novo, contatoId: 'c1' })).toMatchObject({ contato_id: 'c1' });
+    expect(paraLinha({ ...novo, contatoId: null })).toMatchObject({ contato_id: null });
+  });
+
   it('omite a conta quando não foi escolhida (o gatilho usa a principal)', () => {
     expect(paraLinha({ ...novo, contaId: null })).not.toHaveProperty('conta_id');
   });
@@ -90,7 +115,7 @@ describe('statusNaConta', () => {
 
 describe('paraRegra / paraLancamentoCartao', () => {
   const l: Lancamento = {
-    ...novo, id: 3, dataPagamento: '2026-12-11', origem: 'app', competencia: '2026-12-01',
+    ...novo, contatoId: null, vinculoId: null, equipeMembroId: null, proximaData: null, diaAncora: null, id: 3, dataPagamento: '2026-12-11', origem: 'app', competencia: '2026-12-01',
     parcela: { numero: 1, total: 3, grupo: 'g' },
   };
   it('leva dataPagamento e contaId para as colunas', () => {
@@ -118,5 +143,14 @@ describe('paraRegraCategorizada', () => {
 
   it('sem personalizada, fica null', () => {
     expect(paraRegraCategorizada(deLinhaDespesa(linha)).categoria_personalizada).toBeNull();
+  });
+});
+
+describe('paraLancamentoDre', () => {
+  it('leva categoria, personalizada, contraparte e id à entrada da DRE', () => {
+    const l = deLinhaDespesa({ ...linhaReceita, fornecedor: 'Pet Shop', categoria: 'outros', categoria_personalizada: 'Pets' });
+    expect(paraLancamentoDre(l)).toEqual({
+      ...paraRegra(l), id: 7, categoria: 'outros', categoria_personalizada: 'Pets', contraparte: 'Pet Shop',
+    });
   });
 });

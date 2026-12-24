@@ -46,9 +46,10 @@ export function mensagemDeErro(erro: unknown, padrao = 'Não foi possível concl
   if (e.code === '23505') return e.message?.includes('telefone') ? e.message : 'Este registro já existe.';
   if (ehTabelaAusente(erro)) return 'Atualização do banco pendente. Tente novamente em instantes.';
   // Mensagens em português levantadas pelo próprio banco (RPCs e gatilhos): P0001 (raise), 23514 (check_violation),
-  // 42501 (insufficient_privilege com texto da RPC; a negação genérica de RLS já foi tratada acima) e P0002 (no_data_found).
+  // 42501 (insufficient_privilege com texto da RPC; a negação genérica de RLS já foi tratada acima), P0002 (no_data_found)
+  // e 22023 (invalid_parameter_value: validações das RPCs).
   // Violação de CHECK crua do Postgres vem em inglês: fica com o texto padrão.
-  if (e.message && ['P0001', '23514', '42501', 'P0002'].includes(e.code ?? '')
+  if (e.message && ['P0001', '23514', '42501', 'P0002', '22023'].includes(e.code ?? '')
       && !/violates check constraint|row-level security/i.test(e.message)) {
     return e.message;
   }

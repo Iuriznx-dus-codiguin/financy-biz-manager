@@ -61,12 +61,15 @@ export function useAposMutacao(): () => Promise<void> {
   const dashboardId = currentDashboard?.id;
   return async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['lancamentos', dashboardId] }),
+      // Sem o perfil: a retirada do sócio grava, edita e apaga lançamentos também no perfil pessoal.
+      queryClient.invalidateQueries({ queryKey: ['lancamentos'] }),
       queryClient.invalidateQueries({ queryKey: ['contas', dashboardId] }),
       queryClient.invalidateQueries({ queryKey: ['transferencias', dashboardId] }),
       queryClient.invalidateQueries({ queryKey: ['orcamentos', dashboardId] }),
       queryClient.invalidateQueries({ queryKey: ['objetivos', dashboardId] }),
       queryClient.invalidateQueries({ queryKey: ['aportes', dashboardId] }),
+      // O banco cria o contato pelo nome digitado no lançamento.
+      queryClient.invalidateQueries({ queryKey: ['contatos', dashboardId] }),
       (async () => {
         try {
           await carregarDados();

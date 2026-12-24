@@ -87,11 +87,21 @@ export function useSalvarLancamento(): UseMutationResult<void, Error, NovoLancam
   });
 }
 
-/** Com `grupo`, apaga todas as parcelas da compra (a tela pergunta antes). */
-export function useExcluirLancamento(): UseMutationResult<void, Error, { tipo: Tipo; id: number; grupo?: string | null }> {
+/**
+ * Com `grupo`, apaga todas as parcelas da compra (a tela pergunta antes). Com `vinculo` (retirada do sócio), apaga o
+ * par: a despesa da empresa e a receita do perfil pessoal.
+ */
+export function useExcluirLancamento(): UseMutationResult<
+  void, Error, { tipo: Tipo; id: number; grupo?: string | null; vinculo?: string | null }
+> {
   const aposMutacao = useAposMutacao();
   return useMutation({
-    mutationFn: async ({ tipo, id, grupo }) => {
+    mutationFn: async ({ tipo, id, grupo, vinculo }) => {
+      if (vinculo) {
+        const { error } = await rpcNova('excluir_retirada', { p_vinculo_id: vinculo });
+        if (error) throw paraErro(error);
+        return;
+      }
       const consulta = tabelaDeLancamentos(tipo).delete();
       const { error } = grupo ? await consulta.eq('grupo_parcelamento', grupo) : await consulta.eq('id', id);
       if (error) throw paraErro(error);

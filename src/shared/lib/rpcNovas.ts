@@ -3,6 +3,7 @@
 import type { PostgrestError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
+import type { AnexoSimples, AtividadeMei, Regime } from '@/shared/lib/fiscal';
 
 /** Corpo de concluir_onboarding (20261222120200). Objetivo só no perfil pessoal; cartão só quando marcado. */
 export type CorpoDoOnboarding = {
@@ -20,9 +21,17 @@ export type CorpoDoOnboarding = {
   prazo_meta?: string;
   /** Data-alvo do objetivo (AAAA-MM-DD). */
   prazo?: string;
+  /** Só no empresarial (20261224120000). */
+  perfil_fiscal?: {
+    regime: Regime;
+    anexo_simples?: AnexoSimples | null;
+    atividade_mei?: AtividadeMei | null;
+    uf?: string | null;
+    inicio_atividade?: string | null;
+  };
 };
 
-interface RpcsNovas {
+export interface RpcsNovas {
   excluir_dashboard: { args: { p_dashboard_id: string }; retorno: null };
   apagar_meus_dados: { args: Record<string, never>; retorno: null };
   concluir_onboarding: { args: { p_dados: CorpoDoOnboarding }; retorno: { dashboard_id: string | null; ja_concluido: boolean } };
@@ -45,6 +54,23 @@ interface RpcsNovas {
     args: { p_meta_id: string; p_valor: number; p_data: string; p_conta_origem_id?: string | null };
     retorno: string; // id do aporte
   };
+  // Migrações de 2026-12-24 (folha e retirada do sócio).
+  salvar_membro_folha: {
+    args: {
+      p_dashboard_id: string; p_id: string | null; p_nome: string; p_tipo: 'funcionario' | 'pro_labore';
+      p_valor: number; p_periodicidade: 'mensal' | 'quinzenal' | 'semanal'; p_dia_pagamento: number; p_ativo: boolean;
+    };
+    retorno: string; // id do membro
+  };
+  registrar_retirada: {
+    args: {
+      p_empresa_id: string; p_tipo: 'pro_labore' | 'distribuicao_lucros'; p_valor: number; p_data: string;
+      p_perfil_pessoal_id?: string | null; p_socio?: string | null; p_conta_empresa_id?: string | null;
+      p_conta_pessoal_id?: string | null;
+    };
+    retorno: string; // vinculo_id
+  };
+  excluir_retirada: { args: { p_vinculo_id: string }; retorno: number };
 }
 
 type Chamada = (nome: string, args?: object) => PromiseLike<{ data: unknown; error: PostgrestError | null }>;

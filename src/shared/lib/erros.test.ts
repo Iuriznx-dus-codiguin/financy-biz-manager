@@ -28,6 +28,11 @@ describe('erros', () => {
     expect(mensagemDeErro({ code: 'P0002', message: 'Lançamento não encontrado.' })).toBe('Lançamento não encontrado.');
   });
 
+  it('repassa as validações das RPCs (22023, invalid_parameter_value)', () => {
+    expect(mensagemDeErro({ code: '22023', message: 'O dia de pagamento deve estar entre 1 e 31.' }))
+      .toBe('O dia de pagamento deve estar entre 1 e 31.');
+  });
+
   it('mantém o texto genérico para RLS crua e para CHECK em inglês', () => {
     expect(mensagemDeErro({ code: '42501', message: 'new row violates row-level security policy for table "despesas"' }))
       .toMatch(/assinatura não está ativa/);
