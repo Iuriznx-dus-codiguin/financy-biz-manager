@@ -325,9 +325,14 @@ BEGIN
      OR (SELECT migrado_em FROM public.impostos WHERE id = v_fixo) IS NULL THEN
     RAISE EXCEPTION 'FALHA: imposto fixo novo do pessoal não virou despesa %', row_to_json(v_d);
   END IF;
-  IF EXISTS (SELECT 1 FROM public.despesas WHERE legado_imposto_id IN (v_percentual, v_empresarial))
-     OR EXISTS (SELECT 1 FROM public.impostos WHERE id IN (v_percentual, v_empresarial) AND migrado_em IS NOT NULL) THEN
-    RAISE EXCEPTION 'FALHA: percentual ou empresarial convertido na inserção';
+  IF EXISTS (SELECT 1 FROM public.despesas WHERE legado_imposto_id = v_percentual)
+     OR EXISTS (SELECT 1 FROM public.impostos WHERE id = v_percentual AND migrado_em IS NOT NULL) THEN
+    RAISE EXCEPTION 'FALHA: percentual convertido na inserção';
+  END IF;
+  -- desde a fase 3 (20261224120000), o do perfil empresarial também converte, na categoria empresarial
+  IF (SELECT count(*) FROM public.despesas
+      WHERE legado_imposto_id = v_empresarial AND dashboard_id = v_freela AND categoria = 'impostos') <> 1 THEN
+    RAISE EXCEPTION 'FALHA: imposto fixo novo do empresarial não virou despesa';
   END IF;
 
   BEGIN

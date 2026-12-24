@@ -4,6 +4,10 @@
 -- (ex.: hoje 05/12, vencimento todo dia 25), eram geradas duas obrigações: 25/12 e 25/01.
 CREATE OR REPLACE FUNCTION public.hoje_brasil() RETURNS date LANGUAGE sql STABLE AS $f$ SELECT date '2026-12-05' $f$;
 
+-- O imposto fixo inserido vira despesa (20261224120000) e sai do gerador antigo. Aqui o gatilho fica desligado: os
+-- casos testam o gerador, que continua valendo para o que não foi convertido.
+ALTER TABLE public.impostos DISABLE TRIGGER converter_imposto_inserido;
+
 DO $$
 DECLARE
   v_dash constant uuid := 'cccccccc-1111-0000-0000-000000000003';
