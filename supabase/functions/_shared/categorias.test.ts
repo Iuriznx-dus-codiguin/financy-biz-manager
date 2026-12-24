@@ -5,6 +5,8 @@ import {
   categoriasDo,
   ehNaoClassificada,
   grupoDreDe,
+  grupoPadrao,
+  gruposPermitidos,
   nomeDaCategoria,
   ROTULO_GRUPO_DRE,
   type GrupoDre,
@@ -152,5 +154,34 @@ describe('catálogo de categorias', () => {
   it('todo grupo tem rótulo', () => {
     for (const c of CATEGORIAS) if (c.grupoDre) expect(ROTULO_GRUPO_DRE[c.grupoDre]).toBeTruthy();
     expect(ROTULO_GRUPO_DRE.nao_classificado).toBe('Não classificado');
+  });
+
+  it('grupos permitidos e grupo padrão por tipo', () => {
+    expect(gruposPermitidos('receita')).toEqual(['receita_bruta', 'financeiro', 'abaixo_da_linha']);
+    expect(gruposPermitidos('receita')).not.toContain('marketing');
+    expect(gruposPermitidos('despesa')).toEqual([
+      'impostos_vendas', 'custos_variaveis', 'pessoal', 'pro_labore', 'ocupacao', 'administrativas', 'marketing',
+      'financeiro', 'irpj_csll', 'abaixo_da_linha',
+    ]);
+    expect(gruposPermitidos('ambos')).toEqual(gruposPermitidos('despesa'));
+    expect(grupoPadrao('receita')).toBe('receita_bruta');
+    expect(grupoPadrao('despesa')).toBe('administrativas');
+    expect(grupoPadrao('ambos')).toBe('administrativas');
+  });
+
+  it('personalizada "ambos" vale para os dois tipos, sem pôr receita em grupo de despesa', () => {
+    const lista = [
+      { nome: 'Eventos', tipo: 'ambos' as const, grupo_dre: 'marketing' as const },
+      { nome: 'Diversos', tipo: 'ambos' as const, grupo_dre: 'abaixo_da_linha' as const },
+      { nome: 'Sem grupo', tipo: 'ambos' as const },
+    ];
+    expect(grupoDreDe('despesa', 'outros', 'Eventos', lista)).toBe('marketing');
+    expect(grupoDreDe('receita', 'outros', 'Eventos', lista)).toBe('receita_bruta');
+    expect(grupoDreDe('despesa', 'outros', 'Diversos', lista)).toBe('abaixo_da_linha');
+    expect(grupoDreDe('receita', 'outros', 'Diversos', lista)).toBe('abaixo_da_linha');
+    expect(grupoDreDe('despesa', 'outros', 'Sem grupo', lista)).toBe('administrativas');
+    expect(grupoDreDe('receita', 'outros', 'Sem grupo', lista)).toBe('receita_bruta');
+    expect(ehNaoClassificada('business', 'receita', 'xyz', 'Eventos', lista)).toBe(false);
+    expect(ehNaoClassificada('business', 'despesa', 'xyz', 'Eventos', lista)).toBe(false);
   });
 });

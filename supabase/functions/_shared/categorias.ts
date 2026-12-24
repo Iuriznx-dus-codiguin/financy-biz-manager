@@ -21,7 +21,8 @@ export interface CategoriaCatalogo {
 
 export interface CategoriaPersonalizada {
   nome: string;
-  tipo: TipoLancamento;
+  /** 'ambos': a mesma categoria vale para receitas e despesas. */
+  tipo: TipoLancamento | 'ambos';
   grupo_dre?: GrupoDre | null;
 }
 
@@ -115,16 +116,34 @@ export function categoriaDoCatalogo(
   return CATEGORIAS.find((c) => c.perfil === perfil && c.tipo === tipo && c.slug === slug) ?? null;
 }
 
+const GRUPOS_DE_RECEITA: readonly GrupoDre[] = ['receita_bruta', 'financeiro', 'abaixo_da_linha'];
+const GRUPOS_DE_DESPESA: readonly GrupoDre[] = [
+  'impostos_vendas', 'custos_variaveis', 'pessoal', 'pro_labore', 'ocupacao', 'administrativas', 'marketing',
+  'financeiro', 'irpj_csll', 'abaixo_da_linha',
+];
+
+/** Grupos da DRE que uma categoria personalizada do tipo pode ter. */
+export function gruposPermitidos(tipo: TipoLancamento | 'ambos'): GrupoDre[] {
+  return [...(tipo === 'receita' ? GRUPOS_DE_RECEITA : GRUPOS_DE_DESPESA)];
+}
+
+export function grupoPadrao(tipo: TipoLancamento | 'ambos'): GrupoDre {
+  return tipo === 'receita' ? 'receita_bruta' : 'administrativas';
+}
+
+/** A personalizada do próprio tipo vem antes de uma 'ambos' com o mesmo nome. */
 function acharPersonalizada(
   tipo: TipoLancamento, nome: string, lista: CategoriaPersonalizada[],
 ): CategoriaPersonalizada | undefined {
-  return lista.find((p) => p.tipo === tipo && p.nome === nome);
+  return lista.find((p) => p.tipo === tipo && p.nome === nome)
+    ?? lista.find((p) => p.tipo === 'ambos' && p.nome === nome);
 }
 
 /**
  * Grupo da DRE de um lançamento. A DRE é só empresarial: o slug é procurado apenas no catálogo empresarial,
  * então um slug pessoal ou texto livre (ex.: vindo do WhatsApp) cai em 'nao_classificado'.
- * Categoria personalizada sem `grupo_dre` usa o padrão do tipo.
+ * Categoria personalizada sem `grupo_dre` usa o padrão do tipo. Na 'ambos', o `grupo_dre` é pensado para a
+ * despesa: a receita só o aproveita quando é um grupo que receita pode ter.
  */
 export function grupoDreDe(
   tipo: TipoLancamento,
@@ -134,7 +153,13 @@ export function grupoDreDe(
 ): GrupoDre {
   if (personalizada && personalizadas) {
     const achada = acharPersonalizada(tipo, personalizada, personalizadas);
-    if (achada) return achada.grupo_dre ?? (tipo === 'receita' ? 'receita_bruta' : 'administrativas');
+    if (achada) {
+      const grupo = achada.grupo_dre ?? grupoPadrao(tipo);
+      if (achada.tipo === 'ambos' && tipo === 'receita' && !GRUPOS_DE_RECEITA.includes(grupo)) {
+        return grupoPadrao(tipo);
+      }
+      return grupo;
+    }
   }
   return categoriaDoCatalogo('business', tipo, slug)?.grupoDre ?? 'nao_classificado';
 }
