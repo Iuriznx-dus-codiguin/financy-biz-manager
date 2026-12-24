@@ -4,6 +4,7 @@
 import { lancamentosDoPeriodo } from '../_shared/consultas.ts';
 import { ehDataISO, hojeISO } from '../_shared/datas.ts';
 import { arredondarReais, formatarBRL, interpretarValor, somarReais } from '../_shared/dinheiro.ts';
+import { semConvertidos } from '../_shared/impostos.ts';
 import type { SupabaseClient } from '../_shared/supabase.ts';
 import { invalidarContexto } from './contexto.ts';
 import { intervaloDoPeriodo, PERIODOS } from './periodos.ts';
@@ -241,7 +242,7 @@ async function consultar(escopo: Escopo, args: Args): Promise<ResultadoFerrament
     const { data: linhas, error } = await doEscopo(escopo.supabase.from('impostos').select('*'), escopo)
       .gte('vencimento', inicio).lte('vencimento', fim).order('vencimento', { ascending: true }).limit(200);
     if (error) throw new Error(`Erro ao consultar impostos: ${error.message}`);
-    const impostos = (linhas ?? []) as Record<string, unknown>[];
+    const impostos = semConvertidos((linhas ?? []) as Record<string, unknown>[]);
     // Percentuais incidem sobre receitas e não somam como valor em reais.
     const fixos = impostos.filter((i) => (i.valor_tipo ?? 'fixo') !== 'porcentagem');
     return {

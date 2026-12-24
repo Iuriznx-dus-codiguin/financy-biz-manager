@@ -58,7 +58,8 @@ async function montarContexto(supabase: SupabaseClient, userId: string, dashboar
     lancamentosDoPeriodo<Linha>(supabase, 'receitas', 'id, valor', filtroAno),
     lancamentosDoPeriodo<Linha>(supabase, 'despesas', 'id, valor', filtroAno),
     metas.limit(20),
-    impostos.order('vencimento', { ascending: true }).limit(50),
+    // Folga sobre os 10 enviados: os convertidos são descartados aqui no código (a coluna pode não existir).
+    impostos.order('vencimento', { ascending: true }).limit(200),
     supabase.from('onboarding_data').select('user_type, nome_preferido').eq('user_id', userId).maybeSingle(),
     equipe.limit(200),
   ]);
