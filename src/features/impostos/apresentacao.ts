@@ -1,6 +1,7 @@
 // O que a tela de Impostos do empresarial mostra: ferramentas por regime, selo de estimativa, calendário e DAS.
 import type { CategoriaPersonalizada } from '@/shared/lib/categorias';
 import { formatarDataBR, inicioDoMes, somarMeses } from '@/shared/lib/datas';
+import type { NovoLancamento } from '@/features/financeiro/modelo';
 import { competenciaDe, type LancamentoDre } from '@/shared/lib/dre';
 import {
   aliquotaEfetivaSimples, calendarioFiscal, dasMeiMensal, descricaoDaObrigacao, provisaoDas, rbt12, valorDoParametro,
@@ -30,6 +31,22 @@ export function obrigacoesComSituacao(
 ): (ObrigacaoNoCalendario & { lancada: boolean })[] {
   const lancados = new Set(lancamentos.map((l) => `${l.data}|${l.descricao}`));
   return obrigacoes.map((o) => ({ ...o, lancada: lancados.has(`${o.vencimento}|${descricaoDaObrigacao(o)}`) }));
+}
+
+/**
+ * Valores iniciais do formulário ao lançar uma obrigação. A competência (quando há) é a do imposto, para ele pesar
+ * na DRE no mês da receita que o gerou, e não no do vencimento.
+ */
+export function preenchimentoDaObrigacao(o: ObrigacaoNoCalendario, valor: number | null): Partial<NovoLancamento> {
+  return {
+    tipo: 'despesa',
+    status: 'pendente',
+    categoria: 'impostos',
+    descricao: descricaoDaObrigacao(o),
+    data: o.vencimento,
+    ...(o.competencia && { competencia: o.competencia }),
+    ...(valor !== null && { valor }),
+  };
 }
 
 export interface ContextoFiscal {

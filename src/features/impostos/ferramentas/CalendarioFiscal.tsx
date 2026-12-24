@@ -7,7 +7,7 @@ import { LancamentoForm } from '@/features/lancamentos/LancamentoForm';
 import { formatarDataBR } from '@/shared/lib/datas';
 import { formatarBRL } from '@/shared/lib/dinheiro';
 import { calendarioFiscal, descricaoDaObrigacao, valorDoParametro, type ParametroUsado, type PerfilFiscal } from '@/shared/lib/fiscal';
-import { dasEstimado, obrigacoesComSituacao } from '../apresentacao';
+import { dasEstimado, obrigacoesComSituacao, preenchimentoDaObrigacao } from '../apresentacao';
 import { SeloEstimativa } from '../SeloEstimativa';
 import type { ResumoFiscal } from '../useResumoFiscal';
 import { CartaoFerramenta, Indisponivel } from './CartaoFerramenta';
@@ -35,15 +35,6 @@ export function CalendarioFiscal({ resumo, perfil }: { resumo: ResumoFiscal; per
   const selos = new Map<string, ParametroUsado>(
     itens.flatMap((i) => (i.estimativa.usado ? [[i.estimativa.usado.vigencia_inicio, i.estimativa.usado]] : [])),
   );
-
-  const lancar = (item: (typeof itens)[number]) => setInicial({
-    tipo: 'despesa',
-    status: 'pendente',
-    categoria: 'impostos',
-    descricao: item.descricao,
-    data: item.vencimento,
-    ...(item.estimativa.valor !== null && { valor: item.estimativa.valor }),
-  });
 
   const fechar = () => {
     setInicial(null);
@@ -83,7 +74,10 @@ export function CalendarioFiscal({ resumo, perfil }: { resumo: ResumoFiscal; per
                           variant="outline"
                           className="h-11 w-28 sm:h-10"
                           aria-label={`Lançar ${item.descricao}`}
-                          onClick={(e) => { quemAbriu.current = e.currentTarget; lancar(item); }}
+                          onClick={(e) => {
+                            quemAbriu.current = e.currentTarget;
+                            setInicial(preenchimentoDaObrigacao(item, item.estimativa.valor));
+                          }}
                         >
                           <Plus aria-hidden="true" className="mr-2 h-4 w-4" />Lançar
                         </Button>

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { LancamentoDre } from '@/shared/lib/dre';
 import type { ObrigacaoNoCalendario, ParametroFiscal, PerfilFiscal } from '@/shared/lib/fiscal';
 import {
-  dasEstimado, ferramentasDoRegime, obrigacoesComSituacao, proximoDas, textoDoSelo, type ContextoFiscal,
+  dasEstimado, ferramentasDoRegime, obrigacoesComSituacao, preenchimentoDaObrigacao,
+  proximoDas, textoDoSelo, type ContextoFiscal,
 } from './apresentacao';
 
 const perfil = (extra: Partial<PerfilFiscal>): PerfilFiscal => ({
@@ -57,6 +58,26 @@ describe('obrigacoesComSituacao', () => {
   it('não marca com outra data ou outra descrição', () => {
     expect(obrigacoesComSituacao([das], [{ descricao, data: '2027-01-19' }])[0].lancada).toBe(false);
     expect(obrigacoesComSituacao([das], [{ descricao: 'DAS-MEI', data: '2027-01-20' }])[0].lancada).toBe(false);
+  });
+});
+
+describe('preenchimentoDaObrigacao', () => {
+  const das: ObrigacaoNoCalendario = {
+    chave: 'das', nome: 'DAS do Simples', vencimento: '2027-01-20', competencia: '2026-12-01', anoBase: null, pagamento: true,
+  };
+
+  it('leva a competência da obrigação mensal, não o mês do vencimento', () => {
+    expect(preenchimentoDaObrigacao(das, 600)).toEqual({
+      tipo: 'despesa', status: 'pendente', categoria: 'impostos', descricao: 'DAS do Simples — competência 12/2026',
+      data: '2027-01-20', competencia: '2026-12-01', valor: 600,
+    });
+  });
+
+  it('na anual não há competência, e sem estimativa não há valor', () => {
+    const anual = { ...das, nome: 'Taxa', vencimento: '2027-03-31', competencia: null, anoBase: 2026 };
+    expect(preenchimentoDaObrigacao(anual, null)).toEqual({
+      tipo: 'despesa', status: 'pendente', categoria: 'impostos', descricao: 'Taxa — ano 2026', data: '2027-03-31',
+    });
   });
 });
 
