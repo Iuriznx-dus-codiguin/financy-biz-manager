@@ -1,6 +1,6 @@
 // Capturas de tela das rotas do app com o Supabase simulado (dados falsos de fixtures.mjs).
 // Uso: npm run build && node scripts/ui/capturas.mjs [rota ...]    (padrão: /contas)
-// Opcional: CAPTURAS_CLIQUE="Importar extrato" clica no botão com esse nome (regex, sem diferenciar maiúsculas) antes de capturar,
+// Opcional: CAPTURAS_CLIQUE="Importar extrato" clica no botão ou na aba com esse nome (regex, sem diferenciar maiúsculas) antes de capturar,
 // para fotografar diálogos; o arquivo ganha o sufixo -clique.
 // Opcional: CAPTURAS_PERFIL=personal|business escolhe o perfil atual das fixtures (padrão: business); o arquivo ganha o sufixo -<perfil>.
 // Opcional: CAPTURAS_ONBOARDING=1|2|3 responde sem onboarding_data e abre o onboarding nesse passo (rascunho preenchido, do tipo
@@ -148,7 +148,8 @@ try {
         await pagina.waitForSelector('main :is(h1, h2, h3, h4, h5, h6)', { timeout: 15000 });
         await pagina.waitForTimeout(500);
         if (clique) {
-          await pagina.getByRole('button', { name: new RegExp(clique, 'i') }).first().click();
+          const nome = new RegExp(clique, 'i');
+          await pagina.getByRole('button', { name: nome }).or(pagina.getByRole('tab', { name: nome })).first().click();
           await pagina.waitForTimeout(800);
         }
         const larguraExtra = await pagina.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

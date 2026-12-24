@@ -126,6 +126,10 @@ export function criarFixtures(hoje, perfil = 'business') {
       ['Cinema e passeios', 160, 'lazer'],
     ].map(([descricao, valor, categoria]) => despesa({ descricao, valor, categoria, data: dia(comp, 9), conta_id: CONTA.principal })));
   }
+  // Na empresa, o aluguel se repete todo mês (entra na projeção do fluxo de caixa).
+  if (empresarial) {
+    Object.assign(despesas[0], { recorrente: true, tipo_recorrencia: 'mensal', status_recorrencia: 'pendente', proxima_data: dia(hoje, 22) });
+  }
   despesas.push(
     despesa({ descricao: 'Condomínio', valor: 450, data: dia(esteMes, 4), conta_id: CONTA.principal, categoria: 'moradia' }),
     despesa({ descricao: 'Ração e banho', valor: 130, data: dia(esteMes, 6), conta_id: CONTA.principal, categoria_personalizada: 'Pets' }),

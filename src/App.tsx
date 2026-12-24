@@ -23,6 +23,7 @@ const EquipePage = carregarPagina(() => import("@/features/equipe/EquipePage"));
 const MetasPage = carregarPagina(() => import("@/features/metas/MetasPage"));
 const RelatoriosPage = carregarPagina(() => import("@/features/relatorios/RelatoriosPage"));
 const FechamentoPage = carregarPagina(() => import("@/features/fechamento/FechamentoPage"));
+const FluxoDeCaixaPage = carregarPagina(() => import("@/features/fluxo/FluxoDeCaixaPage"));
 const AgentesIAPage = carregarPagina(() => import("@/features/ia/AgentesIAPage"));
 const AssinaturaPage = carregarPagina(() => import("@/features/assinatura/AssinaturaPage"));
 const ConfiguracoesPage = carregarPagina(() => import("@/features/configuracoes/ConfiguracoesPage"));
@@ -71,6 +72,7 @@ const App = () => (
               <Route path="/metas" element={<MetasPage />} />
               <Route path="/relatorios" element={<RelatoriosPage />} />
               <Route path="/fechamento" element={<FechamentoPage />} />
+              <Route path="/fluxo-caixa" element={<FluxoDeCaixaPage />} />
               <Route path="/agentes-ia" element={<AgentesIAPage />} />
               <Route path="/assinatura" element={<AssinaturaPage />} />
               <Route path="/configuracoes" element={<ConfiguracoesPage />} />

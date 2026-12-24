@@ -2,6 +2,7 @@
 import { nomeDoMes } from '@/features/orcamento/apresentacao';
 import { nomeDaCategoria } from '@/shared/lib/categorias';
 import { formatarBRL } from '@/shared/lib/dinheiro';
+import { exportarTabelasPdf, type SecaoPdf } from '@/shared/lib/exportarPdf';
 import type { ResumoOrcamento } from '@/shared/lib/orcamento';
 import type { GastoCategoria, MesEvolucao } from '@/shared/lib/relatorios';
 import { downloadXlsx, type SheetSpec, type ValorCelula } from '@/shared/lib/spreadsheetIO';
@@ -42,71 +43,27 @@ export async function exportarRelatorioPlanilha(dados: DadosRelatorio): Promise<
 }
 
 export async function exportarRelatorioPdf(dados: DadosRelatorio): Promise<void> {
-  const { default: JsPDF } = await import('jspdf');
-  const doc = new JsPDF();
-  const margem = 14;
-  const direita = doc.internal.pageSize.getWidth() - margem;
-  const fundo = doc.internal.pageSize.getHeight() - margem;
-  const larguraDoNome = 70;
-  let y = 20;
-
-  const escrever = (texto: string, tamanho: number, negrito = false) => {
-    doc.setFont('helvetica', negrito ? 'bold' : 'normal');
-    doc.setFontSize(tamanho);
-    doc.text(texto, margem, y);
-  };
-
-  // A primeira coluna fica à esquerda; as de números, alinhadas à direita em partes iguais do espaço restante.
-  const linha = (celulas: string[], negrito = false) => {
-    const passo = (direita - margem - larguraDoNome) / (celulas.length - 1);
-    doc.setFont('helvetica', negrito ? 'bold' : 'normal');
-    doc.setFontSize(10);
-    const nome = doc.splitTextToSize(celulas[0], larguraDoNome) as string[];
-    if (y + nome.length * 5 > fundo) { doc.addPage(); y = 20; }
-    doc.text(nome, margem, y);
-    celulas.slice(1).forEach((c, i) => doc.text(c, margem + larguraDoNome + passo * (i + 1), y, { align: 'right' }));
-    y += nome.length * 5 + 1.5;
-  };
-
-  const tabela = (titulo: string, cabecalho: string[], linhas: string[][], vazio: string, nota?: string) => {
-    // Título, cabeçalho e a primeira linha ficam juntos na mesma página.
-    if (y + 30 > fundo) { doc.addPage(); y = 20; } else y += 6;
-    escrever(titulo, 13, true);
-    y += 7;
-    if (nota) {
-      escrever(nota, 9);
-      y += 6;
-    }
-    if (!linhas.length) {
-      escrever(vazio, 10);
-      y += 7;
-      return;
-    }
-    linha(cabecalho, true);
-    linhas.forEach((l) => linha(l));
-  };
-
   const porcento = (p: number) => `${p.toLocaleString('pt-BR')}%`;
   const mes = nomeDoMes(dados.mes);
-
-  escrever('Relatório - Financy', 18, true);
-  y += 8;
-  escrever(`Perfil: ${dados.perfil}`, 11);
-  y += 6;
-  escrever(`Mês: ${mes}`, 11);
-  y += 4;
-
-  tabela('Gastos por categoria', ['Categoria', 'Valor', 'Percentual'],
-    dados.gastos.map((g) => [nomeDoGasto(g), formatarBRL(g.valor), porcento(g.percentual)]),
-    `Sem gastos pagos em ${mes}.`, 'Somente despesas pagas.');
-  tabela('Entradas x gastos', ['Mês', 'Entradas', 'Gastos', 'Sobrou'],
-    dados.evolucao.map((m) => [nomeDoMes(m.mes), formatarBRL(m.receitas), formatarBRL(m.despesas), formatarBRL(m.resultado)]),
-    'Sem meses para mostrar.', 'Somente lançamentos pagos.');
+  const secoes: SecaoPdf[] = [
+    {
+      titulo: 'Gastos por categoria', nota: 'Somente despesas pagas.', vazio: `Sem gastos pagos em ${mes}.`,
+      cabecalho: ['Categoria', 'Valor', 'Percentual'],
+      linhas: dados.gastos.map((g) => [nomeDoGasto(g), formatarBRL(g.valor), porcento(g.percentual)]),
+    },
+    {
+      titulo: 'Entradas x gastos', nota: 'Somente lançamentos pagos.', vazio: 'Sem meses para mostrar.',
+      cabecalho: ['Mês', 'Entradas', 'Gastos', 'Sobrou'],
+      linhas: dados.evolucao.map((m) => [nomeDoMes(m.mes), formatarBRL(m.receitas), formatarBRL(m.despesas), formatarBRL(m.resultado)]),
+    },
+  ];
   if (dados.orcado.itens.length) {
-    tabela('Orçado x realizado', ['Categoria', 'Orçado', 'Realizado', 'Percentual'],
-      dados.orcado.itens.map((i) => [nomeDoGasto(i), formatarBRL(i.orcado), formatarBRL(i.gasto), porcento(i.percentual)]),
-      '', 'Realizado inclui despesas pagas e pendentes do mês.');
+    secoes.push({
+      titulo: 'Orçado x realizado', nota: 'Realizado inclui despesas pagas e pendentes do mês.',
+      cabecalho: ['Categoria', 'Orçado', 'Realizado', 'Percentual'],
+      linhas: dados.orcado.itens.map((i) => [nomeDoGasto(i), formatarBRL(i.orcado), formatarBRL(i.gasto), porcento(i.percentual)]),
+    });
   }
 
-  doc.save(nomeDoArquivo(dados, 'pdf'));
+  await exportarTabelasPdf(nomeDoArquivo(dados, 'pdf'), 'Relatório - Financy', `Perfil: ${dados.perfil}\nMês: ${mes}`, secoes);
 }

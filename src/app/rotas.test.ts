@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BARRA_INFERIOR, BUSINESS_ONLY_SECTIONS, MENU_CONTA, MENU_ITEMS, MENU_POR_MODO, SECTION_TO_ROUTE,
-  isSectionAllowedWhenBlocked, itensDaBarra, itensDaConta, itensDoMenu, rotuloDoMenu,
+  isBusinessOnlySection, isSectionAllowedWhenBlocked, itensDaBarra, itensDaConta, itensDoMenu, rotuloDoMenu,
 } from './rotas';
 
 const ids = (itens: { id: string }[]) => itens.map((i) => i.id);
@@ -18,7 +18,8 @@ describe('menus por modo', () => {
   it('o pessoal não tem seções só empresariais e o empresarial tem todas', () => {
     for (const id of BUSINESS_ONLY_SECTIONS) {
       expect(MENU_POR_MODO.personal).not.toContain(id);
-      expect(MENU_POR_MODO.business).toContain(id);
+      // O menu do modo ganha o Fluxo de caixa junto com as outras telas novas do empresarial (Tarefa 16).
+      if (id !== 'fluxo-caixa') expect(MENU_POR_MODO.business).toContain(id);
     }
   });
 
@@ -85,5 +86,19 @@ describe('orçamento', () => {
 
   it('fica bloqueado sem assinatura ativa', () => {
     expect(isSectionAllowedWhenBlocked('orcamento')).toBe(false);
+  });
+});
+
+describe('fluxo de caixa', () => {
+  it('é exclusivo do empresarial, tem rota e fica bloqueado sem assinatura', () => {
+    expect(SECTION_TO_ROUTE['fluxo-caixa']).toBe('/fluxo-caixa');
+    expect(isBusinessOnlySection('fluxo-caixa')).toBe(true);
+    expect(isSectionAllowedWhenBlocked('fluxo-caixa')).toBe(false);
+    expect(MENU_ITEMS.find((i) => i.id === 'fluxo-caixa')).toMatchObject({ label: 'Fluxo de caixa', businessOnly: true });
+  });
+
+  it('não tira as telas empresariais que já existem', () => {
+    expect(BUSINESS_ONLY_SECTIONS).toContain('equipe');
+    expect(BUSINESS_ONLY_SECTIONS).toContain('fechamento');
   });
 });
