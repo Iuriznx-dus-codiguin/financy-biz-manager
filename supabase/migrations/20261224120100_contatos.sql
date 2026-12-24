@@ -178,8 +178,15 @@ DECLARE
   v_chave text;         -- v_nome normalizado; NULL = texto vazio
   v_nome_do_contato text;
   v_texto_mudou boolean := false;
+  v_contato_excluido boolean := false;
   v_empresarial boolean;
 BEGIN
+  -- ON DELETE SET NULL também é uma alteração que deixa contato_id nulo: o contato excluído não pode voltar.
+  IF TG_OP = 'UPDATE' THEN
+    v_contato_excluido := OLD.contato_id IS NOT NULL AND NEW.contato_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM public.contatos c WHERE c.id = OLD.contato_id);
+  END IF;
+
   IF TG_TABLE_NAME = 'receitas' THEN
     v_tipo := 'cliente';
     v_texto := NEW.cliente;
@@ -217,8 +224,9 @@ BEGIN
     END IF;
   END IF;
 
-  -- Sem contato e com nome: acha ou cria (no insert, ou quando o nome muda).
-  IF v_empresarial AND NEW.contato_id IS NULL AND v_chave IS NOT NULL AND (TG_OP = 'INSERT' OR v_texto_mudou) THEN
+  -- Sem contato e com nome: acha ou cria, no insert e na alteração (não há "desligar mantendo o texto"; a tela
+  -- manda contato_id nulo com texto livre). Só a exclusão do contato deixa o nome sem vínculo.
+  IF v_empresarial AND NEW.contato_id IS NULL AND v_chave IS NOT NULL AND NOT v_contato_excluido THEN
     SELECT c.id INTO NEW.contato_id FROM public.contatos c
     WHERE c.dashboard_id = NEW.dashboard_id AND c.user_id = NEW.user_id AND c.nome_normalizado = v_chave;
     IF NEW.contato_id IS NULL THEN
@@ -241,12 +249,12 @@ $$;
 
 DROP TRIGGER IF EXISTS vincular_contato_trigger ON public.receitas;
 CREATE TRIGGER vincular_contato_trigger
-  BEFORE INSERT OR UPDATE OF cliente, contato_id ON public.receitas
+  BEFORE INSERT OR UPDATE OF cliente, contato_id, dashboard_id ON public.receitas
   FOR EACH ROW EXECUTE FUNCTION public.vincular_contato();
 
 DROP TRIGGER IF EXISTS vincular_contato_trigger ON public.despesas;
 CREATE TRIGGER vincular_contato_trigger
-  BEFORE INSERT OR UPDATE OF fornecedor, contato_id ON public.despesas
+  BEFORE INSERT OR UPDATE OF fornecedor, contato_id, dashboard_id ON public.despesas
   FOR EACH ROW EXECUTE FUNCTION public.vincular_contato();
 
 -- 5. Backfill ----------------------------------------------------------------------------------

@@ -131,7 +131,29 @@ BEGIN
   IF v_r2.contato_id IS NOT NULL THEN RAISE EXCEPTION 'FALHA: contato alheio no insert'; END IF;
   UPDATE public.receitas SET contato_id = current_setting('teste.contato_b')::uuid WHERE id = v_r.id
   RETURNING * INTO v_r;
-  IF v_r.contato_id IS NOT NULL THEN RAISE EXCEPTION 'FALHA: contato alheio na alteração'; END IF;
+  IF v_r.contato_id IS DISTINCT FROM v_c.id THEN
+    RAISE EXCEPTION 'FALHA: contato alheio na alteração %', row_to_json(v_r);
+  END IF;
+
+  -- a tela manda contato_id nulo com texto livre: resolve pelo nome, como no insert (nome novo ou o mesmo)
+  UPDATE public.receitas SET cliente = 'Loja Nova', contato_id = NULL WHERE id = v_r.id RETURNING * INTO v_r;
+  IF (SELECT nome FROM public.contatos WHERE id = v_r.contato_id) IS DISTINCT FROM 'Loja Nova' THEN
+    RAISE EXCEPTION 'FALHA: contato nulo com texto novo %', row_to_json(v_r);
+  END IF;
+  UPDATE public.receitas SET contato_id = NULL WHERE id = v_r.id RETURNING * INTO v_r;
+  IF (SELECT nome FROM public.contatos WHERE id = v_r.contato_id) IS DISTINCT FROM 'Loja Nova' THEN
+    RAISE EXCEPTION 'FALHA: contato nulo com o mesmo texto %', row_to_json(v_r);
+  END IF;
+  -- escolher outro contato continua valendo, mesmo com o texto antigo
+  UPDATE public.receitas SET contato_id = v_c.id WHERE id = v_r.id RETURNING * INTO v_r;
+  IF v_r.contato_id IS DISTINCT FROM v_c.id OR v_r.cliente <> 'Loja Nova' THEN
+    RAISE EXCEPTION 'FALHA: escolha explícita %', row_to_json(v_r);
+  END IF;
+  -- texto apagado com contato nulo desliga
+  UPDATE public.receitas SET cliente = NULL, contato_id = NULL WHERE id = v_r.id RETURNING * INTO v_r;
+  IF v_r.contato_id IS NOT NULL OR v_r.cliente IS NOT NULL THEN
+    RAISE EXCEPTION 'FALHA: texto nulo %', row_to_json(v_r);
+  END IF;
 
   -- excluir o contato: o vínculo some e o texto fica
   DELETE FROM public.contatos WHERE id = v_c.id;

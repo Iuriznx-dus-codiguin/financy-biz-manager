@@ -82,6 +82,39 @@ END $$;
 RESET client_min_messages;
 ALTER TABLE public.contatos DROP CONSTRAINT teste_falha;
 
+-- Mover o lançamento de perfil: o contato do perfil antigo não fica ligado -------------------------------
+INSERT INTO public.user_dashboards (id, user_id, name, type) VALUES
+  ('cccccccc-2222-0000-0000-000000000003', 'cccccccc-0000-0000-0000-000000000003', 'Empresa 2', 'business'),
+  ('cccccccc-3333-0000-0000-000000000003', 'cccccccc-0000-0000-0000-000000000003', 'Pessoal de C', 'personal');
+DO $$
+DECLARE
+  v_r public.receitas;
+  v_d public.despesas;
+  v_antigo uuid;
+BEGIN
+  INSERT INTO public.receitas (user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento, cliente)
+  VALUES ('cccccccc-0000-0000-0000-000000000003', 'cccccccc-1111-0000-0000-000000000003', '2026-12-13', 'mover',
+          'vendas', 1, 'pix', 'Mudança') RETURNING * INTO v_r;
+  v_antigo := v_r.contato_id;
+  UPDATE public.receitas SET dashboard_id = 'cccccccc-2222-0000-0000-000000000003' WHERE id = v_r.id
+  RETURNING * INTO v_r;
+  IF v_antigo IS NULL OR v_r.contato_id IS NOT DISTINCT FROM v_antigo
+     OR (SELECT dashboard_id FROM public.contatos WHERE id = v_r.contato_id)
+        IS DISTINCT FROM 'cccccccc-2222-0000-0000-000000000003'::uuid THEN
+    RAISE EXCEPTION 'FALHA: mover para outra empresa %', row_to_json(v_r);
+  END IF;
+
+  INSERT INTO public.despesas (user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento, fornecedor)
+  VALUES ('cccccccc-0000-0000-0000-000000000003', 'cccccccc-1111-0000-0000-000000000003', '2026-12-13', 'mover',
+          'fornecedores', 1, 'pix', 'Mudança') RETURNING * INTO v_d;
+  UPDATE public.despesas SET dashboard_id = 'cccccccc-3333-0000-0000-000000000003' WHERE id = v_d.id
+  RETURNING * INTO v_d;
+  IF v_d.contato_id IS NOT NULL OR v_d.fornecedor <> 'Mudança'
+     OR EXISTS (SELECT 1 FROM public.contatos WHERE dashboard_id = 'cccccccc-3333-0000-0000-000000000003') THEN
+    RAISE EXCEPTION 'FALHA: mover para o pessoal %', row_to_json(v_d);
+  END IF;
+END $$;
+
 -- Backfill: lançamentos antigos (gatilho desligado), rodado duas vezes ------------------------------
 ALTER TABLE public.receitas DISABLE TRIGGER vincular_contato_trigger;
 ALTER TABLE public.despesas DISABLE TRIGGER vincular_contato_trigger;
