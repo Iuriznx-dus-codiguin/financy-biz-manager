@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { useAppContext } from '@/features/financeiro/AppContext';
+import { useAposMutacao } from '@/features/contas/useContas';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { useUserContext } from '@/features/dashboards/useUserContext';
 import { useAuth } from '@/features/auth/useAuth';
@@ -44,7 +44,7 @@ const MAX_DAILY_MESSAGES = 50;
 
 const WELCOME_SUGGESTIONS_PERSONAL = [
   'Quanto gastei este mês?',
-  'Qual meu saldo atual?',
+  'Quanto sobrou este mês?',
   'Registra um gasto de R$50 com alimentação',
   'Me dê dicas para economizar',
 ];
@@ -53,7 +53,7 @@ const WELCOME_SUGGESTIONS_BUSINESS = [
   'Quanto faturei este mês?',
   'Qual meu lucro líquido?',
   'Registra uma venda de R$500',
-  'Quais impostos estão pendentes?',
+  'Quanto tenho a pagar esta semana?',
 ];
 
 export const FinancyAIChat = () => {
@@ -74,7 +74,7 @@ export const FinancyAIChat = () => {
   const { currentDashboard } = useDashboard();
   const { isPersonalContext, nomePreferido } = useUserContext();
   const { user } = useAuth();
-  const { carregarDados } = useAppContext();
+  const aposMutacao = useAposMutacao();
   const isMobile = useIsMobile();
 
   const suggestions = isPersonalContext ? WELCOME_SUGGESTIONS_PERSONAL : WELCOME_SUGGESTIONS_BUSINESS;
@@ -258,10 +258,8 @@ export const FinancyAIChat = () => {
       if (newMessages.length === 1) {
         setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, title: text.substring(0, 60) } : s));
       }
-      if ((data.tool_results as ChatMessage['toolResults'])?.some((r) => r.success)) {
-        await carregarDados();
-        window.dispatchEvent(new CustomEvent('financial-data-changed'));
-      }
+      // O assistente gravou: lançamentos, contas, contatos e os dados do AppContext são lidos de novo.
+      if ((data.tool_results as ChatMessage['toolResults'])?.some((r) => r.success)) await aposMutacao();
     } catch (error) {
       console.error('AI chat error:', error);
       toast({ title: 'Erro', description: textoDoErro(error, 'Não foi possível enviar a mensagem.'), variant: 'destructive' });
