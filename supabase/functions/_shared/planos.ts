@@ -219,9 +219,14 @@ export const FAMILIAS: readonly FamiliaPlano[] = DEFINICOES.map((d) => ({
   id: d.id, tipo: d.tipo, titulo: d.nome, descricao: d.descricao, selo: d.selo, destaque: d.destaque, itens: itensDaFamilia(d),
 }));
 
-/** Títulos das famílias à venda cuja definição inclui o recurso, na ordem do catálogo. */
-export function familiasComRecurso(recurso: Recurso): string[] {
-  return DEFINICOES.filter((d) => d.recursos.includes(recurso)).map((d) => d.nome);
+/**
+ * Títulos das famílias à venda cuja definição inclui o recurso, na ordem do catálogo. `tipo` é o da assinatura atual:
+ * quem assina empresa só vê planos de empresa (ir para um pessoal perderia o perfil da empresa).
+ */
+export function familiasComRecurso(recurso: Recurso, tipo?: TipoPlano): string[] {
+  return DEFINICOES
+    .filter((d) => d.recursos.includes(recurso) && (tipo !== 'business' || d.tipo === 'business'))
+    .map((d) => d.nome);
 }
 
 const POR_ID = new Map(PLANOS.map((p) => [p.id, p]));

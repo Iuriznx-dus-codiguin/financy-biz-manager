@@ -1,4 +1,5 @@
 import { BARRA_INFERIOR, MENU_ITEMS, MENU_POR_MODO, rotuloDoMenu, type Modo } from '@/app/rotas';
+import type { TipoPlano } from '@/features/assinatura/regras';
 import { planosComRecurso } from '@/features/ia/resumoDoMes';
 
 export type TourPosition = 'top' | 'bottom' | 'left' | 'right' | 'center';
@@ -242,11 +243,13 @@ export interface TourContext {
   hasMultiDashboard?: boolean;
   /** Perfil atual: escolhe o menu do tour geral e os tours de cada modo. */
   modo?: Modo;
+  /** Tipo do plano assinado: decide quais planos a nota de upgrade oferece. Sem assinatura, fica ausente. */
+  tipoDoPlano?: TipoPlano;
 }
 
 function applyContext(steps: TourStep[], ctx?: TourContext): TourStep[] {
   if (ctx?.hasAdvancedIA !== false) return steps;
-  const nota = `O resumo do mês com IA faz parte dos planos ${planosComRecurso('ia_avancada').join(' e ')}.`;
+  const nota = `O resumo do mês com IA faz parte dos planos ${planosComRecurso('ia_avancada', ctx.tipoDoPlano).join(' e ')}.`;
   return steps.map((s) => (s.id === 'g-ia' || s.id === 'gm-ia'
     ? { ...s, badge: 'Upgrade', content: `${s.content} ${nota}` }
     : s));

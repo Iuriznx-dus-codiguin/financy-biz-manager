@@ -29,10 +29,11 @@ interface Falha {
 }
 
 function SemRecurso() {
+  const { plano } = useAssinatura();
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        O resumo do mês com IA faz parte dos planos {listaEmPortugues(planosComRecurso('ia_avancada'))}.
+        O resumo do mês com IA faz parte dos planos {listaEmPortugues(planosComRecurso('ia_avancada', plano?.tipo))}.
       </p>
       <Button asChild variant="outline" className="h-11 sm:h-10">
         <Link to="/assinatura">Ver planos</Link>

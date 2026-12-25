@@ -21,5 +21,6 @@ describe('situacaoDoErro', () => {
 describe('planosComRecurso', () => {
   it('lista os nomes das famílias do catálogo', () => {
     expect(planosComRecurso('ia_avancada')).toEqual(['Pessoal Plus', 'Empresa Pro']);
+    expect(planosComRecurso('ia_avancada', 'business')).toEqual(['Empresa Pro']);
   });
 });

@@ -1,5 +1,5 @@
 // Regras do cartão "Resumo do mês" (ResumoDoMes.tsx). Testado em resumoDoMes.test.ts.
-import { familiasComRecurso, type Recurso } from '@/features/assinatura/regras';
+import { familiasComRecurso, type Recurso, type TipoPlano } from '@/features/assinatura/regras';
 import { inicioDoMes, somarMeses } from '@/shared/lib/datas';
 
 export type OpcaoDeMes = 'atual' | 'anterior';
@@ -23,7 +23,7 @@ export function situacaoDoErro(codigo: string | undefined): 'bloqueado' | 'limit
   return codigo === 'LIMITE_ATINGIDO' ? 'limite' : 'erro';
 }
 
-/** Nomes das famílias de plano que incluem o recurso. */
-export function planosComRecurso(recurso: Recurso): string[] {
-  return familiasComRecurso(recurso);
+/** Nomes das famílias de plano que incluem o recurso, conforme o tipo da assinatura atual. */
+export function planosComRecurso(recurso: Recurso, tipo?: TipoPlano): string[] {
+  return familiasComRecurso(recurso, tipo);
 }

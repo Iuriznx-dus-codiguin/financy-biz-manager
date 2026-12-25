@@ -37,7 +37,7 @@ export const ProductTourProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const { user } = useAuth();
   const isMobile = useIsBelowLg();
   const { currentDashboard } = useDashboard();
-  const { temRecurso, ativa, limiteDashboards } = useAssinatura();
+  const { temRecurso, ativa, limiteDashboards, plano } = useAssinatura();
   const [seenTours, setSeenTours] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [currentTourId, setCurrentTourId] = useState<TourId | null>(null);
@@ -49,7 +49,8 @@ export const ProductTourProvider: React.FC<{ children: React.ReactNode }> = ({ c
     hasBasicIA: ativa,
     hasMultiDashboard: limiteDashboards === -1 || limiteDashboards > 1,
     modo: currentDashboard?.type,
-  }), [temRecurso, ativa, limiteDashboards, currentDashboard?.type]);
+    tipoDoPlano: plano?.tipo,
+  }), [temRecurso, ativa, limiteDashboards, currentDashboard?.type, plano?.tipo]);
 
   useEffect(() => {
     if (!user) {

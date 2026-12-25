@@ -131,6 +131,16 @@ describe('textos do tour', () => {
     }
   });
 
+  it('a nota de upgrade lista os planos conforme o tipo da assinatura', () => {
+    const nota = (tipoDoPlano?: 'personal' | 'business') =>
+      getTourSteps('general', false, { modo: 'business', hasAdvancedIA: false, tipoDoPlano }).find((s) => s.id === 'g-ia')!.content;
+    const [plus, pro] = familiasComRecurso('ia_avancada');
+    expect(nota('business')).toContain(`faz parte dos planos ${pro}.`);
+    expect(nota('business')).not.toContain(plus);
+    expect(nota('personal')).toContain(`${plus} e ${pro}`);
+    expect(nota()).toContain(`${plus} e ${pro}`);
+  });
+
   it('o "?" tem área de toque de 44 px no celular', () => {
     const fonte = readFileSync('src/features/onboarding/tour/SectionTourTrigger.tsx', 'utf8');
     expect(fonte).toContain('h-11 w-11');

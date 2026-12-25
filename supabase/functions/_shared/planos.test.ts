@@ -47,6 +47,12 @@ describe('catálogo novo', () => {
     expect(familiasComRecurso('exportacao_contador')).toEqual(['Empresa Pro']);
   });
 
+  it('quem assina um plano de empresa só vê planos de empresa', () => {
+    expect(familiasComRecurso('ia_avancada', 'business')).toEqual(['Empresa Pro']);
+    expect(familiasComRecurso('ia_avancada', 'personal')).toEqual(['Pessoal Plus', 'Empresa Pro']);
+    expect(familiasComRecurso('ia_avancada', undefined)).toEqual(['Pessoal Plus', 'Empresa Pro']);
+  });
+
   it('o nome de cada recurso é um só, o mesmo dos cards de plano', () => {
     expect(NOMES_DOS_RECURSOS).toEqual({ ia_avancada: 'IA avançada', exportacao_contador: 'Exportação para o contador' });
     const nomes = (id: string) => FAMILIAS.find((f) => f.id === id)!.itens.map((i) => i.nome);
