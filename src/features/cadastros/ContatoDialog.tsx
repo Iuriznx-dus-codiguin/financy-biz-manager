@@ -17,23 +17,26 @@ interface ContatoDialogProps {
 }
 
 export function ContatoDialog({ aberto, aoFechar, atual }: ContatoDialogProps) {
+  const salvar = useSalvarContato();
+  // Durante o envio o diálogo não fecha (Cancelar, Esc, X ou clique fora): o erro se perderia sem aviso.
   return (
-    <Dialog open={aberto} onOpenChange={(a) => { if (!a) aoFechar(); }}>
+    <Dialog open={aberto} onOpenChange={(a) => { if (!a && !salvar.isPending) aoFechar(); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{atual ? 'Editar contato' : 'Novo contato'}</DialogTitle>
           <DialogDescription>Cliente ou fornecedor da empresa.</DialogDescription>
         </DialogHeader>
         {/* Só existe com o diálogo aberto, então sempre começa com o que está gravado. */}
-        <Formulario atual={atual} aoFechar={aoFechar} />
+        <Formulario atual={atual} aoFechar={aoFechar} salvar={salvar} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function Formulario({ atual, aoFechar }: { atual: Contato | null; aoFechar: () => void }) {
+function Formulario({ atual, aoFechar, salvar }: {
+  atual: Contato | null; aoFechar: () => void; salvar: ReturnType<typeof useSalvarContato>;
+}) {
   const { toast } = useToast();
-  const salvar = useSalvarContato();
   const [nome, setNome] = useState(atual?.nome ?? '');
   const [tipo, setTipo] = useState<Contato['tipo']>(atual?.tipo ?? 'cliente');
   const [documento, setDocumento] = useState(atual?.documento ?? '');
@@ -89,7 +92,7 @@ function Formulario({ atual, aoFechar }: { atual: Contato | null; aoFechar: () =
       </div>
       {erro && <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">{erro}</p>}
       <DialogFooter className="gap-2 sm:gap-0">
-        <Button type="button" variant="outline" className="h-11 sm:h-10" onClick={aoFechar}>Cancelar</Button>
+        <Button type="button" variant="outline" className="h-11 sm:h-10" disabled={salvar.isPending} onClick={aoFechar}>Cancelar</Button>
         <Button type="submit" className="h-11 sm:h-10" disabled={salvar.isPending}>{salvar.isPending ? 'Salvando...' : 'Salvar'}</Button>
       </DialogFooter>
     </form>

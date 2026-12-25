@@ -106,7 +106,7 @@ export function FolhaAba() {
                       <Button variant="outline" className="h-11" aria-label={`${m.ativo ? 'Desligar' : 'Religar'} ${m.nome}`} disabled={ocupado} onClick={() => alternarSituacao(m)}>
                         {m.ativo ? 'Desligar' : 'Religar'}
                       </Button>
-                      <Button variant="outline" size="icon" className="h-11 w-11" aria-label={`Editar ${m.nome}`} onClick={(e) => abrirEdicao(e.currentTarget, m)}>
+                      <Button variant="outline" size="icon" className="h-11 w-11" aria-label={`Editar ${m.nome}`} disabled={ocupado} onClick={(e) => abrirEdicao(e.currentTarget, m)}>
                         <Pencil aria-hidden="true" className="h-4 w-4" />
                       </Button>
                       <Button variant="outline" size="icon" className="h-11 w-11" aria-label={`Excluir ${m.nome}`} disabled={ocupado} onClick={(e) => { foco.guardar(e.currentTarget); setParaExcluir(m); }}>

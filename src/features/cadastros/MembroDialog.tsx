@@ -22,15 +22,17 @@ interface MembroDialogProps {
 }
 
 export function MembroDialog({ aberto, aoFechar, atual }: MembroDialogProps) {
+  const salvar = useSalvarMembroFolha();
+  // Durante o envio o diálogo não fecha (Cancelar, Esc, X ou clique fora): o erro se perderia sem aviso.
   return (
-    <Dialog open={aberto} onOpenChange={(a) => { if (!a) aoFechar(); }}>
+    <Dialog open={aberto} onOpenChange={(a) => { if (!a && !salvar.isPending) aoFechar(); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{atual ? 'Editar pessoa da folha' : 'Nova pessoa na folha'}</DialogTitle>
           <DialogDescription>{AVISO_DA_CONTA_A_PAGAR}</DialogDescription>
         </DialogHeader>
         {/* Só existe com o diálogo aberto, então sempre começa com o que está gravado. */}
-        <Formulario atual={atual} aoFechar={aoFechar} />
+        <Formulario atual={atual} aoFechar={aoFechar} salvar={salvar} />
       </DialogContent>
     </Dialog>
   );
@@ -38,9 +40,10 @@ export function MembroDialog({ aberto, aoFechar, atual }: MembroDialogProps) {
 
 type Erros = ReturnType<typeof validarMembro>;
 
-function Formulario({ atual, aoFechar }: { atual: MembroFolha | null; aoFechar: () => void }) {
+function Formulario({ atual, aoFechar, salvar }: {
+  atual: MembroFolha | null; aoFechar: () => void; salvar: ReturnType<typeof useSalvarMembroFolha>;
+}) {
   const { toast } = useToast();
-  const salvar = useSalvarMembroFolha();
   const [nome, setNome] = useState(atual?.nome ?? '');
   const [tipo, setTipo] = useState<MembroFolha['tipo']>(atual?.tipo ?? 'funcionario');
   const [valor, setValor] = useState(atual ? formatarNumeroBR(atual.valor) : '');
@@ -115,7 +118,7 @@ function Formulario({ atual, aoFechar }: { atual: MembroFolha | null; aoFechar: 
       </div>
       {erro && <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">{erro}</p>}
       <DialogFooter className="gap-2 sm:gap-0">
-        <Button type="button" variant="outline" className="h-11 sm:h-10" onClick={aoFechar}>Cancelar</Button>
+        <Button type="button" variant="outline" className="h-11 sm:h-10" disabled={salvar.isPending} onClick={aoFechar}>Cancelar</Button>
         <Button type="submit" className="h-11 sm:h-10" disabled={salvar.isPending}>{salvar.isPending ? 'Salvando...' : 'Salvar'}</Button>
       </DialogFooter>
     </form>
