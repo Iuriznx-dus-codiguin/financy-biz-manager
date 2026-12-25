@@ -416,3 +416,62 @@ BEGIN
   END LOOP;
 END $$;
 RESET ROLE;
+
+-- Semanal e quinzenal: reprogramar e gerar não repetem a data de uma conta do membro, paga ou não -------------
+RESET ROLE; SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'cccccccc-0000-0000-0000-000000000003', false),
+       set_config('request.jwt.claim.role', 'authenticated', false);
+DO $$
+DECLARE
+  v_dash constant uuid := 'cccccccc-1111-0000-0000-000000000003';
+  v_user constant uuid := 'cccccccc-0000-0000-0000-000000000003';
+  v_hoje date := public.hoje_brasil();
+  v_dia integer := extract(day FROM public.hoje_brasil())::integer;
+  v_periodo text;
+  v_passo integer;
+  v_id uuid;
+  v_x public.despesas;
+  v_datas date[];
+BEGIN
+  FOR v_periodo, v_passo IN VALUES ('semanal', 7), ('quinzenal', 15) LOOP
+    -- a única conta, de hoje, está paga: religar não cria outra hoje
+    v_id := public.salvar_membro_folha(v_dash, NULL, 'Paga hoje ' || v_periodo, 'funcionario', 500, v_periodo, v_dia);
+    SELECT * INTO v_x FROM public.despesas WHERE equipe_membro_id = v_id;
+    PERFORM public.marcar_como_pago('despesa', v_x.id, v_hoje);
+    PERFORM public.salvar_membro_folha(v_dash, v_id, 'Paga hoje ' || v_periodo, 'funcionario', 500, v_periodo, v_dia, false);
+    PERFORM public.salvar_membro_folha(v_dash, v_id, 'Paga hoje ' || v_periodo, 'funcionario', 500, v_periodo, v_dia, true);
+    SELECT array_agg(data ORDER BY data) INTO v_datas FROM public.despesas WHERE equipe_membro_id = v_id;
+    IF v_datas IS DISTINCT FROM ARRAY[v_hoje, v_hoje + v_passo] THEN
+      RAISE EXCEPTION 'FALHA: % paga hoje, datas %', v_periodo, v_datas;
+    END IF;
+
+    -- a seguinte paga adiantado: a proxima_data pula a data dela
+    v_id := public.salvar_membro_folha(v_dash, NULL, 'Adiantada ' || v_periodo, 'funcionario', 500, v_periodo, v_dia);
+    PERFORM public.processar_transacoes_recorrentes_usuario(v_user);
+    SELECT * INTO v_x FROM public.despesas WHERE equipe_membro_id = v_id AND data = v_hoje + v_passo;
+    IF v_x.id IS NULL THEN RAISE EXCEPTION 'FALHA: o gerador não criou a seguinte (%)', v_periodo; END IF;
+    PERFORM public.marcar_como_pago('despesa', v_x.id, v_hoje);
+    PERFORM public.salvar_membro_folha(v_dash, v_id, 'Adiantada ' || v_periodo, 'funcionario', 500, v_periodo, v_dia, false);
+    PERFORM public.salvar_membro_folha(v_dash, v_id, 'Adiantada ' || v_periodo, 'funcionario', 500, v_periodo, v_dia, true);
+    PERFORM public.processar_transacoes_recorrentes_usuario(v_user);
+    IF EXISTS (SELECT 1 FROM public.despesas WHERE equipe_membro_id = v_id GROUP BY data HAVING count(*) > 1)
+       OR (SELECT proxima_data FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente)
+          IS DISTINCT FROM v_hoje + 2 * v_passo THEN
+      RAISE EXCEPTION 'FALHA: % adiantada %', v_periodo, (SELECT jsonb_agg(jsonb_build_array(data, status, proxima_data))
+        FROM public.despesas WHERE equipe_membro_id = v_id);
+    END IF;
+
+    -- já existe uma conta na proxima_data (data ajustada à mão): o gerador pula e segue a série
+    v_id := public.salvar_membro_folha(v_dash, NULL, 'Na data ' || v_periodo, 'funcionario', 500, v_periodo, v_dia);
+    INSERT INTO public.despesas (user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento, status,
+                                 equipe_membro_id)
+    VALUES (v_user, v_dash, v_hoje + v_passo, 'avulsa', 'salarios', 500, 'pix', 'pendente', v_id);
+    PERFORM public.processar_transacoes_recorrentes_usuario(v_user);
+    IF (SELECT count(*) FROM public.despesas WHERE equipe_membro_id = v_id AND data = v_hoje + v_passo) <> 1
+       OR (SELECT proxima_data FROM public.despesas WHERE equipe_membro_id = v_id AND recorrente)
+          IS DISTINCT FROM v_hoje + 2 * v_passo THEN
+      RAISE EXCEPTION 'FALHA: % o gerador repetiu a data %', v_periodo, (SELECT jsonb_agg(jsonb_build_array(data, descricao, proxima_data))
+        FROM public.despesas WHERE equipe_membro_id = v_id);
+    END IF;
+  END LOOP;
+END $$;

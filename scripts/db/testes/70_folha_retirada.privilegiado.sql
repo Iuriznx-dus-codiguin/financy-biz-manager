@@ -40,7 +40,8 @@ DECLARE
   v_modelo integer;
 BEGIN
   SELECT id INTO v_modelo FROM public.despesas WHERE equipe_membro_id = v_id;
-  UPDATE public.despesas SET proxima_data = public.hoje_brasil() WHERE id = v_modelo;
+  -- o modelo vai para antes de hoje: o gerador não repete uma data que o membro já tem
+  UPDATE public.despesas SET data = public.hoje_brasil() - 30, proxima_data = public.hoje_brasil() WHERE id = v_modelo;
   PERFORM public._gerar_recorrencias_despesas('cccccccc-0000-0000-0000-000000000003');
   IF NOT EXISTS (SELECT 1 FROM public.despesas WHERE descricao = 'Salário — Antigo (Recorrente)')
      OR EXISTS (SELECT 1 FROM public.despesas WHERE descricao = 'Salário — Antigo (Recorrente)'

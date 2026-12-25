@@ -6,7 +6,8 @@
 --    (nunca duas recorrências do mesmo membro). A agenda só é refeita quando periodicidade ou dia mudam, o membro é
 --    religado ou não há recorrência; excluir o membro encerra a recorrência.
 -- 3. O gerador de recorrências copia os vínculos do modelo: contato_id (receitas e despesas) e
---    equipe_membro_id (despesas).
+--    equipe_membro_id (despesas), e não gera conta de um membro numa data em que ele já tem uma. Não há índice
+--    único em (membro, data): recusaria a edição de data pelo app ou n8n e as trocas da reprogramação.
 -- 4. Retirada do sócio: registrar_retirada (despesa na empresa + receita no pessoal, ligadas por vinculo_id),
 --    gatilho que mantém valor, data e competência iguais nos dois lados e excluir_retirada. Não há gatilho de
 --    exclusão: excluir o perfil da empresa não apaga entradas do perfil pessoal.
@@ -76,8 +77,8 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.proximo_dia_de_pagamento(date, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.proximo_dia_de_pagamento(date, integer) TO authenticated, service_role;
 
--- No mensal, um mês que já tem conta paga ou vencida do membro está ocupado: devolve a primeira data, a partir de
--- p_data, num mês livre, para não haver duas contas no mesmo mês. Nas outras periodicidades devolve p_data.
+-- Devolve a primeira data da série, a partir de p_data, que está livre: sem conta paga ou vencida do membro nela
+-- (as pendentes futuras não contam: a reprogramação as move) e, no mensal, sem conta paga ou vencida no mês.
 CREATE OR REPLACE FUNCTION public._folha_data_livre(
   p_membro_id uuid, p_user_id uuid, p_periodo text, p_data date, p_dia integer
 )
@@ -90,10 +91,12 @@ DECLARE
   v_hoje date := public.hoje_brasil();
   v_d date := p_data;
 BEGIN
-  WHILE p_periodo = 'mensal' AND EXISTS (
+  WHILE EXISTS (
     SELECT 1 FROM public.despesas d
     WHERE d.equipe_membro_id = p_membro_id AND d.user_id = p_user_id AND (d.status = 'paga' OR d.data < v_hoje)
-      AND coalesce(d.competencia, date_trunc('month', d.data::timestamp)::date) = date_trunc('month', v_d::timestamp)::date
+      AND (d.data = v_d
+           OR (p_periodo = 'mensal' AND coalesce(d.competencia, date_trunc('month', d.data::timestamp)::date)
+                                        = date_trunc('month', v_d::timestamp)::date))
   ) LOOP
     v_d := public.proxima_ocorrencia(v_d, p_periodo, p_dia);
   END LOOP;
@@ -333,7 +336,8 @@ CREATE TRIGGER encerrar_folha_do_membro
 -- 3. Gerador de recorrências --------------------------------------------------------------------
 
 -- Corpo de 20261217120200_rpcs_limites_recorrencia_cron.sql; a cópia passa a levar também os vínculos do modelo
--- (contato_id e, nas despesas, equipe_membro_id). CREATE OR REPLACE mantém os privilégios (só o backend).
+-- (contato_id e, nas despesas, equipe_membro_id). Nas despesas da folha, uma data que o membro já tem (paga ou
+-- não) é pulada: a série segue na próxima. CREATE OR REPLACE mantém os privilégios (só o backend).
 CREATE OR REPLACE FUNCTION public._gerar_recorrencias_receitas(p_user_id uuid)
 RETURNS integer
 LANGUAGE plpgsql
@@ -440,15 +444,20 @@ BEGIN
       v_proxima := r.proxima_data;
       v_geradas := 0;
       WHILE v_proxima IS NOT NULL AND v_proxima <= v_limite AND v_geradas < 400 LOOP
-        INSERT INTO public.despesas (
-          user_id, data, valor, categoria, fornecedor, forma_pagamento, descricao, dashboard_id,
-          categoria_personalizada, status, conta_id, origem, contato_id, equipe_membro_id
-        ) VALUES (
-          r.user_id, v_proxima, r.valor, r.categoria, r.fornecedor, r.forma_pagamento,
-          r.descricao || ' (Recorrente)', v_dashboard, r.categoria_personalizada,
-          v_status, r.conta_id, 'recorrencia', r.contato_id, r.equipe_membro_id
-        );
-        v_geradas := v_geradas + 1;
+        IF r.equipe_membro_id IS NULL OR NOT EXISTS (
+          SELECT 1 FROM public.despesas d
+          WHERE d.equipe_membro_id = r.equipe_membro_id AND d.user_id = r.user_id AND d.data = v_proxima
+        ) THEN
+          INSERT INTO public.despesas (
+            user_id, data, valor, categoria, fornecedor, forma_pagamento, descricao, dashboard_id,
+            categoria_personalizada, status, conta_id, origem, contato_id, equipe_membro_id
+          ) VALUES (
+            r.user_id, v_proxima, r.valor, r.categoria, r.fornecedor, r.forma_pagamento,
+            r.descricao || ' (Recorrente)', v_dashboard, r.categoria_personalizada,
+            v_status, r.conta_id, 'recorrencia', r.contato_id, r.equipe_membro_id
+          );
+          v_geradas := v_geradas + 1;
+        END IF;
         v_proxima := public.proxima_ocorrencia(v_proxima, r.tipo_recorrencia, v_ancora);
       END LOOP;
       UPDATE public.despesas
