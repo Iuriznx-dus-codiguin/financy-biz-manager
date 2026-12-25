@@ -21,6 +21,7 @@ import {
 } from '../_shared/cakto.ts';
 import { hojeISO } from '../_shared/datas.ts';
 import { log } from '../_shared/logger.ts';
+import { processarPagamentoAprovado } from '../_shared/pagamentoCakto.ts';
 import { clienteServico, type SupabaseClient, variavel } from '../_shared/supabase.ts';
 import { constantTimeCompare, generateHmacSha256 } from '../_shared/utils.ts';
 
@@ -92,15 +93,6 @@ async function pagamentoJaProcessado(supabase: SupabaseClient, userId: string, c
     throw new WebhookError(500, 'idempotency_check_failed', 'Erro ao verificar pagamento');
   }
   return (notificacao.data?.length ?? 0) > 0 || (receita.data?.length ?? 0) > 0;
-}
-
-async function getMainDashboardId(supabase: SupabaseClient, userId: string): Promise<string | null> {
-  const { data, error } = await supabase.rpc('get_user_main_dashboard', { p_user_id: userId });
-  if (error) {
-    log('warn', 'cakto.dashboard_principal_indisponivel', { codigo: error.code, mensagem: error.message });
-    return null;
-  }
-  return data || null;
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -225,104 +217,107 @@ async function processApprovedPayment(supabase: SupabaseClient, event: Normalize
   const amount = valorPago(event.rawAmount, planConfig.price);
   const idempotencyKey = event.transactionId || event.subscriptionId || `${profile.id}-${planConfig.plan_id}-${hojeISO(agora)}`;
 
-  // Reenvio do mesmo pagamento: nada muda (antes, cada reenvio estendia a assinatura).
-  if (await pagamentoJaProcessado(supabase, profile.id, idempotencyKey)) {
-    log('info', 'cakto.pagamento_repetido', { transaction_id: idempotencyKey, plan_id: planConfig.plan_id });
-    return jsonResponse({ success: true, message: 'Pagamento já processado anteriormente', idempotent_retry: true });
-  }
-
   const atual = await assinaturaAtual(supabase, profile.id);
   const expiraEm = novaExpiracao(atual, planConfig, agora);
   const renovacaoDoMesmoPlano = atual?.status === 'active' && atual.plan_id === planConfig.plan_id;
 
-  // D-02 (pendente): o pagamento continua registrado como receita no dashboard do comprador.
-  const dashboardId = await getMainDashboardId(supabase, profile.id);
-  const { error: receitaError } = await supabase.from('receitas').insert({
-    user_id: profile.id,
-    data: hojeISO(agora),
-    descricao: `Pagamento de assinatura - ${planConfig.plan_name}`,
-    categoria: 'Assinatura',
-    cliente: event.email,
-    valor: amount,
-    forma_pagamento: event.paymentMethod || 'Cakto',
-    dashboard_id: dashboardId,
-    cakto_transaction_id: idempotencyKey,
-    origem: 'app',
-  });
-  if (receitaError && receitaError.code !== '23505') {
-    log('error', 'cakto.receita_falhou', { codigo: receitaError.code, mensagem: receitaError.message });
-    throw new WebhookError(500, 'revenue_insert_failed', 'Erro ao registrar receita');
+  // O pagamento é da Financy, não do cliente: nada é lançado nas receitas dele (D-02).
+  const resultado = await processarPagamentoAprovado({
+    jaProcessado: (chave) => pagamentoJaProcessado(supabase, profile.id, chave),
+
+    reivindicar: async (chave) => {
+      const { error } = await supabase.from('payment_notifications').insert({
+        user_id: profile.id,
+        plan_name: planConfig.plan_name,
+        plan_id: planConfig.plan_id,
+        amount,
+        transaction_id: chave,
+        processed: true,
+      });
+      if (!error) return 'ok';
+      if (error.code === '23505') return 'conflito';
+      log('error', 'cakto.reivindicacao_falhou', { codigo: error.code, mensagem: error.message });
+      throw new WebhookError(500, 'payment_claim_failed', 'Erro ao registrar pagamento');
+    },
+
+    atualizarAssinatura: async () => {
+      const { error } = await supabase
+        .from('user_subscriptions')
+        .upsert({
+          user_id: profile.id,
+          email: event.email,
+          subscription_type: planConfig.subscription_type,
+          plan_name: planConfig.plan_name,
+          plan_id: planConfig.plan_id,
+          status: 'active',
+          billing_period: planConfig.billing_period,
+          started_at: renovacaoDoMesmoPlano && atual?.started_at ? atual.started_at : agora.toISOString(),
+          expires_at: expiraEm.toISOString(),
+          renewed_at: agora.toISOString(),
+          cancelled_at: null,
+          amount,
+          features: planConfig.features,
+          payment_method: event.paymentMethod || 'Cakto',
+          cakto_subscription_id: event.subscriptionId || idempotencyKey,
+          cakto_customer_id: event.customerId || null,
+          metadata: {
+            ...event.metadata,
+            transaction_id: event.transactionId,
+            subscription_id: event.subscriptionId,
+            offer_id: event.offerId || null,
+            product_name: event.productName,
+            offer_name: event.offerName,
+            processed_at: agora.toISOString(),
+          },
+          updated_at: agora.toISOString(),
+        }, { onConflict: 'user_id' });
+
+      if (error) {
+        log('error', 'cakto.assinatura_falhou', { codigo: error.code, mensagem: error.message });
+        throw new WebhookError(500, 'subscription_upsert_failed', 'Erro ao ativar assinatura');
+      }
+    },
+
+    efeitosSecundarios: async () => {
+      // Espelho legado (subscribers): lido apenas para o tier developer.
+      const { error: subscribersError } = await supabase
+        .from('subscribers')
+        .upsert({
+          user_id: profile.id,
+          email: event.email,
+          subscribed: true,
+          subscription_tier: tierFromPlan(planConfig.plan_id),
+          subscription_end: expiraEm.toISOString(),
+          updated_at: agora.toISOString(),
+        }, { onConflict: 'email' });
+      if (subscribersError) log('warn', 'cakto.subscribers_falhou', { codigo: subscribersError.code });
+
+      try {
+        const { error: scheduleError } = await supabase.functions.invoke('schedule-user-webhooks', {
+          body: { userId: profile.id, eventType: 'subscription_renewal' },
+        });
+        if (scheduleError) log('warn', 'cakto.agendamento_falhou', { erro: scheduleError.message });
+      } catch (scheduleError) {
+        log('warn', 'cakto.agendamento_falhou', { erro: scheduleError instanceof Error ? scheduleError.message : String(scheduleError) });
+      }
+    },
+
+    liberar: async (chave) => {
+      const { error } = await supabase.from('payment_notifications').delete().eq('transaction_id', chave);
+      if (error) throw new Error(`${error.code}: ${error.message}`);
+    },
+
+    avisar: async (chave) => {
+      const { error } = await supabase.from('payment_notifications').update({ processed: false }).eq('transaction_id', chave);
+      if (error) throw new Error(`${error.code}: ${error.message}`);
+    },
+  }, idempotencyKey);
+
+  // Reenvio do mesmo pagamento: nada muda (antes, cada reenvio estendia a assinatura).
+  if (resultado === 'repetido') {
+    log('info', 'cakto.pagamento_repetido', { transaction_id: idempotencyKey, plan_id: planConfig.plan_id });
+    return jsonResponse({ success: true, message: 'Pagamento já processado anteriormente', idempotent_retry: true });
   }
-
-  const { error: userSubscriptionError } = await supabase
-    .from('user_subscriptions')
-    .upsert({
-      user_id: profile.id,
-      email: event.email,
-      subscription_type: planConfig.subscription_type,
-      plan_name: planConfig.plan_name,
-      plan_id: planConfig.plan_id,
-      status: 'active',
-      billing_period: planConfig.billing_period,
-      started_at: renovacaoDoMesmoPlano && atual?.started_at ? atual.started_at : agora.toISOString(),
-      expires_at: expiraEm.toISOString(),
-      renewed_at: agora.toISOString(),
-      cancelled_at: null,
-      amount,
-      features: planConfig.features,
-      payment_method: event.paymentMethod || 'Cakto',
-      cakto_subscription_id: event.subscriptionId || idempotencyKey,
-      cakto_customer_id: event.customerId || null,
-      metadata: {
-        ...event.metadata,
-        transaction_id: event.transactionId,
-        subscription_id: event.subscriptionId,
-        offer_id: event.offerId || null,
-        product_name: event.productName,
-        offer_name: event.offerName,
-        processed_at: agora.toISOString(),
-      },
-      updated_at: agora.toISOString(),
-    }, { onConflict: 'user_id' });
-
-  if (userSubscriptionError) {
-    log('error', 'cakto.assinatura_falhou', { codigo: userSubscriptionError.code, mensagem: userSubscriptionError.message });
-    throw new WebhookError(500, 'subscription_upsert_failed', 'Erro ao ativar assinatura');
-  }
-
-  // Espelho legado (subscribers): lido apenas para o tier developer.
-  const { error: subscribersError } = await supabase
-    .from('subscribers')
-    .upsert({
-      user_id: profile.id,
-      email: event.email,
-      subscribed: true,
-      subscription_tier: tierFromPlan(planConfig.plan_id),
-      subscription_end: expiraEm.toISOString(),
-      updated_at: agora.toISOString(),
-    }, { onConflict: 'email' });
-  if (subscribersError) log('warn', 'cakto.subscribers_falhou', { codigo: subscribersError.code });
-
-  try {
-    const { error: scheduleError } = await supabase.functions.invoke('schedule-user-webhooks', {
-      body: { userId: profile.id, eventType: 'subscription_renewal' },
-    });
-    if (scheduleError) log('warn', 'cakto.agendamento_falhou', { erro: scheduleError.message });
-  } catch (scheduleError) {
-    log('warn', 'cakto.agendamento_falhou', { erro: scheduleError instanceof Error ? scheduleError.message : String(scheduleError) });
-  }
-
-  const { error: notificationError } = await supabase
-    .from('payment_notifications')
-    .upsert({
-      user_id: profile.id,
-      plan_name: planConfig.plan_name,
-      plan_id: planConfig.plan_id,
-      amount,
-      transaction_id: idempotencyKey,
-      processed: false,
-    }, { onConflict: 'transaction_id' });
-  if (notificationError) log('warn', 'cakto.notificacao_falhou', { codigo: notificationError.code });
 
   log('info', 'cakto.pagamento_processado', {
     email: event.email, transaction_id: idempotencyKey, plan_id: planConfig.plan_id, expira_em: expiraEm.toISOString(),

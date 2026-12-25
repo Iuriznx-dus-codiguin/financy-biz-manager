@@ -162,7 +162,7 @@ singular, suporte com os planos reais, textos; relatório final com decisões pe
 | ID | Decisão | Recomendação |
 |---|---|---|
 | D-01 | Adotar o modelo financeiro da §4 (muda números exibidos: lucro, saldo, impostos, folha). | Aprovar; implementar em uma entrega própria com migração de dados opcional. |
-| D-02 | Receita "Pagamento de assinatura" gravada no dashboard do comprador (A-19): parar, gravar como despesa do cliente ou manter? E os registros existentes? | Parar de gravar; manter os existentes e oferecer ao cliente um botão para excluí-los. |
+| D-02 | Receita "Pagamento de assinatura" gravada no dashboard do comprador (A-19): parar, gravar como despesa do cliente ou manter? E os registros existentes? | **Implementado na fase 4:** o `cakto-webhook` parou de gravar a receita; a idempotência é a reivindicação em `payment_notifications`. As receitas antigas ficam como estão (nenhum dado apagado); o botão para o cliente excluí-las não entrou (não há usuários ativos). |
 | D-03 | Remover functions sem chamador (`ai-financial-agent`, `ai-support-agent`, `ai-tax-agent`, `validate-developer-key`, `get-main-dashboard`), funções SQL sem uso e tabelas legadas de assinatura, após confirmar o n8n. | Remover (comandos no PR); tabelas só com plano de migração aprovado. |
 | D-04 | Paywall do WhatsApp e RLS de `validacao_n8n` (A-17). | Enviar os workflows; n8n consultar `tem_assinatura_ativa` via service role. |
 | D-05 | Converter para `personal` os dashboards padrão de usuários PF criados como `business` (A-26). | Converter só os sem membros de equipe e sem uso de Fechamento, com aviso. |
