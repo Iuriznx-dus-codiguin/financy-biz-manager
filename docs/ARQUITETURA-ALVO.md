@@ -175,6 +175,15 @@ Deploy único no fim da fase 4: **pendente**. Nada desta reestruturação está 
 
 ## 8. Deploy (pendente; resumo do spec §14)
 
+**Antes de tudo (pré-requisitos):**
+
+- Rodar `docs/sql/inspecao-banco.sql` e enviar os resultados, com os workflows do n8n exportados.
+- Confirmar que o n8n usa a chave `service_role` (ou conexão direta) para RPCs e tabelas, **antes** das migrações: as
+  `20260927*` restringem RPCs a `service_role` e podem quebrar o WhatsApp.
+- Rotacionar `DEVELOPER_VALID_KEYS` se alguma chave coincidir com as do histórico do git (A-09).
+
+**Passos:**
+
 1. Secrets das functions: `N8N_WEBHOOK_SECRET` (novo, aleatório) e `CRON_SECRET_TOKEN`, igual ao valor do Vault
    (`cron_secret_token` ou `cron_secret`); opcionais `N8N_WEBHOOK_BASE_URL` e `ALLOWED_ORIGINS`.
 2. Aplicar, em ordem, as 5 migrações `20260927*` e as 10 `202612*`, antes de publicar o front.
