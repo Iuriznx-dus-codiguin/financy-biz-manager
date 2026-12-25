@@ -5,8 +5,7 @@ import { usuarioDaRequisicao } from '../_shared/auth.ts';
 import { ErroHttp, json, lerJson, requisicaoInvalida, servir } from '../_shared/http.ts';
 import { chamarIA } from '../_shared/ia.ts';
 import { log } from '../_shared/logger.ts';
-import { resumoDosPlanos } from '../_shared/planos.ts';
-import { formatarBRL } from '../_shared/dinheiro.ts';
+import { visaoGeralDoProduto } from '../_shared/produto.ts';
 import { clienteServico, type SupabaseClient } from '../_shared/supabase.ts';
 
 const MAX_CHARS = 1500;
@@ -30,30 +29,6 @@ function novoTicket(): string {
   const n = (crypto.getRandomValues(new Uint32Array(1))[0] % 900000) + 100000;
   return `FY-${new Date().getFullYear()}-${n}`;
 }
-
-const VISAO_GERAL = `
-Financy é uma plataforma brasileira de gestão financeira pessoal e empresarial.
-Funcionalidades reais:
-- Painel com métricas de receitas, despesas, saldo e gráficos.
-- Receitas e Despesas: cadastro manual, categorias, formas de pagamento, status (pago/pendente) e recorrência (as próximas ocorrências são geradas automaticamente todo dia ou pelo botão "Processar agora").
-- Categorias personalizadas por perfil/empresa (não é possível excluir categoria com lançamentos).
-- Impostos e Taxas: valores fixos ou percentuais, vencimentos e pagamentos.
-- Metas com progresso.
-- Relatórios com filtros de período.
-- Fechamento de Caixa e Equipe: apenas em perfis empresariais.
-- Vários perfis/empresas por conta, conforme o plano, com seletor no topo.
-- Importação e exportação de planilhas.
-- Assistente de IA no aplicativo e no WhatsApp.
-- Configurações: perfil, telefone (formato +55), tema claro/escuro.
-
-ASSINATURA (Cakto)
-Não existe plano gratuito nem teste grátis. Sem assinatura ativa o usuário acessa apenas Assinatura, Configurações, Ajuda e Suporte.
-Planos:
-${resumoDosPlanos(formatarBRL)}
-A assinatura é feita pela página Assinatura (checkout seguro da Cakto); o acesso é liberado assim que o pagamento é confirmado.
-Atendimento humano: pelo WhatsApp, das 8h às 18h, ou pelo encaminhamento deste chat.
-Não invente funcionalidades, preços ou prazos que não estejam neste texto.
-`;
 
 async function mensagensUltimas24h(supabase: SupabaseClient, userId: string): Promise<number> {
   const desde = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -124,7 +99,7 @@ servir('support-agent', async (req) => {
     : 'Nenhuma ocorrência recente registrada para este usuário.';
 
   const sistema = `Você é o Assistente de Suporte da Financy. Responda SEMPRE em português do Brasil, tom profissional, acolhedor e objetivo.
-${VISAO_GERAL}
+${visaoGeralDoProduto()}
 REGRAS DE ATENDIMENTO
 1. Se o usuário informar um código de erro (ex.: AUTH-001), localize-o no catálogo e apresente a explicação e os passos EXATAMENTE como estão no catálogo, reescritos em linguagem simples, numerados e sequenciais.
 2. Se o usuário descrever apenas um sintoma, cruze com o catálogo e com as ocorrências recentes dele. Proponha a hipótese mais provável. Se houver ambiguidade real, faça UMA única pergunta objetiva antes de dar a solução.
