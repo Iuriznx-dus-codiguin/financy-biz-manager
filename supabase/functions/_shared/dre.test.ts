@@ -141,3 +141,13 @@ describe('lancamentosDaLinha', () => {
     expect(valores('abaixo_da_linha')).toEqual([2000, 1000]);
   });
 });
+
+describe('categoria personalizada gravada em `categoria` (lançamento antigo)', () => {
+  it('entra na linha do grupo dela, não em "Não classificado"', () => {
+    const antigo = [despesa('Brindes', 60, '2026-12-03')];
+    const dre = montarDre(antigo, DEZ, personalizadas);
+    expect(dre.valores.marketing).toBe(60);
+    expect(dre.valores.nao_classificado).toBeCloseTo(0);
+    expect(lancamentosDaLinha(antigo, DEZ, 'marketing', personalizadas)).toEqual(antigo);
+  });
+});

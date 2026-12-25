@@ -140,6 +140,18 @@ function acharPersonalizada(
 }
 
 /**
+ * Lançamentos antigos gravavam o nome da personalizada direto em `categoria`, sem `categoria_personalizada`.
+ * Um slug do catálogo do perfil continua sendo o do catálogo.
+ */
+function acharPeloNomeAntigo(
+  perfil: TipoPerfil, tipo: TipoLancamento, slug: string, personalizada?: string | null,
+  lista?: CategoriaPersonalizada[],
+): CategoriaPersonalizada | undefined {
+  if (personalizada || !lista || categoriaDoCatalogo(perfil, tipo, slug)) return undefined;
+  return acharPersonalizada(tipo, slug, lista);
+}
+
+/**
  * Grupo da DRE de um lançamento. A DRE é só empresarial: o slug é procurado apenas no catálogo empresarial,
  * então um slug pessoal ou texto livre (ex.: vindo do WhatsApp) cai em 'nao_classificado'.
  * Categoria personalizada sem `grupo_dre` usa o padrão do tipo. Na 'ambos', o `grupo_dre` é pensado para a
@@ -151,15 +163,15 @@ export function grupoDreDe(
   personalizada?: string | null,
   personalizadas?: CategoriaPersonalizada[],
 ): GrupoDre {
-  if (personalizada && personalizadas) {
-    const achada = acharPersonalizada(tipo, personalizada, personalizadas);
-    if (achada) {
-      const grupo = achada.grupo_dre ?? grupoPadrao(tipo);
-      if (achada.tipo === 'ambos' && tipo === 'receita' && !GRUPOS_DE_RECEITA.includes(grupo)) {
-        return grupoPadrao(tipo);
-      }
-      return grupo;
+  const achada = personalizada && personalizadas
+    ? acharPersonalizada(tipo, personalizada, personalizadas)
+    : acharPeloNomeAntigo('business', tipo, slug, personalizada, personalizadas);
+  if (achada) {
+    const grupo = achada.grupo_dre ?? grupoPadrao(tipo);
+    if (achada.tipo === 'ambos' && tipo === 'receita' && !GRUPOS_DE_RECEITA.includes(grupo)) {
+      return grupoPadrao(tipo);
     }
+    return grupo;
   }
   return categoriaDoCatalogo('business', tipo, slug)?.grupoDre ?? 'nao_classificado';
 }
@@ -180,7 +192,8 @@ export function nomeDaCategoria(
 
 /**
  * Categoria que o catálogo não reconhece. Uma personalizada informada conta como classificada quando consta
- * em `personalizadas` (ou quando a lista não foi informada); fora isso vale o slug no catálogo do perfil.
+ * em `personalizadas` (ou quando a lista não foi informada); fora isso vale o slug no catálogo do perfil ou o
+ * nome antigo de uma personalizada.
  */
 export function ehNaoClassificada(
   perfil: TipoPerfil,
@@ -190,5 +203,6 @@ export function ehNaoClassificada(
   personalizadas?: CategoriaPersonalizada[],
 ): boolean {
   if (personalizada && (!personalizadas || acharPersonalizada(tipo, personalizada, personalizadas))) return false;
+  if (acharPeloNomeAntigo(perfil, tipo, slug, personalizada, personalizadas)) return false;
   return categoriaDoCatalogo(perfil, tipo, slug) === null;
 }

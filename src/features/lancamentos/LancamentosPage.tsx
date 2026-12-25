@@ -100,10 +100,9 @@ export default function LancamentosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [perfil, filtro.tipo, personalizadas]);
 
-  // Categorias antigas gravavam o nome da personalizada em `categoria`: valem como classificadas.
-  const nomesPersonalizados = useMemo(() => new Set(personalizadas.map((p) => p.nome)), [personalizadas]);
+  // Mesma regra da DRE, inclusive para as categorias antigas com o nome da personalizada em `categoria`.
   const naoClassificada = (l: Lancamento) =>
-    ehNaoClassificada(perfil, l.tipo, l.categoria, l.categoriaPersonalizada) && !nomesPersonalizados.has(l.categoria);
+    ehNaoClassificada(perfil, l.tipo, l.categoria, l.categoriaPersonalizada, personalizadas);
 
   const abrirNovo = () => setFormulario({ chave: Date.now(), inicial: filtro.tipo ? { tipo: filtro.tipo } : undefined });
   const abrirEdicao = (l: Lancamento) => setFormulario({ chave: l.id, inicial: paraFormulario(l) });

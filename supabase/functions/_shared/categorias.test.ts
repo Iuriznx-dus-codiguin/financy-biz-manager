@@ -118,6 +118,25 @@ describe('catálogo de categorias', () => {
     expect(ehNaoClassificada('business', 'despesa', 'xyz', 'Outra', lista)).toBe(true);
   });
 
+  it('lançamento antigo, com o nome da personalizada em `categoria`, usa o grupo dela', () => {
+    const lista = [
+      { nome: 'Brindes', tipo: 'ambos' as const, grupo_dre: 'abaixo_da_linha' as const },
+      { nome: 'Brindes', tipo: 'despesa' as const, grupo_dre: 'marketing' as const },
+      { nome: 'Royalties', tipo: 'receita' as const, grupo_dre: 'financeiro' as const },
+      { nome: 'frete', tipo: 'despesa' as const, grupo_dre: 'marketing' as const },
+    ];
+    expect(grupoDreDe('despesa', 'Brindes', null, lista)).toBe('marketing');
+    expect(grupoDreDe('receita', 'Brindes', '', lista)).toBe('abaixo_da_linha');
+    expect(ehNaoClassificada('business', 'despesa', 'Brindes', null, lista)).toBe(false);
+    // De outro tipo não vale, nem na DRE nem na lista.
+    expect(grupoDreDe('despesa', 'Royalties', null, lista)).toBe('nao_classificado');
+    expect(ehNaoClassificada('business', 'despesa', 'Royalties', null, lista)).toBe(true);
+    // Slug do catálogo continua sendo o do catálogo.
+    expect(grupoDreDe('despesa', 'frete', null, lista)).toBe('custos_variaveis');
+    // No pessoal o nome antigo também conta como classificado.
+    expect(ehNaoClassificada('personal', 'despesa', 'Brindes', undefined, lista)).toBe(false);
+  });
+
   it('pessoal não tem grupo DRE', () => {
     const pessoais = CATEGORIAS.filter((c) => c.perfil === 'personal');
     expect(pessoais.length).toBeGreaterThan(0);
