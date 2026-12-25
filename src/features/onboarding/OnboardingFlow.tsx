@@ -6,9 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
-import financyLogo from '@/assets/financy-logo-new-dark.png';
+import financyLogoLight from '@/assets/financy-logo-light.png';
+import financyLogoDark from '@/assets/financy-logo-new-dark.png';
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
 import { useAuth } from '@/features/auth/useAuth';
+import { useTheme } from '@/features/configuracoes/useTheme';
 import { requestGeneralTour } from '@/features/onboarding/tour/ProductTour';
 import { hojeISO } from '@/shared/lib/datas';
 import { textoDoErro } from '@/shared/lib/erros';
@@ -50,6 +52,8 @@ function lerRascunho(): Rascunho | null {
 export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) => {
   const { toast } = useToast();
   const { user } = useAuth();
+  const { resolvedTheme } = useTheme();
+  const financyLogo = resolvedTheme === 'dark' ? financyLogoDark : financyLogoLight;
   const { ativa, plano } = useAssinatura();
   const semAnimacao = useReducedMotion();
   const [rascunho] = useState(lerRascunho);
