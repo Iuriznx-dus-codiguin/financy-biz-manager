@@ -20,9 +20,12 @@ const OS_DOIS: ModoDoProduto[] = ['personal', 'business'];
 const comRecurso = (recurso: Parameters<typeof familiasComRecurso>[0]) => listaEmPortugues(familiasComRecurso(recurso));
 const RESUMO_COM_IA = `No fim da tela, o Resumo do mês com IA, nos planos ${comRecurso('ia_avancada')}.`;
 
+const LANCAMENTOS = 'Entradas e gastos na mesma lista, com filtros, contas a receber e a pagar, marcar como pago, parcelas e recorrências '
+  + '(geradas todo dia ou pelo botão "Processar agora").';
+
 /** Na ordem dos menus: filtrar por modo dá a ordem do menu daquele modo, seguida do grupo "Conta". */
 export const SECOES_DO_PRODUTO: readonly SecaoDoProduto[] = [
-  // O Início é uma tela diferente em cada modo: uma entrada para cada um, para nenhum citar telas do outro.
+  // Início e Lançamentos têm uma entrada por modo, para nenhum citar tela ou ação do outro.
   {
     id: 'painel', nome: 'Início', modos: PESSOAL,
     resumo: 'Lançamento rápido, saldo em contas, faturas, quanto sobrou no mês, orçamento, próximas contas, cartões, objetivos e alertas. '
@@ -34,9 +37,12 @@ export const SECOES_DO_PRODUTO: readonly SecaoDoProduto[] = [
       + RESUMO_COM_IA,
   },
   {
-    id: 'lancamentos', nome: 'Lançamentos', modos: OS_DOIS,
-    resumo: 'Entradas e gastos na mesma lista, com filtros, contas a receber e a pagar, marcar como pago, parcelas e recorrências (geradas todo dia ou pelo botão "Processar agora"). '
-      + 'Permite importar e exportar planilhas e, no empresarial, registrar a retirada do sócio.',
+    id: 'lancamentos', nome: 'Lançamentos', modos: PESSOAL,
+    resumo: `${LANCAMENTOS} Permite importar e exportar planilhas.`,
+  },
+  {
+    id: 'lancamentos', nome: 'Lançamentos', modos: EMPRESARIAL,
+    resumo: `${LANCAMENTOS} Permite importar e exportar planilhas e registrar a retirada do sócio.`,
   },
   {
     id: 'contas', nome: 'Contas e cartões', modos: OS_DOIS,

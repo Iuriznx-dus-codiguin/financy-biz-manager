@@ -39,6 +39,12 @@ describe('descrição do produto', () => {
     }
   });
 
+  it('só o empresarial fala da retirada do sócio nos lançamentos', () => {
+    const lancamentos = (modo: Modo) => secoesDoModo(modo).find((s) => s.id === 'lancamentos')!.resumo;
+    expect(lancamentos('personal')).not.toContain('retirada');
+    expect(lancamentos('business')).toContain('retirada do sócio');
+  });
+
   it('visão geral traz os planos do catálogo', () => {
     const texto = visaoGeralDoProduto();
     for (const familia of FAMILIAS) expect(texto).toContain(familia.titulo);
