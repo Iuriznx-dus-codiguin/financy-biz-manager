@@ -118,3 +118,35 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
+
+-- R-F4-14: quem nunca pagou (tipo 'pending', expires_at = cadastro) não ganha carência com uma renovação recusada;
+-- a renovação pela RPC limpa o cancelamento.
+DO $$
+DECLARE
+  a constant uuid := 'aaaaaaaa-0000-0000-0000-000000000001';
+  s text;
+BEGIN
+  FOREACH s IN ARRAY ARRAY['past_due', 'active']
+  LOOP
+    UPDATE public.user_subscriptions
+    SET status = s, subscription_type = 'pending', expires_at = now() - interval '1 day', cancelled_at = NULL
+    WHERE user_id = a;
+    IF public.tem_assinatura_ativa(a) THEN
+      RAISE EXCEPTION 'FALHA: tem_assinatura_ativa, linha pending % 1 dia depois do cadastro', s;
+    END IF;
+    IF public.limite_de_dashboards(a) <> 0 THEN
+      RAISE EXCEPTION 'FALHA: limite_de_dashboards, linha pending %', s;
+    END IF;
+    IF public.limite_de_perfis(a, 'personal') IS DISTINCT FROM 0 THEN
+      RAISE EXCEPTION 'FALHA: limite_de_perfis, linha pending %', s;
+    END IF;
+  END LOOP;
+
+  UPDATE public.user_subscriptions
+  SET status = 'active', subscription_type = 'personal', expires_at = now() + interval '5 days', cancelled_at = now()
+  WHERE user_id = a;
+  IF NOT public.renew_subscription(a) THEN RAISE EXCEPTION 'FALHA: renew_subscription não renovou'; END IF;
+  IF (SELECT cancelled_at FROM public.user_subscriptions WHERE user_id = a) IS NOT NULL THEN
+    RAISE EXCEPTION 'FALHA: renew_subscription não limpou cancelled_at';
+  END IF;
+END $$;

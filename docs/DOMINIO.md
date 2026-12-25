@@ -98,7 +98,8 @@ em `src/shared/lib/tabelasNovas.ts` e `src/shared/lib/rpcNovas.ts`.
   `active`, `past_due`, `cancelled`, `refunded`, `expired`), `expires_at`, `billing_period` (`monthly`, `quarterly`,
   `yearly`), `features`, `cancelled_at`, `cakto_subscription_id`, `metadata`. Todo usuário novo nasce `pending_payment`.
 - **Acesso** (`acessoAte`): com `status = 'active'` (ou `past_due`), vale até `expires_at` + 3 dias de carência; com `cancelled_at`
-  (cancelamento agendado), só até `expires_at`. Sem `expires_at`, não vence.
+  (cancelamento agendado), só até `expires_at`. Sem `expires_at`, não vence. `subscription_type =
+  'pending'` (nunca pagou) não dá acesso nem carência.
 - **`payment_notifications`**: idempotência do pagamento e aviso "pagamento confirmado".
 - `scheduled_webhooks` (avisos de renovação) e `cakto_webhook_logs` (auditoria). `subscribers` só é lida para o tier
   `developer`; `customer_subscriptions`, `usuarios_assinatura` e `free_trial_history` são legadas.
@@ -155,7 +156,8 @@ regras de `_shared` e guarda cache de 6 h. Sem o recurso, o cartão mostra os pl
 
 ### 4.6 Renovação, falha e cancelamento
 `purchase_approved`/`subscription_renewed` reativam e limpam `cancelled_at`; `subscription_renewal_refused` →
-`past_due` (mantém o acesso até o fim da carência; depois, "pagamento em atraso"); `purchase_refused`, `pix_gerado` e `boleto_gerado` →
+`past_due` (só a partir de `active`/`past_due`; mantém o acesso até o fim
+da carência; depois, "pagamento em atraso"); `purchase_refused`, `pix_gerado` e `boleto_gerado` →
 `pending_payment` (sem sobrescrever plano ativo).
 
 Cancelamento e expiração:

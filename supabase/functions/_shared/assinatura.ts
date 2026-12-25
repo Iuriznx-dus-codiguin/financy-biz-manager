@@ -50,7 +50,8 @@ export function acessoAte(linha: LinhaAssinatura | null): Date | null {
 
 /**
  * Assinatura ativa: desenvolvedor, ou status `active` com tipo definido e antes de `acessoAte`. A renovação recusada
- * (`past_due`) vale pelo mesmo prazo, desde que haja data de vencimento.
+ * (`past_due`) vale pelo mesmo prazo, desde que haja data de vencimento. Tipo `pending` é quem nunca pagou (o
+ * cadastro grava `expires_at` = criação): sem acesso e sem carência.
  * Espelhada em SQL por `public.tem_assinatura_ativa` e pelas funções de limite de perfis.
  */
 export function assinaturaAtiva(
@@ -60,7 +61,7 @@ export function assinaturaAtiva(
 ): boolean {
   if (ehDesenvolvedor(linha, assinante)) return true;
   const statusComAcesso = linha?.status === 'active' || (linha?.status === 'past_due' && !!linha.expires_at);
-  if (!linha || !statusComAcesso || !linha.subscription_type) return false;
+  if (!linha || !statusComAcesso || !linha.subscription_type || linha.subscription_type === 'pending') return false;
   const fim = acessoAte(linha);
   return fim === null || agora.getTime() < fim.getTime();
 }
@@ -77,6 +78,15 @@ export function emCarencia(linha: LinhaAssinatura | null, agora: Date = new Date
  */
 export function recusaMantemAcesso(eventType: string, linha: LinhaAssinatura | null, agora: Date = new Date()): boolean {
   return eventType !== 'subscription_renewal_refused' && assinaturaAtiva(linha, null, agora);
+}
+
+/**
+ * Status depois de um pagamento recusado que não mantém o acesso: `past_due` só na renovação de uma assinatura que
+ * já foi paga (`active` ou `past_due`); o resto continua aguardando pagamento.
+ */
+export function statusAposRecusa(eventType: string, linha: LinhaAssinatura | null): 'past_due' | 'pending_payment' {
+  const jaPagou = linha?.status === 'active' || linha?.status === 'past_due';
+  return eventType === 'subscription_renewal_refused' && jaPagou ? 'past_due' : 'pending_payment';
 }
 
 export function situacaoAssinatura(

@@ -23,10 +23,12 @@
 --    usado em produção). Mesmos jobs, horários e URLs de 20260927120400.
 --    PRÉ-REQUISITO (nada novo): o segredo do Vault ('cron_secret' ou 'cron_secret_token') tem o MESMO valor do
 --    secret CRON_SECRET_TOKEN das functions. Sem nenhum dos dois, o header vai vazio e a function responde 401.
--- 6. renew_subscription: mesma assinatura, segurança e privilégios; 'quarterly' soma 3 meses.
+-- 6. renew_subscription: mesma assinatura, segurança e privilégios; 'quarterly' soma 3 meses e a renovação limpa
+--    cancelled_at (senão a linha continuaria como cancelamento agendado).
 -- 7. Carência e cancelamento agendado (D-11, D-12): a regra de acesso vale até expires_at + 3 dias quando
 --    cancelled_at é nulo, e até expires_at quando há cancelamento (espelho de acessoAte em
 --    _shared/assinatura.ts). Vale para 'active' e para 'past_due' com data de vencimento (renovação recusada).
+--    Tipo 'pending' (quem nunca pagou) não tem acesso nem carência.
 --    Redefine public.tem_assinatura_ativa e public.limite_de_dashboards; o limite_de_perfis do item 3 já nasce
 --    com a mesma condição.
 --
@@ -350,6 +352,7 @@ BEGIN
   IF v_assinatura.status NOT IN ('active', 'past_due')
      OR (v_assinatura.status = 'past_due' AND v_assinatura.expires_at IS NULL)
      OR nullif(v_assinatura.subscription_type, '') IS NULL
+     OR v_assinatura.subscription_type = 'pending'
      OR (v_assinatura.expires_at IS NOT NULL
          AND v_assinatura.expires_at + CASE WHEN v_assinatura.cancelled_at IS NULL THEN interval '3 days'
                                             ELSE interval '0' END <= now()) THEN
@@ -691,6 +694,7 @@ BEGIN
   SET
     expires_at = new_expires_at,
     renewed_at = now(),
+    cancelled_at = NULL,
     status = 'active',
     amount = COALESCE(p_amount, amount),
     updated_at = now()
@@ -727,7 +731,7 @@ AS $$
          WHERE us.user_id = p_user_id
            AND (
              (us.status = 'active' AND us.subscription_type = 'developer')
-             OR (nullif(us.subscription_type, '') IS NOT NULL
+             OR (nullif(us.subscription_type, '') IS NOT NULL AND us.subscription_type <> 'pending'
                  AND (us.status = 'active' OR (us.status = 'past_due' AND us.expires_at IS NOT NULL))
                  AND (us.expires_at IS NULL
                       OR us.expires_at + CASE WHEN us.cancelled_at IS NULL THEN interval '3 days' ELSE interval '0' END > now()))
@@ -766,6 +770,7 @@ BEGIN
   IF v_assinatura.status NOT IN ('active', 'past_due')
      OR (v_assinatura.status = 'past_due' AND v_assinatura.expires_at IS NULL)
      OR nullif(v_assinatura.subscription_type, '') IS NULL
+     OR v_assinatura.subscription_type = 'pending'
      OR (v_assinatura.expires_at IS NOT NULL
          AND v_assinatura.expires_at + CASE WHEN v_assinatura.cancelled_at IS NULL THEN interval '3 days'
                                             ELSE interval '0' END <= now()) THEN

@@ -20,7 +20,7 @@ import {
   tierFromPlan,
   valorPago,
 } from '../_shared/cakto.ts';
-import { recusaMantemAcesso } from '../_shared/assinatura.ts';
+import { recusaMantemAcesso, statusAposRecusa } from '../_shared/assinatura.ts';
 import { hojeISO } from '../_shared/datas.ts';
 import { log } from '../_shared/logger.ts';
 import { processarPagamentoAprovado } from '../_shared/pagamentoCakto.ts';
@@ -441,15 +441,14 @@ async function processFailedPayment(supabase: SupabaseClient, event: NormalizedC
   }
   const now = new Date().toISOString();
   const current = await assinaturaAtual(supabase, profile.id);
-  const isRenewal = event.eventType === 'subscription_renewal_refused';
 
-  // Renovação recusada: past_due. Compra recusada: continua aguardando pagamento — mas não derruba
+  // Renovação recusada de quem já pagou: past_due. Compra recusada: continua aguardando pagamento — mas não derruba
   // quem ainda tem acesso, inclusive em carência (ex.: tentativa de trocar de plano com cartão recusado).
   if (recusaMantemAcesso(event.eventType, current)) {
     log('info', 'cakto.compra_recusada_com_assinatura_ativa', { email: event.email });
     return jsonResponse({ success: true, message: 'Falha de pagamento registrada', new_status: 'active' });
   }
-  const newStatus = isRenewal ? 'past_due' : 'pending_payment';
+  const newStatus = statusAposRecusa(event.eventType, current);
   const { error } = await supabase
     .from('user_subscriptions')
     .update({

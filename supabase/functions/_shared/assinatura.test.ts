@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   acessoAte, assinaturaAtiva, destinatariosDoLembrete, emCarencia, limiteDeDashboards, limitesDePerfis, planoDaAssinatura, podeCriarDashboard, podeCriarPerfil,
-  recusaMantemAcesso, recursoLiberado, situacaoAssinatura, temRecurso,
+  recusaMantemAcesso, recursoLiberado, situacaoAssinatura, statusAposRecusa, temRecurso,
 } from './assinatura';
 import { PLANOS, PLANOS_A_VENDA, planoPorId } from './planos';
 
@@ -238,6 +238,32 @@ describe('pagamento recusado não tira o acesso (R-F4-13)', () => {
   });
   it('renovação recusada sempre marca past_due', () => {
     expect(recusaMantemAcesso('subscription_renewal_refused', linha('active', '2026-10-27T12:00:00Z'), agora)).toBe(false);
+  });
+});
+
+describe('quem nunca pagou não tem carência (R-F4-14)', () => {
+  // Cadastro: tipo 'pending' e expires_at = created_at.
+  const nunca = (status: string) => ({
+    status, subscription_type: 'pending', expires_at: '2026-09-26T12:00:00Z', cancelled_at: null,
+  });
+
+  it('linha pending com past_due 1 dia depois do cadastro: sem acesso', () => {
+    for (const status of ['past_due', 'active']) {
+      expect(assinaturaAtiva(nunca(status), null, agora)).toBe(false);
+      expect(emCarencia(nunca(status), agora)).toBe(false);
+      expect(limiteDeDashboards(nunca(status), null, agora)).toBe(0);
+    }
+    expect(situacaoAssinatura(nunca('past_due'), null, agora)).toBe('pagamento_atrasado');
+  });
+  it('renovação recusada só vira past_due em linha active ou past_due', () => {
+    const renovacao = 'subscription_renewal_refused';
+    expect(statusAposRecusa(renovacao, { ...nunca('active'), subscription_type: 'personal' })).toBe('past_due');
+    expect(statusAposRecusa(renovacao, { ...nunca('past_due'), subscription_type: 'personal' })).toBe('past_due');
+    for (const status of ['pending_payment', 'cancelled', 'refunded', 'expired']) {
+      expect(statusAposRecusa(renovacao, nunca(status))).toBe('pending_payment');
+    }
+    expect(statusAposRecusa(renovacao, null)).toBe('pending_payment');
+    expect(statusAposRecusa('purchase_refused', { ...nunca('active'), subscription_type: 'personal' })).toBe('pending_payment');
   });
 });
 
