@@ -4,9 +4,10 @@
 // limite diário 'ai_insights'. Datas do período em Brasília; totais paginados.
 import { consumirLimite, exigirAssinaturaAtiva, exigirDonoDoDashboard } from '../_shared/acesso.ts';
 import { usuarioDaRequisicao } from '../_shared/auth.ts';
-import { lancamentosDoPeriodo } from '../_shared/consultas.ts';
+import { despesasDaFolha, lancamentosDoPeriodo } from '../_shared/consultas.ts';
 import { hojeISO, intervaloDoFiltro } from '../_shared/datas.ts';
 import { formatarBRL, percentual, somarReais } from '../_shared/dinheiro.ts';
+import { custoMensalDaFolha, type MembroDaFolha } from '../_shared/folha.ts';
 import { json, lerJson, requisicaoInvalida, servir } from '../_shared/http.ts';
 import { chamarIA } from '../_shared/ia.ts';
 import { semConvertidos, totalDeImpostos } from '../_shared/impostos.ts';
@@ -108,34 +109,31 @@ servir('ai-financial-insights', async (req) => {
   const filtroLancamentos = { userId: usuario.id, dashboardId, inicio, fim };
   let impostosQ = supabase.from('impostos').select('*').eq('user_id', usuario.id).gte('vencimento', inicio).lte('vencimento', fim);
   let metasQ = supabase.from('metas').select('titulo, progresso, status').eq('user_id', usuario.id);
-  let equipeQ = supabase.from('equipe_membros').select('salario, status, periodicidade').eq('user_id', usuario.id);
+  let equipeQ = supabase.from('equipe_membros').select('id, salario, status, periodicidade').eq('user_id', usuario.id);
   if (dashboardId) {
     impostosQ = impostosQ.eq('dashboard_id', dashboardId);
     metasQ = metasQ.eq('dashboard_id', dashboardId);
     equipeQ = equipeQ.eq('dashboard_id', dashboardId);
   }
 
-  const [receitas, despesas, impostosRes, metasRes, equipeRes] = await Promise.all([
+  const [receitas, despesas, impostosRes, metasRes, equipeRes, ligadasAFolha] = await Promise.all([
     lancamentosDoPeriodo<Linha>(supabase, 'receitas', 'id, data, categoria, valor', filtroLancamentos),
     lancamentosDoPeriodo<Linha>(supabase, 'despesas', 'id, data, categoria, valor', filtroLancamentos),
     impostosQ.limit(500),
     metasQ.limit(20),
     equipeQ.limit(200),
+    despesasDaFolha(supabase, usuario.id, dashboardId),
   ]);
   const impostos = semConvertidos((impostosRes.data ?? []) as (Record<string, unknown> & { valor: number; pago: boolean })[]);
   const metas = (metasRes.data ?? []) as { titulo: string; progresso: number }[];
-  const equipe = (equipeRes.data ?? []) as { salario: number; status: string; periodicidade: string }[];
+  const equipe = (equipeRes.data ?? []) as MembroDaFolha[];
 
   const totalRec = somarReais(receitas.map((r) => r.valor));
   const totalDesp = somarReais(despesas.map((d) => d.valor));
   const totalImpPago = totalDeImpostos(impostos.filter((i) => i.pago), totalRec);
   const totalImpPendente = totalDeImpostos(impostos.filter((i) => !i.pago), totalRec);
-  const gastosEquipe = somarReais(
-    equipe.filter((m) => m.status === 'ativo').map((m) => {
-      const salario = Number(m.salario ?? 0);
-      return m.periodicidade === 'semanal' ? salario * 4 : m.periodicidade === 'quinzenal' ? salario * 2 : salario;
-    }),
-  );
+  // Só a folha que ainda não está nas despesas: os salários entram no resultado uma vez.
+  const gastosEquipe = custoMensalDaFolha(equipe, ligadasAFolha).foraDasDespesas;
   // Mesma fórmula de antes (modelo de resultado em revisão: ARQUITETURA-ALVO D-01).
   const lucro = somarReais([totalRec, -totalDesp, -totalImpPago, -gastosEquipe]);
   const margem = percentual(lucro, totalRec);
@@ -178,7 +176,7 @@ servir('ai-financial-insights', async (req) => {
   const contexto =
     `${inicio} a ${fim}: Rec ${formatarBRL(totalRec)}(${receitas.length}), Desp ${formatarBRL(totalDesp)}(${despesas.length}), ` +
     `Imp pagos ${formatarBRL(totalImpPago)}, pend ${formatarBRL(totalImpPendente)}` +
-    `${gastosEquipe > 0 ? `, Equipe ${formatarBRL(gastosEquipe)}` : ''}, ${pessoal ? 'Saldo' : 'Lucro'} ${formatarBRL(lucro)}, ` +
+    `${gastosEquipe > 0 ? `, Equipe fora das despesas ${formatarBRL(gastosEquipe)}` : ''}, ${pessoal ? 'Saldo' : 'Lucro'} ${formatarBRL(lucro)}, ` +
     `Margem ${margem.toFixed(1)}%. CatDesp: ${JSON.stringify(catDesp)}. CatRec: ${JSON.stringify(catRec)}.` +
     (metas.length ? ` Metas: ${metas.map((m) => `${m.titulo}:${m.progresso}%`).join(',')}` : '');
 

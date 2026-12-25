@@ -1,6 +1,7 @@
 // Instruções do assistente financeiro in-app.
 import { formatarDataBR } from '../_shared/datas.ts';
 import { formatarBRL } from '../_shared/dinheiro.ts';
+import { linhaDaFolha } from '../_shared/folha.ts';
 import type { ContextoFinanceiro } from './contexto.ts';
 
 export function montarPrompt(ctx: ContextoFinanceiro, pessoal: boolean, tipoUsuario: string): string {
@@ -23,7 +24,11 @@ DADOS FINANCEIROS DO MÊS ATUAL (${ctx.mes}):
 - Total de ${pessoal ? 'Entradas' : 'Receitas'}: ${formatarBRL(ctx.totalReceitasMes)} (${ctx.numReceitasMes} registros)
 - Total de ${pessoal ? 'Gastos' : 'Despesas'}: ${formatarBRL(ctx.totalDespesasMes)} (${ctx.numDespesasMes} registros)
 - ${pessoal ? 'Saldo' : 'Resultado'}: ${formatarBRL(ctx.lucroMes)}
-${ctx.gastosEquipe > 0 ? `- Folha da equipe (mensal): ${formatarBRL(ctx.gastosEquipe)} (${ctx.membrosEquipe} membros ativos)` : ''}
+${linhaDaFolha({
+  total: ctx.gastosEquipe,
+  foraDasDespesas: ctx.gastosEquipeForaDasDespesas ?? ctx.gastosEquipe,
+  ativos: ctx.membrosEquipe,
+})}
 
 DADOS DO ANO:
 - ${pessoal ? 'Entradas' : 'Receitas'} do ano: ${formatarBRL(ctx.totalReceitasAno)} (${ctx.numReceitasAno} registros)

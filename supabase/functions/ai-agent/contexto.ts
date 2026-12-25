@@ -1,7 +1,8 @@
 // Contexto financeiro enviado ao modelo (cache de 10 min em ai_context_cache).
-import { lancamentosDoPeriodo } from '../_shared/consultas.ts';
+import { despesasDaFolha, lancamentosDoPeriodo } from '../_shared/consultas.ts';
 import { hojeISO, inicioDoMes } from '../_shared/datas.ts';
 import { somarReais } from '../_shared/dinheiro.ts';
+import { custoMensalDaFolha, type MembroDaFolha } from '../_shared/folha.ts';
 import { semConvertidos } from '../_shared/impostos.ts';
 import type { SupabaseClient } from '../_shared/supabase.ts';
 
@@ -29,6 +30,8 @@ export interface ContextoFinanceiro {
   ultimasReceitas: Linha[];
   ultimasDespesas: Linha[];
   gastosEquipe: number;
+  /** A parte sem despesa ligada; ausente em contexto guardado no cache antes dela. */
+  gastosEquipeForaDasDespesas?: number;
   membrosEquipe: number;
 }
 
@@ -45,14 +48,14 @@ async function montarContexto(supabase: SupabaseClient, userId: string, dashboar
   let metas = supabase.from('metas').select('titulo, valor_meta, valor_atual, progresso, prazo, status').eq('user_id', userId);
   // '*': valor_tipo só existe depois da migração 20260927120200 (functions sobem antes dela no Lovable).
   let impostos = supabase.from('impostos').select('*').eq('user_id', userId);
-  let equipe = supabase.from('equipe_membros').select('salario, status, periodicidade').eq('user_id', userId);
+  let equipe = supabase.from('equipe_membros').select('id, salario, status, periodicidade').eq('user_id', userId);
   if (dashboardId) {
     metas = metas.eq('dashboard_id', dashboardId);
     impostos = impostos.eq('dashboard_id', dashboardId);
     equipe = equipe.eq('dashboard_id', dashboardId);
   }
 
-  const [receitasMes, despesasMes, receitasAno, despesasAno, metasRes, impostosRes, onboarding, equipeRes] = await Promise.all([
+  const [receitasMes, despesasMes, receitasAno, despesasAno, metasRes, impostosRes, onboarding, equipeRes, ligadasAFolha] = await Promise.all([
     lancamentosDoPeriodo<Linha>(supabase, 'receitas', 'id, data, descricao, categoria, valor, cliente, forma_pagamento, status', filtroMes),
     lancamentosDoPeriodo<Linha>(supabase, 'despesas', 'id, data, descricao, categoria, valor, fornecedor, forma_pagamento, status', filtroMes),
     lancamentosDoPeriodo<Linha>(supabase, 'receitas', 'id, valor', filtroAno),
@@ -62,18 +65,15 @@ async function montarContexto(supabase: SupabaseClient, userId: string, dashboar
     impostos.order('vencimento', { ascending: true }).limit(200),
     supabase.from('onboarding_data').select('user_type, nome_preferido').eq('user_id', userId).maybeSingle(),
     equipe.limit(200),
+    despesasDaFolha(supabase, userId, dashboardId),
   ]);
 
   const totalReceitasMes = somarReais(receitasMes.map((r) => r.valor));
   const totalDespesasMes = somarReais(despesasMes.map((d) => d.valor));
   const totalReceitasAno = somarReais(receitasAno.map((r) => r.valor));
   const totalDespesasAno = somarReais(despesasAno.map((d) => d.valor));
-  const ativos = ((equipeRes.data ?? []) as Linha[]).filter((m) => m.status === 'ativo');
   // Folha como custo mensal (semanal ×4, quinzenal ×2), como nos painéis (modelo em revisão: D-01).
-  const gastosEquipe = somarReais(ativos.map((m) => {
-    const salario = Number(m.salario ?? 0);
-    return m.periodicidade === 'semanal' ? salario * 4 : m.periodicidade === 'quinzenal' ? salario * 2 : salario;
-  }));
+  const folha = custoMensalDaFolha((equipeRes.data ?? []) as MembroDaFolha[], ligadasAFolha);
 
   return {
     nomePreferido: (onboarding.data?.nome_preferido as string) || '',
@@ -96,8 +96,9 @@ async function montarContexto(supabase: SupabaseClient, userId: string, dashboar
     impostos: semConvertidos((impostosRes.data ?? []) as Linha[]).slice(0, 10),
     ultimasReceitas: receitasMes.slice(0, 5),
     ultimasDespesas: despesasMes.slice(0, 5),
-    gastosEquipe,
-    membrosEquipe: ativos.length,
+    gastosEquipe: folha.total,
+    gastosEquipeForaDasDespesas: folha.foraDasDespesas,
+    membrosEquipe: folha.ativos,
   };
 }
 
