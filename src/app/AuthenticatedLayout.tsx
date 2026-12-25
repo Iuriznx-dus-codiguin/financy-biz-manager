@@ -149,7 +149,8 @@ export const AuthenticatedLayout = () => {
                 onCloseAutoFocus={devolverFocoAoMais}
               />
             </div>
-            {isBlocked && <SubscriptionBanners />}
+            {/* Sem acesso: avisos de bloqueio. Com acesso: renovação próxima, carência e cancelamento agendado. */}
+            <SubscriptionBanners />
             {activeSection === 'agentes-ia' ? (
               <main className="flex flex-1 flex-col overflow-hidden h-[calc(100dvh-4.6rem-3.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4.6rem)] lg:h-screen">
                 {sino}

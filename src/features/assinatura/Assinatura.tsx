@@ -42,7 +42,7 @@ const Assinatura: React.FC = () => {
   const { user } = useAuth();
   const {
     assinatura: subscription, carregando: loading, ativa, plano, nomePlano, situacao, limiteDashboards, limitesPerfis,
-    podeCriarEmpresa, temRecurso,
+    podeCriarEmpresa, temRecurso, emCarencia, cancelamentoAgendado, acessoAte,
   } = useAssinatura();
   const mesesDoPeriodo = PERIODOS.find((p) => p.id === periodo)?.meses ?? 1;
   const textoDoPeriodo = (p: PeriodoPlano | string | null | undefined) =>
@@ -140,14 +140,22 @@ const Assinatura: React.FC = () => {
               
               {subscription.expires_at && (
                 <div className="space-y-2">
-                  <p className="text-sm text-muted-foreground">Próxima Renovação</p>
+                  <p className="text-sm text-muted-foreground">
+                    {cancelamentoAgendado ? `Acesso até` : emCarencia ? 'Vencimento' : 'Próxima Renovação'}
+                  </p>
                   <div className="flex items-center gap-2">
                     <Calendar className="h-5 w-5 text-primary" />
                     <p className="text-lg font-semibold text-foreground">
-                      {format(new Date(subscription.expires_at), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
+                      {format(
+                        cancelamentoAgendado && acessoAte ? acessoAte : new Date(subscription.expires_at),
+                        "dd 'de' MMMM 'de' yyyy",
+                        { locale: ptBR },
+                      )}
                     </p>
                   </div>
-                  <p className="text-xs text-muted-foreground">Renovação automática</p>
+                  <p className="text-xs text-muted-foreground">
+                    {cancelamentoAgendado ? 'Assinatura cancelada' : emCarencia ? 'Renovação ainda não recebida' : 'Renovação automática'}
+                  </p>
                 </div>
               )}
               

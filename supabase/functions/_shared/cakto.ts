@@ -108,6 +108,27 @@ export function isRefundEvent(event: NormalizedCaktoPayload): boolean {
   return /refund|chargeback/.test(event.eventType) || /refund|chargeback/.test(event.status);
 }
 
+export interface EfeitoDoCancelamento {
+  status: 'active' | 'cancelled' | 'refunded';
+  cancelled_at: string;
+  expires_at?: string;
+}
+
+/**
+ * O que um evento de cancelamento grava (D-11): estorno e chargeback cortam na hora; o cancelamento simples mantém
+ * `active` (com `cancelled_at`) até o fim do período pago e encerra se não houver período em aberto.
+ */
+export function efeitoDoCancelamento(
+  evento: NormalizedCaktoPayload,
+  expiraEm: string | null,
+  agora: Date,
+): EfeitoDoCancelamento {
+  const cancelled_at = agora.toISOString();
+  if (isRefundEvent(evento)) return { status: 'refunded', cancelled_at, expires_at: cancelled_at };
+  const pago = !!expiraEm && new Date(expiraEm).getTime() > agora.getTime();
+  return { status: pago ? 'active' : 'cancelled', cancelled_at };
+}
+
 export function categoryFor(event: NormalizedCaktoPayload): Category {
   if (isApprovedEvent(event)) return 'approved';
   if (isCancellationEvent(event)) return 'cancellation';

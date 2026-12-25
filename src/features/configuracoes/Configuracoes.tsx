@@ -88,7 +88,7 @@ const Configuracoes = () => {
   const { user, signOut } = useAuth();
   const {
     assinatura, ativa, desenvolvedor, situacao, nomePlano, diasParaExpirar, limiteDashboards, limitesPerfis,
-    carregando: subscriptionLoading, temRecurso,
+    carregando: subscriptionLoading, temRecurso, emCarencia, cancelamentoAgendado, acessoAte,
   } = useAssinatura();
   const { isAdmin } = useIsAdmin();
   const { formatCurrency } = useCurrency();
@@ -165,6 +165,14 @@ const Configuracoes = () => {
     if (desenvolvedor) return { status: 'Desenvolvedor', variant: 'default', endDate: 'N/A' };
 
     const endDate = formatSubscriptionEnd(assinatura?.expires_at ?? null);
+    // Carência ou cancelamento agendado: a data que importa é a do fim do acesso.
+    if (cancelamentoAgendado || emCarencia) {
+      return {
+        status: `${nomePlano ?? 'Plano ativo'} (${cancelamentoAgendado ? 'cancelada' : 'renovação não recebida'})`,
+        variant: 'secondary',
+        endDate: formatSubscriptionEnd(acessoAte?.toISOString() ?? null),
+      };
+    }
     if (ativa) {
       const restante = diasParaExpirar !== null ? ` (${diasParaExpirar} ${diasParaExpirar === 1 ? 'dia restante' : 'dias restantes'})` : '';
       return { status: `${nomePlano ?? 'Plano ativo'}${restante}`, variant: 'default', endDate };

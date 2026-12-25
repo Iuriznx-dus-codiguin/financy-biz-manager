@@ -8,7 +8,9 @@ import type { Tables } from '@/integrations/supabase/types';
 import { useAuth } from '@/features/auth/useAuth';
 import { logger } from '@/shared/lib/logger';
 import {
+  acessoAte,
   assinaturaAtiva,
+  emCarencia,
   ehDesenvolvedor,
   limiteDeDashboards,
   limitesDePerfis,
@@ -62,6 +64,12 @@ export interface EstadoAssinatura {
   /** Usuário logado sem acesso: só Assinatura, Configurações, Ajuda e Suporte. */
   bloqueada: boolean;
   desenvolvedor: boolean;
+  /** Venceu sem renovação e ainda está nos 3 dias de carência (acesso completo). */
+  emCarencia: boolean;
+  /** Cancelada, com acesso até o fim do período pago. */
+  cancelamentoAgendado: boolean;
+  /** Quando o acesso termina (com a carência, se não houver cancelamento); null = sem data. */
+  acessoAte: Date | null;
   pagamentoPendente: boolean;
   /** Total de perfis/empresas permitidos (-1 = sem limite, 0 = sem assinatura ativa). */
   limiteDashboards: number;
@@ -106,6 +114,9 @@ export function useAssinatura(): EstadoAssinatura {
       ativa,
       bloqueada: !!user && !ativa,
       desenvolvedor,
+      emCarencia: !desenvolvedor && emCarencia(linha, agora),
+      cancelamentoAgendado: !desenvolvedor && ativa && !!linha?.cancelled_at && !!linha.expires_at,
+      acessoAte: desenvolvedor ? null : acessoAte(linha),
       pagamentoPendente: situacao === 'pagamento_pendente',
       limiteDashboards: limiteDeDashboards(linha, assinante, agora),
       limitesPerfis,

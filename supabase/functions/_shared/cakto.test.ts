@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoryFor, identifyPlan, isRefundEvent, normalizePayload, redactPayload, tierFromPlan, valorPago } from './cakto';
+import { categoryFor, efeitoDoCancelamento, identifyPlan, isRefundEvent, normalizePayload, redactPayload, tierFromPlan, valorPago } from './cakto';
 
 const evento = (dados: Record<string, unknown>, event = 'purchase_approved') => normalizePayload({ event, data: dados });
 
@@ -146,5 +146,28 @@ describe('cakto: log sem dados pessoais', () => {
     expect(limpo.data.product.name).toBe('Plus Pessoal - Mensal');
     expect(limpo.data.offer).toEqual({ id: 'gbmkspq', name: 'Plus Mensal' });
     expect(limpo.data.amount).toBe(19.9);
+  });
+});
+
+describe('cakto: efeito do cancelamento (D-11)', () => {
+  const agora = new Date('2026-09-27T12:00:00Z');
+  const futuro = '2026-10-27T12:00:00Z';
+
+  it('estorno e chargeback cortam na hora', () => {
+    for (const nome of ['purchase_refunded', 'chargeback']) {
+      expect(efeitoDoCancelamento(evento({}, nome), futuro, agora)).toEqual({
+        status: 'refunded', cancelled_at: '2026-09-27T12:00:00.000Z', expires_at: '2026-09-27T12:00:00.000Z',
+      });
+    }
+  });
+  it('cancelamento simples com período pago mantém o acesso', () => {
+    expect(efeitoDoCancelamento(evento({}, 'subscription_canceled'), futuro, agora))
+      .toEqual({ status: 'active', cancelled_at: '2026-09-27T12:00:00.000Z' });
+  });
+  it('cancelamento simples sem vencimento ou vencido encerra', () => {
+    for (const expiraEm of [null, '2026-09-26T12:00:00Z', '2026-09-27T12:00:00Z']) {
+      expect(efeitoDoCancelamento(evento({}, 'subscription_canceled'), expiraEm, agora))
+        .toEqual({ status: 'cancelled', cancelled_at: '2026-09-27T12:00:00.000Z' });
+    }
   });
 });

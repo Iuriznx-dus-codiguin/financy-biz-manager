@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assinaturaAtiva, limiteDeDashboards, limitesDePerfis, planoDaAssinatura, podeCriarDashboard, podeCriarPerfil,
+  acessoAte, assinaturaAtiva, emCarencia, limiteDeDashboards, limitesDePerfis, planoDaAssinatura, podeCriarDashboard, podeCriarPerfil,
   recursoLiberado, situacaoAssinatura, temRecurso,
 } from './assinatura';
 import { PLANOS, PLANOS_A_VENDA, planoPorId } from './planos';
@@ -141,5 +141,53 @@ describe('planoDaAssinatura com plan_name antigo', () => {
   it('o nome exato de um plano antigo vence a regra por palavras', () => {
     const linha = { status: 'active', subscription_type: 'personal', expires_at: null, plan_name: 'Plus Pessoal - Mensal' };
     expect(planoDaAssinatura(linha)?.id).toBe('personal_plus_monthly');
+  });
+});
+
+describe('carência e cancelamento agendado (D-11, D-12)', () => {
+  const venceu = (expires_at: string, cancelled_at: string | null = null) =>
+    ativa('pessoal_plus_monthly', { expires_at, cancelled_at });
+  const ha2Dias = '2026-09-25T12:00:00Z';
+  const ha4Dias = '2026-09-23T12:00:00Z';
+
+  it('vencida há 2 dias sem cancelamento: ativa, em carência e com acesso', () => {
+    const linha = venceu(ha2Dias);
+    expect(assinaturaAtiva(linha, null, agora)).toBe(true);
+    expect(emCarencia(linha, agora)).toBe(true);
+    expect(situacaoAssinatura(linha, null, agora)).toBe('ativa');
+    expect(acessoAte(linha)?.toISOString()).toBe('2026-09-28T12:00:00.000Z');
+    expect(limiteDeDashboards(linha, null, agora)).toBe(3);
+    expect(temRecurso('ia_avancada', linha, null, agora)).toBe(true);
+  });
+  it('a carência começa no vencimento e termina 3 dias depois, sem incluir o instante final', () => {
+    expect(emCarencia(venceu('2026-09-27T12:00:00Z'), agora)).toBe(true);
+    expect(emCarencia(venceu('2026-09-27T12:00:01Z'), agora)).toBe(false);
+    expect(assinaturaAtiva(venceu('2026-09-24T12:00:00Z'), null, agora)).toBe(false);
+  });
+  it('vencida há 4 dias: bloqueada e expirada', () => {
+    const linha = venceu(ha4Dias);
+    expect(assinaturaAtiva(linha, null, agora)).toBe(false);
+    expect(emCarencia(linha, agora)).toBe(false);
+    expect(situacaoAssinatura(linha, null, agora)).toBe('expirada');
+  });
+  it('cancelada com vencimento no futuro: ativa, sem carência e acesso até o vencimento', () => {
+    const linha = venceu('2026-10-27T12:00:00Z', '2026-09-20T00:00:00Z');
+    expect(assinaturaAtiva(linha, null, agora)).toBe(true);
+    expect(emCarencia(linha, agora)).toBe(false);
+    expect(situacaoAssinatura(linha, null, agora)).toBe('ativa');
+    expect(acessoAte(linha)?.toISOString()).toBe('2026-10-27T12:00:00.000Z');
+  });
+  it('cancelada e vencida há 1 hora: sem acesso e situação cancelada', () => {
+    const linha = venceu('2026-09-27T11:00:00Z', '2026-09-20T00:00:00Z');
+    expect(assinaturaAtiva(linha, null, agora)).toBe(false);
+    expect(emCarencia(linha, agora)).toBe(false);
+    expect(situacaoAssinatura(linha, null, agora)).toBe('cancelada');
+  });
+  it('sem expiração não há data de fim nem carência', () => {
+    const linha = { status: 'active', subscription_type: 'personal', expires_at: null };
+    expect(acessoAte(linha)).toBeNull();
+    expect(acessoAte(null)).toBeNull();
+    expect(assinaturaAtiva(linha, null, agora)).toBe(true);
+    expect(emCarencia(linha, agora)).toBe(false);
   });
 });

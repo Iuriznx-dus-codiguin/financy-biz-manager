@@ -12,7 +12,7 @@ export async function buscarAssinatura(
   const [assinatura, assinante] = await Promise.all([
     supabase
       .from('user_subscriptions')
-      .select('status, subscription_type, expires_at, plan_id, plan_name, features')
+      .select('status, subscription_type, expires_at, cancelled_at, plan_id, plan_name, features')
       .eq('user_id', userId)
       .maybeSingle(),
     supabase.from('subscribers').select('subscription_tier, subscribed').eq('user_id', userId).maybeSingle(),

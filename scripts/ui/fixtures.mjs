@@ -104,6 +104,7 @@ const PARAMETROS_FISCAIS = [
  * CAPTURAS_REGIME=mei|simples|presumido|nenhum troca o regime do perfil fiscal (padrão: simples, Anexo III) e, quando
  * informado, acrescenta o que aciona os avisos da tela de Impostos.
  * CAPTURAS_PLANO=<plan_id> troca o plano da assinatura (padrão: empresa_pro_monthly, que tem IA avançada).
+ * CAPTURAS_ASSINATURA=carencia|cancelada|renovando muda o vencimento da assinatura (padrão: vence em 25 dias).
  */
 export function criarFixtures(hoje, perfil = 'business') {
   const empresarial = perfil !== 'personal';
@@ -112,6 +113,12 @@ export function criarFixtures(hoje, perfil = 'business') {
   const plano = process.env.CAPTURAS_PLANO || 'empresa_pro_monthly';
   const nomeDoPlano = { pessoal: 'Pessoal', pessoal_plus: 'Pessoal Plus', empresa: 'Empresa', empresa_pro: 'Empresa Pro' }[plano.replace(/_[a-z]+$/, '')] ?? plano;
   const agora = '2026-01-02T12:00:00Z';
+  // Vencida ontem (carência), cancelada com 12 dias pagos pela frente ou a 2 dias de renovar.
+  const situacao = {
+    carencia: { expires_at: dia(hoje, -1) },
+    cancelada: { expires_at: dia(hoje, 12), cancelled_at: agora },
+    renovando: { expires_at: dia(hoje, 2) },
+  }[process.env.CAPTURAS_ASSINATURA];
   const inicio = dia(hoje, -120);
   const mesAnterior = primeiroDoMes(hoje, -1);
   const esteMes = primeiroDoMes(hoje, 0);
@@ -292,7 +299,7 @@ export function criarFixtures(hoje, perfil = 'business') {
       id: 'bbbbbbbb-0000-4000-8000-000000000001', user_id: USUARIO_ID, email: usuario.email, plan_id: plano, plan_name: nomeDoPlano,
       subscription_type: plano.startsWith('pessoal') ? 'personal' : 'business', status: 'active', billing_period: 'monthly', amount: 119.9, currency: 'BRL', features: {}, metadata: {},
       started_at: agora, renewed_at: agora, expires_at: dia(hoje, 25), cancelled_at: null, payment_method: 'credit_card',
-      cakto_customer_id: null, cakto_subscription_id: null, created_at: agora, updated_at: agora,
+      cakto_customer_id: null, cakto_subscription_id: null, created_at: agora, updated_at: agora, ...situacao,
     }],
     subscribers: [],
     perfil_fiscal: empresarial && regime !== 'nenhum' ? [{

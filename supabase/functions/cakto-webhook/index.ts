@@ -9,10 +9,10 @@ import {
   FUNNEL_EVENTS,
   PENDING_PAYMENT_EVENTS,
   categoryFor,
+  efeitoDoCancelamento,
   identifyPlan,
   isApprovedEvent,
   isCancellationEvent,
-  isRefundEvent,
   maskEmail,
   normalizePayload,
   redactPayload,
@@ -341,7 +341,8 @@ async function processSubscriptionStop(supabase: SupabaseClient, event: Normaliz
     return jsonResponse({ success: true, ignored: true, code: 'missing_identifier', message: 'Evento recebido sem identificador de assinatura' });
   }
 
-  const now = new Date().toISOString();
+  const agora = new Date();
+  const now = agora.toISOString();
   const profile = event.email ? await findProfileByEmail(supabase, event.email) : null;
 
   let atual: (AssinaturaAtual & { user_id: string }) | null = null;
@@ -368,11 +369,14 @@ async function processSubscriptionStop(supabase: SupabaseClient, event: Normaliz
     log('warn', 'cakto.cancelamento_de_outra_assinatura', { evento: idsDoEvento, atual: idsAtuais });
   }
 
+  // D-11: o cancelamento simples mantém o acesso até o fim do período pago; estorno e chargeback cortam na hora.
+  // Uma assinatura já estornada não volta a valer com um cancelamento que chegue depois.
+  const efeito = efeitoDoCancelamento(event, atual.status === 'refunded' ? null : atual.expires_at, agora);
+
   const { error } = await supabase
     .from('user_subscriptions')
     .update({
-      status: isRefundEvent(event) ? 'refunded' : 'cancelled',
-      cancelled_at: now,
+      ...efeito,
       updated_at: now,
       metadata: { ...(atual.metadata ?? {}), last_event: event.eventType, status: event.status, transaction_id: event.transactionId, processed_at: now },
     })
@@ -382,12 +386,15 @@ async function processSubscriptionStop(supabase: SupabaseClient, event: Normaliz
     throw new WebhookError(500, 'subscription_cancel_failed', 'Erro ao atualizar assinatura');
   }
 
-  const { error: subscriberError } = await supabase
-    .from('subscribers')
-    .update({ subscribed: false, updated_at: now })
-    .eq('user_id', atual.user_id)
-    .neq('subscription_tier', 'developer');
-  if (subscriberError) log('warn', 'cakto.subscribers_cancelamento_falhou', { codigo: subscriberError.code });
+  // O espelho legado só muda quando o acesso acaba agora (D-11).
+  if (efeito.status !== 'active') {
+    const { error: subscriberError } = await supabase
+      .from('subscribers')
+      .update({ subscribed: false, updated_at: now })
+      .eq('user_id', atual.user_id)
+      .neq('subscription_tier', 'developer');
+    if (subscriberError) log('warn', 'cakto.subscribers_cancelamento_falhou', { codigo: subscriberError.code });
+  }
 
   return jsonResponse({ success: true, message: 'Evento de assinatura atualizado' });
 }

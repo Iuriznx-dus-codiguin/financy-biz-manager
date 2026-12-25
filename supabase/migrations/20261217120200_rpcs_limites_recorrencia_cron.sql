@@ -24,6 +24,10 @@
 --    PRÉ-REQUISITO (nada novo): o segredo do Vault ('cron_secret' ou 'cron_secret_token') tem o MESMO valor do
 --    secret CRON_SECRET_TOKEN das functions. Sem nenhum dos dois, o header vai vazio e a function responde 401.
 -- 6. renew_subscription: mesma assinatura, segurança e privilégios; 'quarterly' soma 3 meses.
+-- 7. Carência e cancelamento agendado (D-11, D-12): a regra de acesso vale até expires_at + 3 dias quando
+--    cancelled_at é nulo, e até expires_at quando há cancelamento (espelho de acessoAte em
+--    _shared/assinatura.ts). Redefine public.tem_assinatura_ativa e public.limite_de_dashboards; o
+--    limite_de_perfis do item 3 já nasce com a mesma condição.
 --
 -- Idempotente. Não apaga nem altera dados.
 --
@@ -38,6 +42,19 @@
 --   -- reaplicar public._gerar_recorrencias_receitas e _despesas de 20260927120200_recorrencias.sql
 --   -- reaplicar o bloco DO dos jobs de 20260927120400_cron_autenticado.sql (só lê 'cron_secret')
 --   -- reaplicar public.renew_subscription de 20250925003707_0416f39b-5427-41a9-b906-0574100183a9.sql
+--   -- reaplicar public.tem_assinatura_ativa e public.limite_de_dashboards (e os COMMENT) de
+--   -- 20260927120100_assinatura_ativa_e_paywall.sql. O corpo antigo de tem_assinatura_ativa:
+--   --   SELECT p_user_id IS NOT NULL
+--   --      AND (public.chamador_privilegiado() OR p_user_id = auth.uid())
+--   --      AND (
+--   --        EXISTS (SELECT 1 FROM public.subscribers s
+--   --                WHERE s.user_id = p_user_id AND s.subscription_tier = 'developer' AND s.subscribed)
+--   --        OR EXISTS (SELECT 1 FROM public.user_subscriptions us
+--   --                   WHERE us.user_id = p_user_id AND us.status = 'active'
+--   --                     AND (us.subscription_type = 'developer'
+--   --                          OR (nullif(us.subscription_type, '') IS NOT NULL
+--   --                              AND (us.expires_at IS NULL OR us.expires_at > now()))))
+--   --      );
 -- =============================================================================
 
 -- 1. Fatura de referência ------------------------------------------------------------------------
@@ -331,7 +348,9 @@ BEGIN
   END IF;
   IF v_assinatura.status <> 'active'
      OR nullif(v_assinatura.subscription_type, '') IS NULL
-     OR (v_assinatura.expires_at IS NOT NULL AND v_assinatura.expires_at <= now()) THEN
+     OR (v_assinatura.expires_at IS NOT NULL
+         AND v_assinatura.expires_at + CASE WHEN v_assinatura.cancelled_at IS NULL THEN interval '3 days'
+                                            ELSE interval '0' END <= now()) THEN
     RETURN 0;
   END IF;
 
@@ -682,3 +701,91 @@ $$;
 -- Privilégios de 20260927120000_seguranca_rpcs.sql (CREATE OR REPLACE já os mantém).
 REVOKE EXECUTE ON FUNCTION public.renew_subscription(uuid, timestamptz, numeric) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.renew_subscription(uuid, timestamptz, numeric) TO service_role;
+
+-- 7. Carência e cancelamento agendado (D-11, D-12) --------------------------------------------------
+
+-- Corpos de 20260927120100_assinatura_ativa_e_paywall.sql com a carência de 3 dias para quem não cancelou.
+CREATE OR REPLACE FUNCTION public.tem_assinatura_ativa(p_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT p_user_id IS NOT NULL
+     AND (public.chamador_privilegiado() OR p_user_id = auth.uid())
+     AND (
+       EXISTS (
+         SELECT 1 FROM public.subscribers s
+         WHERE s.user_id = p_user_id AND s.subscription_tier = 'developer' AND s.subscribed
+       )
+       OR EXISTS (
+         SELECT 1 FROM public.user_subscriptions us
+         WHERE us.user_id = p_user_id
+           AND us.status = 'active'
+           AND (
+             us.subscription_type = 'developer'
+             OR (nullif(us.subscription_type, '') IS NOT NULL AND (us.expires_at IS NULL
+                  OR us.expires_at + CASE WHEN us.cancelled_at IS NULL THEN interval '3 days' ELSE interval '0' END > now()))
+           )
+       )
+     );
+$$;
+
+COMMENT ON FUNCTION public.tem_assinatura_ativa(uuid) IS
+  'Assinatura ativa (mesma regra do front). Usuários só consultam a própria; service_role consulta qualquer uma.';
+
+-- Espelha limiteDeDashboards (_shared/assinatura.ts), com a mesma regra de acesso (-1 = ilimitado).
+CREATE OR REPLACE FUNCTION public.limite_de_dashboards(p_user_id uuid)
+RETURNS integer
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_assinatura record;
+  v_gravado integer;
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.subscribers s
+             WHERE s.user_id = p_user_id AND s.subscription_tier = 'developer' AND s.subscribed) THEN
+    RETURN -1;
+  END IF;
+
+  SELECT * INTO v_assinatura FROM public.user_subscriptions WHERE user_id = p_user_id;
+  IF NOT FOUND THEN
+    RETURN 0;
+  END IF;
+  IF v_assinatura.subscription_type = 'developer' AND v_assinatura.status = 'active' THEN
+    RETURN -1;
+  END IF;
+  IF v_assinatura.status <> 'active'
+     OR nullif(v_assinatura.subscription_type, '') IS NULL
+     OR (v_assinatura.expires_at IS NOT NULL
+         AND v_assinatura.expires_at + CASE WHEN v_assinatura.cancelled_at IS NULL THEN interval '3 days'
+                                            ELSE interval '0' END <= now()) THEN
+    RETURN 0;
+  END IF;
+
+  IF jsonb_typeof(v_assinatura.features -> 'max_dashboards') = 'number' THEN
+    v_gravado := (v_assinatura.features ->> 'max_dashboards')::numeric::integer;
+    IF v_gravado <> 0 THEN
+      RETURN v_gravado;
+    END IF;
+  END IF;
+
+  -- Registros sem features: limites do catálogo (supabase/functions/_shared/planos.ts).
+  RETURN CASE
+    WHEN v_assinatura.plan_id LIKE 'personal_pro_%' OR v_assinatura.plan_name ILIKE 'Pro Pessoal%' THEN 3
+    WHEN v_assinatura.plan_id LIKE 'business_pro_%' OR v_assinatura.plan_name ILIKE 'PRO Empresarial%' THEN 2
+    WHEN v_assinatura.plan_id LIKE 'business_enterprise_%' OR v_assinatura.plan_name ILIKE 'Super Company%' THEN 10
+    ELSE 1
+  END;
+END;
+$$;
+
+-- Privilégios de 20260927120100 (CREATE OR REPLACE já os mantém).
+REVOKE EXECUTE ON FUNCTION public.tem_assinatura_ativa(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.tem_assinatura_ativa(uuid) TO authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.limite_de_dashboards(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.limite_de_dashboards(uuid) TO service_role;

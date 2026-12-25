@@ -3,6 +3,9 @@
 
 import { type LimitesPlano, type Plano, type Recurso, planoPorId, planoPorNomeAproximado, planoPorNomeCompleto } from './planos.ts';
 
+/** Carência depois do vencimento, para quem não cancelou (D-12). */
+export const DIAS_DE_CARENCIA = 3;
+
 /** Colunas de user_subscriptions que decidem o acesso. */
 export interface LinhaAssinatura {
   status: string | null;
@@ -11,6 +14,7 @@ export interface LinhaAssinatura {
   plan_id?: string | null;
   plan_name?: string | null;
   features?: unknown;
+  cancelled_at?: string | null;
 }
 
 /** Colunas de subscribers (legado) que concedem o acesso de desenvolvedor. */
@@ -34,8 +38,19 @@ export function ehDesenvolvedor(linha: LinhaAssinatura | null, assinante?: Linha
 }
 
 /**
- * Assinatura ativa: desenvolvedor, ou status `active` com tipo definido e sem expiração vencida.
- * É exatamente a regra que o front já aplicava para bloquear o acesso (useUserSubscription.isBlocked).
+ * Instante em que o acesso termina: o vencimento mais a carência; com cancelamento agendado, o próprio vencimento
+ * (D-11, D-12). `null` = sem data de expiração.
+ */
+export function acessoAte(linha: LinhaAssinatura | null): Date | null {
+  if (!linha?.expires_at) return null;
+  const fim = new Date(linha.expires_at);
+  if (!linha.cancelled_at) fim.setTime(fim.getTime() + DIAS_DE_CARENCIA * 86_400_000);
+  return fim;
+}
+
+/**
+ * Assinatura ativa: desenvolvedor, ou status `active` com tipo definido e antes de `acessoAte`.
+ * Espelhada em SQL por `public.tem_assinatura_ativa` e pelas funções de limite de perfis.
  */
 export function assinaturaAtiva(
   linha: LinhaAssinatura | null,
@@ -44,8 +59,14 @@ export function assinaturaAtiva(
 ): boolean {
   if (ehDesenvolvedor(linha, assinante)) return true;
   if (!linha || linha.status !== 'active' || !linha.subscription_type) return false;
-  if (!linha.expires_at) return true;
-  return new Date(linha.expires_at).getTime() > agora.getTime();
+  const fim = acessoAte(linha);
+  return fim === null || agora.getTime() < fim.getTime();
+}
+
+/** Vencida, sem cancelamento e ainda dentro da carência: o acesso continua, com aviso. */
+export function emCarencia(linha: LinhaAssinatura | null, agora: Date = new Date()): boolean {
+  if (!linha?.expires_at || linha.cancelled_at || ehDesenvolvedor(linha)) return false;
+  return assinaturaAtiva(linha, null, agora) && agora.getTime() >= new Date(linha.expires_at).getTime();
 }
 
 export function situacaoAssinatura(
@@ -66,6 +87,8 @@ export function situacaoAssinatura(
     case 'refunded':
       return 'cancelada';
     case 'active':
+      // Cancelamento agendado que chegou ao fim: é cancelada, não expirada.
+      return linha.cancelled_at ? 'cancelada' : 'expirada';
     case 'expired':
       return 'expirada';
     default:
