@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  acessoAte, assinaturaAtiva, emCarencia, limiteDeDashboards, limitesDePerfis, planoDaAssinatura, podeCriarDashboard, podeCriarPerfil,
+  acessoAte, assinaturaAtiva, destinatariosDoLembrete, emCarencia, limiteDeDashboards, limitesDePerfis, planoDaAssinatura, podeCriarDashboard, podeCriarPerfil,
   recursoLiberado, situacaoAssinatura, temRecurso,
 } from './assinatura';
 import { PLANOS, PLANOS_A_VENDA, planoPorId } from './planos';
@@ -189,5 +189,32 @@ describe('carência e cancelamento agendado (D-11, D-12)', () => {
     expect(acessoAte(null)).toBeNull();
     expect(assinaturaAtiva(linha, null, agora)).toBe(true);
     expect(emCarencia(linha, agora)).toBe(false);
+  });
+});
+
+describe('destinatários do lembrete diário (D-13)', () => {
+  const perfil = (id: string, telefone: string | null = '5511999990000') => ({ id, telefone });
+  const assinatura = (user_id: string, expires_at: string, extra: Record<string, unknown> = {}) =>
+    ({ user_id, ...ativa('pessoal_monthly', { expires_at, ...extra }) });
+
+  it('só quem tem assinatura ativa (com carência e desenvolvedor) e telefone', () => {
+    const perfis = [
+      perfil('ativo'), perfil('carencia'), perfil('cancelada-no-prazo'), perfil('dev'), perfil('dev-pelo-registro'),
+      perfil('sem-telefone', null), perfil('telefone-vazio', '  '), perfil('sem-assinatura'), perfil('vencido'),
+      perfil('cancelada-vencida'),
+    ];
+    const assinaturas = [
+      assinatura('ativo', '2026-10-27T12:00:00Z'),
+      assinatura('carencia', '2026-09-25T12:00:00Z'),
+      assinatura('cancelada-no-prazo', '2026-10-27T12:00:00Z', { cancelled_at: '2026-09-20T00:00:00Z' }),
+      assinatura('dev-pelo-registro', '2020-01-01T00:00:00Z', { subscription_type: 'developer' }),
+      assinatura('sem-telefone', '2026-10-27T12:00:00Z'),
+      assinatura('telefone-vazio', '2026-10-27T12:00:00Z'),
+      assinatura('vencido', '2026-09-23T12:00:00Z'),
+      assinatura('cancelada-vencida', '2026-09-27T11:00:00Z', { cancelled_at: '2026-09-20T00:00:00Z' }),
+    ];
+    const assinantes = [{ user_id: 'dev', subscription_tier: 'developer', subscribed: true }];
+    expect(destinatariosDoLembrete(perfis, assinaturas, assinantes, agora).map((p) => p.id))
+      .toEqual(['ativo', 'carencia', 'cancelada-no-prazo', 'dev', 'dev-pelo-registro']);
   });
 });

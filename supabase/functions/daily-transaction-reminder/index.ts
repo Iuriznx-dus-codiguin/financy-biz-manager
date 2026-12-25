@@ -1,6 +1,8 @@
 // Lembrete diário (cron 23:00 UTC = 20:00 de Brasília, com x-cron-secret): envia ao n8n quem não
-// registrou nenhuma receita ou despesa hoje. Payload igual ao anterior (contrato com o n8n).
+// registrou nenhuma receita ou despesa hoje, entre os assinantes ativos com telefone (D-13).
+// Payload igual ao anterior (contrato com o n8n).
 // Antes: qualquer pessoa com a chave pública disparava; 2 consultas por usuário; limitado a 1000 perfis.
+import { destinatariosDoLembrete, type LinhaAssinante, type LinhaAssinatura } from '../_shared/assinatura.ts';
 import { exigirChamadorInterno } from '../_shared/auth.ts';
 import { hojeISO } from '../_shared/datas.ts';
 import { json, servir } from '../_shared/http.ts';
@@ -29,19 +31,37 @@ async function quemLancouHoje(supabase: SupabaseClient, tabela: 'receitas' | 'de
   return linhas.map((l) => l.user_id);
 }
 
+/** Só as linhas que podem dar acesso: assinaturas `active` e o registro legado de desenvolvedor. */
+function assinaturasAtivas(supabase: SupabaseClient) {
+  return todasAsLinhas<LinhaAssinatura & { user_id: string }>((de, ate) =>
+    supabase.from('user_subscriptions').select('user_id, status, subscription_type, expires_at, cancelled_at')
+      .eq('status', 'active').order('user_id').range(de, ate)
+  );
+}
+
+function desenvolvedores(supabase: SupabaseClient) {
+  return todasAsLinhas<LinhaAssinante & { user_id: string | null }>((de, ate) =>
+    supabase.from('subscribers').select('user_id, subscription_tier, subscribed')
+      .eq('subscription_tier', 'developer').order('id').range(de, ate)
+  );
+}
+
 servir('daily-transaction-reminder', async (req) => {
   exigirChamadorInterno(req);
   const supabase = clienteServico();
   const hoje = hojeISO();
 
-  const [perfis, comReceita, comDespesa] = await Promise.all([
+  const [todosOsPerfis, assinaturas, assinantes, comReceita, comDespesa] = await Promise.all([
     todasAsLinhas<{ id: string; nome_completo: string | null; email: string; telefone: string | null }>((de, ate) =>
       supabase.from('profiles').select('id, nome_completo, email, telefone').not('email', 'is', null).order('id').range(de, ate)
     ),
+    assinaturasAtivas(supabase),
+    desenvolvedores(supabase),
     quemLancouHoje(supabase, 'receitas', hoje),
     quemLancouHoje(supabase, 'despesas', hoje),
   ]);
 
+  const perfis = destinatariosDoLembrete(todosOsPerfis, assinaturas, assinantes);
   const lancaram = new Set([...comReceita, ...comDespesa]);
   const semLancamento = perfis.filter((p) => !lancaram.has(p.id));
 

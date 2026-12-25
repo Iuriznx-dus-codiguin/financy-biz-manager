@@ -97,6 +97,23 @@ export function situacaoAssinatura(
 }
 
 /**
+ * Quem recebe o lembrete diário (D-13): assinatura ativa (inclusive carência e desenvolvedor) e telefone preenchido.
+ */
+export function destinatariosDoLembrete<P extends { id: string; telefone: string | null }>(
+  perfis: P[],
+  assinaturas: (LinhaAssinatura & { user_id: string })[],
+  assinantes: (LinhaAssinante & { user_id: string | null })[],
+  agora: Date = new Date(),
+): P[] {
+  const linhaDe = new Map(assinaturas.map((a) => [a.user_id, a]));
+  const desenvolvedores = new Set(assinantes.filter((a) => ehDesenvolvedor(null, a)).map((a) => a.user_id));
+  return perfis.filter((perfil) =>
+    !!perfil.telefone?.trim()
+    && (desenvolvedores.has(perfil.id) || assinaturaAtiva(linhaDe.get(perfil.id) ?? null, null, agora))
+  );
+}
+
+/**
  * Plano do catálogo pelo plan_id; registros antigos sem plan_id caem para o plan_name exato (inclusive os nomes dos
  * planos antigos, que recebem os limites do equivalente) e, por fim, para as palavras do plan_name.
  */
