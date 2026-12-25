@@ -59,6 +59,8 @@ export function CategoriasSecao() {
   // Só a contagem da categoria aberta no diálogo vale: fechar ou abrir outra descarta a que ainda vai chegar.
   const contagemDaRemocao = useRef(0);
   const [novaCategoria, setNovaCategoria] = useState(CATEGORIA_VAZIA);
+  // Cobre a gravação e a releitura: um segundo clique criaria a categoria outra vez.
+  const [enviando, setEnviando] = useState(false);
   const { currentDashboard } = useDashboard();
   // A DRE é só empresarial: no pessoal o grupo não aparece nem é gravado.
   const empresarial = currentDashboard?.type === 'business';
@@ -121,9 +123,11 @@ export function CategoriasSecao() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (enviando) return;
     
     const { grupo_dre, ...semGrupo } = novaCategoria;
     const dados = empresarial ? { ...semGrupo, grupo_dre } : semGrupo;
+    setEnviando(true);
     try {
       if (editingCategoria) {
         await atualizarCategoria(editingCategoria.id, dados);
@@ -134,6 +138,8 @@ export function CategoriasSecao() {
       aoMudarDialogo(false);
     } catch (error) {
       console.error('Erro ao salvar categoria:', error);
+    } finally {
+      setEnviando(false);
     }
   };
 
@@ -208,7 +214,8 @@ export function CategoriasSecao() {
           <p className="text-sm text-muted-foreground">Categorias personalizadas de receitas e despesas, com a movimentação deste mês.</p>
         </div>
 
-        <Dialog open={isDialogOpen} onOpenChange={aoMudarDialogo}>
+        {/* Durante o envio o diálogo não fecha (Cancelar, Esc, X ou clique fora). */}
+        <Dialog open={isDialogOpen} onOpenChange={(a) => { if (a || !enviando) aoMudarDialogo(a); }}>
           <DialogTrigger asChild>
             <Button className="h-11 shrink-0 sm:h-10" disabled={bloqueada} data-tutorial="add-categoria-btn">
               <Plus aria-hidden="true" className="mr-2 h-4 w-4" />
@@ -323,12 +330,13 @@ export function CategoriasSecao() {
                   type="button"
                   variant="outline"
                   className="min-h-11 sm:min-h-0"
+                  disabled={enviando}
                   onClick={() => aoMudarDialogo(false)}
                 >
                   Cancelar
                 </Button>
-                <Button type="submit" className="min-h-11 sm:min-h-0">
-                  {editingCategoria ? 'Atualizar' : 'Criar'}
+                <Button type="submit" className="min-h-11 sm:min-h-0" disabled={enviando}>
+                  {enviando ? 'Salvando...' : editingCategoria ? 'Atualizar' : 'Criar'}
                 </Button>
               </div>
             </form>

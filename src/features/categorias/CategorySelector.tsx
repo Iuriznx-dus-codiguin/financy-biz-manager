@@ -36,6 +36,8 @@ export function CategorySelector({ tipo, value, onChange, personalizadas, placeh
   const { categorias, adicionarCategoria } = personalizadas;
   const { currentDashboardType: perfil } = useUserContext();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  // Cobre a gravação e a releitura: um segundo clique criaria a categoria outra vez.
+  const [enviando, setEnviando] = useState(false);
   const [novaCategoria, setNovaCategoria] = useState({
     nome: '',
     cor: '#3B82F6',
@@ -51,7 +53,9 @@ export function CategorySelector({ tipo, value, onChange, personalizadas, placeh
     e.preventDefault();
     // O formulário vive num portal: sem isto o envio subiria até o formulário de fora (o do lançamento).
     e.stopPropagation();
+    if (enviando) return;
 
+    setEnviando(true);
     try {
       await adicionarCategoria({
         ...novaCategoria,
@@ -70,6 +74,8 @@ export function CategorySelector({ tipo, value, onChange, personalizadas, placeh
       onChange(novaCategoria.nome);
     } catch (error) {
       console.error('Erro ao criar categoria:', error);
+    } finally {
+      setEnviando(false);
     }
   };
 
@@ -107,7 +113,8 @@ export function CategorySelector({ tipo, value, onChange, personalizadas, placeh
         </Select>
         
         {/* Botão para criar nova categoria */}
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        {/* Durante o envio o diálogo não fecha (Cancelar, Esc, X ou clique fora). */}
+        <Dialog open={isDialogOpen} onOpenChange={(a) => { if (a || !enviando) setIsDialogOpen(a); }}>
           <DialogTrigger asChild>
             <Button type="button" variant="outline" size="icon" aria-label="Criar categoria" title="Criar categoria" className="h-11 w-11 shrink-0 rounded-xl sm:h-10 sm:w-10">
               <Plus aria-hidden="true" className="h-4 w-4" />
@@ -181,12 +188,13 @@ export function CategorySelector({ tipo, value, onChange, personalizadas, placeh
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={enviando}
                   onClick={() => setIsDialogOpen(false)}
                 >
                   Cancelar
                 </Button>
-                <Button type="submit">
-                  Criar Categoria
+                <Button type="submit" disabled={enviando}>
+                  {enviando ? 'Criando...' : 'Criar Categoria'}
                 </Button>
               </div>
             </form>
