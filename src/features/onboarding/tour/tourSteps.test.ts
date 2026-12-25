@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MENU_POR_MODO, type Modo } from '@/app/rotas';
+import { familiasComRecurso } from '@/features/assinatura/regras';
 import { ANCORAS_DO_TOUR, BUSINESS_ONLY_TOURS, PERSONAL_ONLY_TOURS, getTourSteps, type TourId, type TourStep } from './tourSteps';
 
 const MODOS: Modo[] = ['personal', 'business'];
@@ -119,6 +120,20 @@ describe('textos do tour', () => {
       expect(s.title.split(/\s+/).filter((p) => /[\p{L}\d]/u.test(p)).length, s.title).toBeLessThanOrEqual(5);
       expect(s.content.split(/[.!?](?=\s|$)/).filter((f) => f.trim()).length, s.content).toBeLessThanOrEqual(2);
     }
+  });
+
+  it('nome de plano vem do catálogo, nunca escrito à mão', () => {
+    const pacote = getTourSteps('dre', false, { modo: 'business' }).find((s) => s.id === 'dre-pacote')!;
+    expect(pacote.content).toContain(familiasComRecurso('exportacao_contador').join(' e '));
+    const fonte = readFileSync('src/features/onboarding/tour/tourSteps.ts', 'utf8');
+    for (const familia of new Set([...familiasComRecurso('ia_avancada'), ...familiasComRecurso('exportacao_contador')])) {
+      expect(fonte).not.toContain(familia);
+    }
+  });
+
+  it('o "?" tem área de toque de 44 px no celular', () => {
+    const fonte = readFileSync('src/features/onboarding/tour/SectionTourTrigger.tsx', 'utf8');
+    expect(fonte).toContain('h-11 w-11');
   });
 
   it('aviso de upgrade nomeia os planos do catálogo', () => {

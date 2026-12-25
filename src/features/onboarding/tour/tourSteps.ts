@@ -215,7 +215,7 @@ const secoes: Record<Exclude<SecaoId, 'dashboard'>, TourStep[]> = {
   dre: [
     passo('dre-comparar', 'dre-comparar', 'Compare os meses', 'Veja só o mês ou lado a lado com os anteriores.'),
     passo('dre-tabela', 'dre-tabela', 'Resultado por competência', 'Abra uma linha para ver os lançamentos que a formam, incluindo os pendentes.', 'top'),
-    passo('dre-pacote', 'dre-pacote', 'Pacote do contador', 'Reúne os dados do mês para o seu contador, no plano Empresa Pro.'),
+    passo('dre-pacote', 'dre-pacote', 'Pacote do contador', `Reúne os dados do mês para o seu contador. Disponível em: ${planosComRecurso('exportacao_contador').join(' e ')}.`),
   ],
   impostos: [
     passo('impostos-perfil', 'impostos-perfil', 'Perfil fiscal', 'Informe o regime da empresa para ver as ferramentas certas.'),
