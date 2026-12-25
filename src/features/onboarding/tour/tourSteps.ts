@@ -125,7 +125,7 @@ function tourGeral(mobile: boolean, modo: Modo): TourStep[] {
   // O seletor só existe no Início: sem alvo, para o passo valer em qualquer página.
   const perfil = passo(
     `${p}-perfil`, null, '🔀 Seletor de perfil',
-    'No topo do Início você troca entre perfis pessoais e empresas. O menu acompanha o perfil escolhido.',
+    'No topo do Início você troca de perfil. O menu acompanha o perfil escolhido.',
   );
   const lancar: TourStep[] = mobile
     ? []

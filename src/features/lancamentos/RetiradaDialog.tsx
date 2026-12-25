@@ -39,7 +39,7 @@ export function RetiradaDialog({ aberto, aoFechar }: RetiradaDialogProps) {
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Retirada do sócio</DialogTitle>
-          <DialogDescription>Cria a despesa na empresa e a entrada no perfil pessoal. Excluir uma apaga a outra.</DialogDescription>
+          <DialogDescription>Cria a despesa na empresa e, se você escolher um perfil pessoal, a entrada nele. Excluir uma apaga a outra.</DialogDescription>
         </DialogHeader>
         {/* Só existe com o diálogo aberto, então sempre começa "limpo". */}
         <Formulario aoFechar={aoFechar} registrar={registrar} />

@@ -101,7 +101,7 @@ const PERGUNTAS: Record<Modo, Pergunta[]> = {
       pergunta: 'Como funcionam a Folha e a retirada do sócio?',
       resposta: 'Em Cadastros, a Folha reúne as pessoas pagas pela empresa e cria a conta a pagar recorrente de cada uma. '
         + 'A retirada do sócio é registrada em Lançamentos, no botão "Retirada do sócio": '
-        + 'cria a despesa na empresa e a entrada no perfil pessoal.',
+        + 'cria a despesa na empresa e, se você escolher um perfil pessoal de destino, a entrada nele.',
     },
     {
       pergunta: 'Os valores de impostos são os que vou pagar?',

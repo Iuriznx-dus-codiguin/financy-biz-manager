@@ -50,6 +50,15 @@ describe('tour geral', () => {
     expect(barra('business')).toContain('Fluxo de caixa');
   });
 
+  it('o passo de perfil não promete empresas, que os planos pessoais não têm', () => {
+    for (const modo of MODOS) {
+      for (const mobile of [false, true]) {
+        const perfil = geral(mobile, modo).find((s) => s.id.endsWith('-perfil'))!;
+        expect(perfil.content).not.toMatch(/empresa/i);
+      }
+    }
+  });
+
   it('usa o nome do menu de cada modo', () => {
     const titulo = (modo: Modo, id: string) => geral(false, modo).find((s) => s.id === id)?.title;
     expect(titulo('personal', 'g-metas')).toContain('Objetivos');
