@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
+import { useContatos } from '@/features/cadastros/useContatos';
 import { useContas } from '@/features/contas/useContas';
 import { ehCartao } from '@/features/contas/tipos';
 import { CategorySelector } from '@/features/categorias/CategorySelector';
@@ -23,6 +24,7 @@ import { formatarData, hojeISO } from '@/shared/lib/datas';
 import { formatarBRL, formatarNumeroBR, interpretarValor } from '@/shared/lib/dinheiro';
 import { getLabel } from '@/shared/lib/nomenclature';
 import { ROTULOS_RECORRENCIA, TIPOS_RECORRENCIA, ehTipoRecorrencia, recorrenciaDoLancamento } from '@/shared/lib/recorrencia';
+import { SeletorDeContato } from './SeletorDeContato';
 import { useSalvarLancamento } from './useLancamentos';
 
 const CAMPO = 'h-11 sm:h-10';
@@ -71,6 +73,7 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
   const id = inicial?.id;
   const editando = id !== undefined;
   const empresarial = perfil === 'business';
+  const contatosQ = useContatos(empresarial);
   const contas = useMemo(() => contasQ.data ?? [], [contasQ.data]);
   const principalId = contas.find((c) => c.principal)?.id ?? '';
 
@@ -85,7 +88,7 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
   const [recorrencia, setRecorrencia] = useState(inicial?.recorrente && inicial.tipoRecorrencia ? inicial.tipoRecorrencia : SEM_RECORRENCIA);
   const [statusRecorrencia, setStatusRecorrencia] = useState<'paga' | 'pendente'>(inicial?.statusRecorrencia ?? 'pendente');
   const [competencia, setCompetencia] = useState(inicial?.competencia?.slice(0, 7) ?? '');
-  const [contraparte, setContraparte] = useState(inicial?.contraparte ?? '');
+  const [contraparte, setContraparte] = useState({ nome: inicial?.contraparte ?? '', contatoId: inicial?.contatoId ?? null });
   const [forma, setForma] = useState<string | null>(inicial?.formaPagamento ?? null);
   const [maisOpcoes, setMaisOpcoes] = useState(!!inicial?.parcelas && inicial.parcelas > 1);
   const [erro, setErro] = useState<string | null>(null);
@@ -119,6 +122,8 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
   const trocarTipo = (novo: string) => {
     setTipo(novo as 'receita' | 'despesa');
     setCategoria('');
+    // O contato escolhido era do outro tipo; o nome fica, e o banco liga por ele.
+    setContraparte((c) => ({ ...c, contatoId: null }));
   };
 
   const enviar = async (e: FormEvent) => {
@@ -158,7 +163,9 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
       // No cartão a escolha some da tela e vale "paga" (o estado guarda a escolha para outra conta).
       status: statusNaConta(conta, status),
       contaId: contaId || null,
-      contraparte: empresarial ? (contraparte.trim() || null) : (inicial?.contraparte ?? null),
+      contraparte: empresarial ? (contraparte.nome.trim() || null) : (inicial?.contraparte ?? null),
+      // Só vai com o cadastro disponível: sem a migração, a coluna contato_id não existe.
+      ...(empresarial && contatosQ.data && !contatosQ.indisponivel ? { contatoId: contraparte.contatoId } : {}),
       formaPagamento: formaEfetiva,
       recorrente,
       tipoRecorrencia: recorrente ? recorrencia : null,
@@ -307,7 +314,7 @@ function Formulario({ inicial, aoConcluir }: { inicial?: LancamentoFormProps['in
               </div>
               <div className="space-y-2">
                 <Label htmlFor="lanc-contraparte">{receita ? 'Cliente' : 'Fornecedor'}</Label>
-                <Input id="lanc-contraparte" className={CAMPO} maxLength={120} value={contraparte} onChange={(e) => setContraparte(e.target.value)} />
+                <SeletorDeContato id="lanc-contraparte" tipo={tipo} valor={contraparte} aoMudar={setContraparte} />
               </div>
             </>
           )}

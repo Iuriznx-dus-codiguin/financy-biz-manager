@@ -1,7 +1,7 @@
 // Lançamentos: entradas e gastos na mesma lista, com filtros (estado na URL), resumo, parcelas e "marcar como pago".
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Repeat, TrendingDown, TrendingUp } from 'lucide-react';
+import { HandCoins, Plus, Repeat, TrendingDown, TrendingUp } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/features/auth/useAuth';
+import { useFocoDeVolta } from '@/features/cadastros/useFocoDeVolta';
 import { useCategoriasPersonalizadas } from '@/features/categorias/useCategoriasPersonalizadas';
 import { ValorComSinal } from '@/features/contas/ValorComSinal';
 import { ehCartao } from '@/features/contas/tipos';
@@ -33,6 +34,7 @@ import { FiltrosLancamentos, type OpcaoCategoria } from './FiltrosLancamentos';
 import { LancamentoForm, type LancamentoFormProps } from './LancamentoForm';
 import { LancamentoItem } from './LancamentoItem';
 import { MarcarComoPagoDialog } from './MarcarComoPagoDialog';
+import { RetiradaDialog } from './RetiradaDialog';
 import { agruparPorDia, filtrarLancamentos, filtroDaUrl, resumoDoFiltro, urlDoFiltro, type FiltroLancamentos } from './filtro';
 import { COLUNAS_MODELO, lancamentosDaPlanilha, linhasParaExportar } from './planilha';
 import { useExcluirLancamento, useLancamentos, useMarcarComoPendente } from './useLancamentos';
@@ -63,6 +65,9 @@ export default function LancamentosPage() {
   const [paraPagar, setParaPagar] = useState<Lancamento | null>(null);
   const [paraExcluir, setParaExcluir] = useState<Lancamento | null>(null);
   const [recorrenciasAbertas, setRecorrenciasAbertas] = useState(false);
+  const [retiradaAberta, setRetiradaAberta] = useState(false);
+  const focoDaRetirada = useFocoDeVolta();
+  const empresarial = perfil === 'business';
 
   const contas = useMemo(() => contasQ.data ?? [], [contasQ.data]);
   const principalId = contas.find((c) => c.principal)?.id ?? null;
@@ -73,7 +78,9 @@ export default function LancamentosPage() {
     () => filtrarLancamentos(lancQ.data ?? [], filtro, hoje, principalId),
     [lancQ.data, filtro, hoje, principalId],
   );
-  const grupos = useMemo(() => agruparPorDia(visiveis), [visiveis]);
+  // A receber e a pagar: do mais antigo ao mais novo, com os vencidos primeiro.
+  const ordem = filtro.situacao === 'pendente' || filtro.situacao === 'vencida' ? 'asc' : 'desc';
+  const grupos = useMemo(() => agruparPorDia(visiveis, ordem), [visiveis, ordem]);
   const resumo = useMemo(() => resumoDoFiltro(visiveis, filtro.inicio, filtro.fim, hoje), [visiveis, filtro.inicio, filtro.fim, hoje]);
 
   const rotuloReceita = getLabel('receita', perfil);
@@ -111,7 +118,7 @@ export default function LancamentosPage() {
   const confirmarExclusao = (inteira: boolean) => {
     const l = paraExcluir;
     if (!l) return;
-    excluir.mutate({ tipo: l.tipo, id: l.id, grupo: inteira ? l.parcela?.grupo : null }, {
+    excluir.mutate({ tipo: l.tipo, id: l.id, grupo: inteira ? l.parcela?.grupo : null, vinculo: l.vinculoId }, {
       onSuccess: () => toast({ title: inteira ? 'Compra excluída' : 'Lançamento excluído', description: l.descricao }),
       onError: (e) => toast({ title: 'Não foi possível excluir', description: e.message, variant: 'destructive' }),
       onSettled: () => setParaExcluir(null),
@@ -198,6 +205,11 @@ export default function LancamentosPage() {
               onImport={importar}
             />
           </div>
+          {empresarial && (
+            <Button variant="outline" className={BOTAO} onClick={(e) => { focoDaRetirada.guardar(e.currentTarget); setRetiradaAberta(true); }}>
+              <HandCoins aria-hidden="true" className="mr-2 h-4 w-4" />Retirada do sócio
+            </Button>
+          )}
           <Button variant="outline" className={BOTAO} onClick={() => setRecorrenciasAbertas(true)}>
             <Repeat aria-hidden="true" className="mr-2 h-4 w-4" />Recorrências
           </Button>
@@ -212,6 +224,7 @@ export default function LancamentosPage() {
           categorias={opcoesCategoria}
           rotuloReceitas={getLabel('receitas', perfil)}
           rotuloDespesas={getLabel('despesas', perfil)}
+          comAtalhos={empresarial}
         />
       </div>
 
@@ -302,6 +315,7 @@ export default function LancamentosPage() {
       {formulario && (
         <LancamentoForm key={formulario.chave} aberto aoFechar={() => setFormulario(null)} inicial={formulario.inicial} />
       )}
+      <RetiradaDialog aberto={retiradaAberta} aoFechar={() => { setRetiradaAberta(false); focoDaRetirada.voltar(); }} />
       <MarcarComoPagoDialog lancamento={paraPagar} contas={contas} onFechar={() => setParaPagar(null)} />
 
       <Dialog open={recorrenciasAbertas} onOpenChange={setRecorrenciasAbertas}>
@@ -319,7 +333,9 @@ export default function LancamentosPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir {paraExcluir?.descricao}?</AlertDialogTitle>
             <AlertDialogDescription>
-              {paraExcluir?.parcela
+              {paraExcluir?.vinculoId
+                ? 'A entrada ligada no outro perfil também será excluída.'
+                : paraExcluir?.parcela
                 ? `Esta é a parcela ${paraExcluir.parcela.numero} de ${paraExcluir.parcela.total}. Excluir só esta ou a compra toda? Não pode ser desfeito.`
                 : 'A exclusão não pode ser desfeita.'}
             </AlertDialogDescription>

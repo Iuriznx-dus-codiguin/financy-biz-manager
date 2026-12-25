@@ -59,8 +59,8 @@ export interface GrupoDoDia {
   saldoDoDia: number;
 }
 
-/** Agrupa por data (mais recente primeiro); dentro do dia mantém a ordem recebida. */
-export function agruparPorDia(ls: Lancamento[]): GrupoDoDia[] {
+/** Agrupa por data (mais recente primeiro, ou o contrário com 'asc'); dentro do dia mantém a ordem recebida. */
+export function agruparPorDia(ls: Lancamento[], ordem: 'desc' | 'asc' = 'desc'): GrupoDoDia[] {
   const grupos = new Map<string, GrupoDoDia>();
   for (const l of ls) {
     const grupo = grupos.get(l.data) ?? { data: l.data, itens: [], saldoDoDia: 0 };
@@ -68,7 +68,8 @@ export function agruparPorDia(ls: Lancamento[]): GrupoDoDia[] {
     grupo.saldoDoDia += (l.tipo === 'receita' ? 1 : -1) * paraCentavos(l.valor);
     grupos.set(l.data, grupo);
   }
-  return [...grupos.values()].sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
+  const sentido = ordem === 'asc' ? -1 : 1;
+  return [...grupos.values()].sort((a, b) => (a.data < b.data ? sentido : a.data > b.data ? -sentido : 0));
 }
 
 export interface ResumoDoFiltro {

@@ -210,6 +210,16 @@ export function criarFixtures(hoje, perfil = 'business') {
       despesa({ descricao: 'Reposição de etiquetas', valor: 92, data: dia(hoje, 9), status: 'pendente', conta_id: CONTA.principal, categoria: 'mercadorias-insumos', fornecedor: 'Papelaria Central' }),
     );
   }
+  // Retirada do sócio: a despesa na empresa e a entrada ligada no perfil pessoal (um par por tipo). Cada perfil
+  // só enxerga o seu lado (o filtro das capturas é por dashboard_id).
+  if (empresarial) {
+    [['pro-labore', 'Pró-labore', 'Pró-labore de', 4500, -2], ['distribuicao-lucros', 'Distribuição de lucros', 'Lucros de', 1500, -10]]
+      .forEach(([categoria, titulo, entrada, valor, quando], i) => {
+        const vinculo_id = `77777777-0000-4000-8000-00000000000${i + 1}`;
+        despesas.push(despesa({ descricao: `${titulo} — Ana Exemplo`, valor, data: dia(hoje, quando), conta_id: CONTA.principal, categoria, fornecedor: 'Ana Exemplo', vinculo_id }));
+        receitas.push(receita({ descricao: `${entrada} Ateliê Exemplo`, valor, data: dia(hoje, quando), categoria: 'pro-labore-lucros', dashboard_id: PERFIL_PESSOAL, vinculo_id }));
+      });
+  }
   const membro = (n, nome, tipo, salario, periodicidade, dia_pagamento, status = 'ativo') => ({
     id: `e0000000-0000-4000-8000-00000000000${n}`, user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome, email: '',
     cargo: tipo === 'pro_labore' ? 'Sócio (pró-labore)' : 'Funcionário', tipo, salario, periodicidade, dia_pagamento, status,
@@ -301,6 +311,6 @@ export function criarFixtures(hoje, perfil = 'business') {
     contas_financeiras, transferencias, transacoes_externas, receitas, despesas, categorias_personalizadas, orcamentos,
   };
 
-  const rpcs = { ensure_user_has_subscription: null, processar_transacoes_recorrentes_usuario: null, pagar_fatura: 'dddddddd-0000-4000-8000-000000000001', registrar_aporte: '0a000000-0000-4000-8000-000000000099' };
+  const rpcs = { ensure_user_has_subscription: null, processar_transacoes_recorrentes_usuario: null, pagar_fatura: 'dddddddd-0000-4000-8000-000000000001', registrar_aporte: '0a000000-0000-4000-8000-000000000099', registrar_retirada: '77777777-0000-4000-8000-000000000009', excluir_retirada: 2 };
   return { tabelas, rpcs };
 }

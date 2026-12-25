@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { TODO_PERIODO } from '@/features/financeiro/modelo';
 import { fimDoMes, hojeISO, somarMeses } from '@/shared/lib/datas';
 import type { ContaFinanceira } from '@/shared/lib/tabelasNovas';
 import type { FiltroLancamentos } from './filtro';
@@ -21,9 +22,13 @@ interface Props {
   categorias: OpcaoCategoria[];
   rotuloReceitas: string;
   rotuloDespesas: string;
+  /** Atalhos "A receber" e "A pagar" (empresarial). */
+  comAtalhos?: boolean;
 }
 
-export function FiltrosLancamentos({ filtro, aoMudar, contas, categorias, rotuloReceitas, rotuloDespesas }: Props) {
+const ATALHOS = [['receita', 'A receber'], ['despesa', 'A pagar']] as const;
+
+export function FiltrosLancamentos({ filtro, aoMudar, contas, categorias, rotuloReceitas, rotuloDespesas, comAtalhos }: Props) {
   // O texto da busca sobe para a URL com um pequeno atraso, para não regravar a cada tecla.
   const [busca, setBusca] = useState(filtro.busca ?? '');
   useEffect(() => { setBusca(filtro.busca ?? ''); }, [filtro.busca]);
@@ -46,6 +51,21 @@ export function FiltrosLancamentos({ filtro, aoMudar, contas, categorias, rotulo
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" role="search" aria-label="Filtros de lançamentos">
+      {comAtalhos && (
+        <div role="group" aria-label="Atalhos" className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2 sm:col-span-2 sm:flex lg:col-span-3">
+          {ATALHOS.map(([tipo, rotulo]) => {
+            const ativo = !!filtro.todoPeriodo && filtro.tipo === tipo && filtro.situacao === 'pendente';
+            return (
+              <Button key={tipo} type="button" variant={ativo ? 'default' : 'outline'} aria-pressed={ativo} className={CAMPO}
+                // Começa sem os outros filtros, para nenhuma conta ficar escondida.
+                onClick={() => aoMudar({ ...TODO_PERIODO, todoPeriodo: true, tipo, situacao: 'pendente' })}>
+                {rotulo}
+              </Button>
+            );
+          })}
+        </div>
+      )}
+
       {filtro.todoPeriodo ? (
         // Aberto por um alerta ou pelo "Ver todas" do Início: sem limite de mês, com volta para o mês atual.
         <div role="group" aria-labelledby="filtro-periodo" className="space-y-2">

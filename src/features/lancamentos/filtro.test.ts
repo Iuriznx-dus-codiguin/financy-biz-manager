@@ -232,3 +232,15 @@ describe('situação "vencem em 3 dias"', () => {
     expect(alerta.quantidade).toBe(2);
   });
 });
+
+describe('agruparPorDia: ordem', () => {
+  const lista = ['2026-12-10', '2026-12-05', '2026-12-20'].map((data, i) => lanc({ id: i + 1, data }));
+
+  it('crescente (pendentes e vencidas): o mais antigo primeiro', () => {
+    expect(agruparPorDia(lista, 'asc').map((g) => g.data)).toEqual(['2026-12-05', '2026-12-10', '2026-12-20']);
+  });
+
+  it('o padrão continua decrescente', () => {
+    expect(agruparPorDia(lista).map((g) => g.data)).toEqual(['2026-12-20', '2026-12-10', '2026-12-05']);
+  });
+});

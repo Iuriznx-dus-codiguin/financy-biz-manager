@@ -1,5 +1,5 @@
 // Uma linha da lista de lançamentos: valor com sinal (texto + ícone), selos de situação e ações.
-import { Check, Clock, MessageCircle, MoreVertical, TrendingDown, TrendingUp, Undo2 } from 'lucide-react';
+import { Check, Clock, HandCoins, MessageCircle, MoreVertical, TrendingDown, TrendingUp, Undo2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -64,6 +64,9 @@ export function LancamentoItem({
         )}
         {l.origem === 'whatsapp' && (
           <Badge variant="outline" className={SELO}><MessageCircle aria-hidden="true" className="h-3 w-3" />via WhatsApp</Badge>
+        )}
+        {l.vinculoId && (
+          <Badge variant="outline" className={SELO}><HandCoins aria-hidden="true" className="h-3 w-3" />Retirada</Badge>
         )}
         {l.parcela && (
           <Badge variant="outline" className={cn(SELO, 'tabular-nums')}>

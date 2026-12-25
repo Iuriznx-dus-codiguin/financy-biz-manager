@@ -10,12 +10,13 @@ import { deLinhaContato, type Contato } from './modelo';
 
 type Linha = Record<string, unknown>;
 
-export function useContatos(): UseQueryResult<Contato[]> & { indisponivel: boolean } {
+/** Com `ativo` falso nada é lido (o perfil pessoal não usa contatos). */
+export function useContatos(ativo = true): UseQueryResult<Contato[]> & { indisponivel: boolean } {
   const { currentDashboard } = useDashboard();
   const dashboardId = currentDashboard?.id;
   return useConsultaOpcional<Contato[]>({
     queryKey: ['contatos', dashboardId],
-    enabled: !!dashboardId,
+    enabled: ativo && !!dashboardId,
     vazio: [],
     ler: async () => {
       try {

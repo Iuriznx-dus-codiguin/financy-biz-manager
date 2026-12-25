@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { argsDaRetirada, validarRetirada, type FormRetirada } from './retirada';
+
+const form: FormRetirada = {
+  tipo: 'pro_labore', valor: '1.234,56', data: '2026-12-24', contaEmpresaId: 'c1', perfilPessoalId: 'p1', socio: ' Ana ',
+};
+
+describe('validarRetirada', () => {
+  it('recusa valor zero e data vazia', () => {
+    expect(Object.keys(validarRetirada({ ...form, valor: '0', data: '' })).sort()).toEqual(['data', 'valor']);
+  });
+
+  it('recusa valor que não é número e data que não existe', () => {
+    expect(validarRetirada({ ...form, valor: 'abc' }).valor).toBeTruthy();
+    expect(validarRetirada({ ...form, data: '2026-02-30' }).data).toBeTruthy();
+  });
+
+  it('aceita "1.234,56" com data', () => {
+    expect(validarRetirada(form)).toEqual({});
+  });
+});
+
+describe('argsDaRetirada', () => {
+  it('converte o valor, apara o nome e não escolhe conta pessoal', () => {
+    expect(argsDaRetirada(form, 'emp')).toEqual({
+      p_empresa_id: 'emp', p_tipo: 'pro_labore', p_valor: 1234.56, p_data: '2026-12-24',
+      p_perfil_pessoal_id: 'p1', p_socio: 'Ana', p_conta_empresa_id: 'c1', p_conta_pessoal_id: null,
+    });
+  });
+
+  it('"Não lançar no pessoal" manda o perfil nulo; nome em branco também', () => {
+    expect(argsDaRetirada({ ...form, tipo: 'distribuicao_lucros', perfilPessoalId: null, socio: '  ' }, 'emp'))
+      .toMatchObject({ p_tipo: 'distribuicao_lucros', p_perfil_pessoal_id: null, p_socio: null });
+  });
+});

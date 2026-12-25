@@ -126,7 +126,7 @@ export function paraFormulario(l: Lancamento): Partial<NovoLancamento> & { id: n
   return {
     id: l.id, tipo: l.tipo, descricao: l.descricao, valor: l.valor, categoria: l.categoria,
     categoriaPersonalizada: l.categoriaPersonalizada, data: l.data, competencia: l.competencia, status: l.status,
-    contaId: l.contaId, contraparte: l.contraparte, formaPagamento: l.formaPagamento, recorrente: l.recorrente,
+    contaId: l.contaId, contraparte: l.contraparte, contatoId: l.contatoId, formaPagamento: l.formaPagamento, recorrente: l.recorrente,
     tipoRecorrencia: l.tipoRecorrencia, statusRecorrencia: l.statusRecorrencia,
   };
 }
