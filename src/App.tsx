@@ -19,10 +19,8 @@ const ContasPage = carregarPagina(() => import("@/features/contas/ContasPage"));
 const OrcamentoPage = carregarPagina(() => import("@/features/orcamento/OrcamentoPage"));
 const CategoriasPage = carregarPagina(() => import("@/features/categorias/CategoriasPage"));
 const ImpostosPage = carregarPagina(() => import("@/features/impostos/ImpostosPage"));
-const EquipePage = carregarPagina(() => import("@/features/equipe/EquipePage"));
 const MetasPage = carregarPagina(() => import("@/features/metas/MetasPage"));
 const RelatoriosPage = carregarPagina(() => import("@/features/relatorios/RelatoriosPage"));
-const FechamentoPage = carregarPagina(() => import("@/features/fechamento/FechamentoPage"));
 const FluxoDeCaixaPage = carregarPagina(() => import("@/features/fluxo/FluxoDeCaixaPage"));
 const DrePage = carregarPagina(() => import("@/features/dre/DrePage"));
 const CadastrosPage = carregarPagina(() => import("@/features/cadastros/CadastrosPage"));
@@ -71,13 +69,14 @@ const App = () => (
               <Route path="/orcamento" element={<OrcamentoPage />} />
               <Route path="/categorias" element={<CategoriasPage />} />
               <Route path="/impostos" element={<ImpostosPage />} />
-              <Route path="/equipe" element={<EquipePage />} />
               <Route path="/metas" element={<MetasPage />} />
               <Route path="/relatorios" element={<RelatoriosPage />} />
-              <Route path="/fechamento" element={<FechamentoPage />} />
               <Route path="/fluxo-caixa" element={<FluxoDeCaixaPage />} />
               <Route path="/dre" element={<DrePage />} />
               <Route path="/cadastros" element={<CadastrosPage />} />
+              {/* Equipe virou a folha em Cadastros e o Fechamento de Caixa virou o Fluxo de caixa. */}
+              <Route path="/equipe" element={<Navigate to="/cadastros?aba=folha" replace />} />
+              <Route path="/fechamento" element={<Navigate to="/fluxo-caixa" replace />} />
               <Route path="/agentes-ia" element={<AgentesIAPage />} />
               <Route path="/assinatura" element={<AssinaturaPage />} />
               <Route path="/configuracoes" element={<ConfiguracoesPage />} />

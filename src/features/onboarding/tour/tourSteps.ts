@@ -1,3 +1,5 @@
+import { MENU_CONTA, MENU_POR_MODO, type Modo } from '@/app/rotas';
+
 export type TourPosition = 'top' | 'bottom' | 'left' | 'right' | 'center';
 
 export interface TourStep {
@@ -7,6 +9,8 @@ export interface TourStep {
   content: string;
   position: TourPosition;
   badge?: string;
+  /** Item do menu de que o passo fala, quando o alvo não é o próprio item (ver doModo). */
+  secao?: string;
 }
 
 export type TourId =
@@ -146,7 +150,7 @@ const generalMobile: TourStep[] = [
     target: '[data-tutorial="mobile-menu-trigger"]',
     title: '☰ Menu principal',
     content:
-      'Toque aqui, ou em "Mais" na barra inferior, para abrir o menu completo. Lá estão Contas e cartões, Metas, Relatórios, Assistente, Assinatura, Configurações, Ajuda e Suporte.',
+      'Toque aqui, ou em "Mais" na barra inferior, para abrir o menu completo. Lá estão Contas e cartões, Assistente, Assinatura, Configurações, Ajuda e Suporte.',
     position: 'bottom',
   },
   {
@@ -184,6 +188,7 @@ const generalMobile: TourStep[] = [
   {
     id: 'gm-metas-info',
     target: null,
+    secao: 'metas',
     title: '🎯 Metas e 📈 Relatórios',
     content:
       'Defina objetivos com prazo e acompanhe o progresso. Os relatórios mostram tendências e podem ser exportados em PDF.',
@@ -379,6 +384,18 @@ export interface TourContext {
   hasAdvancedIA?: boolean;
   hasBasicIA?: boolean;
   hasMultiDashboard?: boolean;
+  /** Perfil atual: o tour geral não fala de itens fora do menu dele. */
+  modo?: Modo;
+}
+
+/** Tira os passos sobre itens que o menu do modo não tem. */
+function doModo(steps: TourStep[], modo?: Modo): TourStep[] {
+  if (!modo) return steps;
+  const noMenu = new Set([...MENU_POR_MODO[modo], ...MENU_CONTA]);
+  return steps.filter((s) => {
+    const secao = s.secao ?? s.target?.match(/"nav-([a-z-]+)"/)?.[1];
+    return !secao || noMenu.has(secao);
+  });
 }
 
 function applyContext(steps: TourStep[], ctx?: TourContext): TourStep[] {
@@ -402,7 +419,7 @@ function applyContext(steps: TourStep[], ctx?: TourContext): TourStep[] {
 
 export function getTourSteps(tourId: TourId, isMobile = false, ctx?: TourContext): TourStep[] {
   const base = tourId === 'general'
-    ? (isMobile ? generalMobile : generalDesktop)
+    ? doModo(isMobile ? generalMobile : generalDesktop, ctx?.modo)
     : (sectionTours[tourId] || []);
   return applyContext(base, ctx);
 }

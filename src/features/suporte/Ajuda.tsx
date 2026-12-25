@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { Download, BarChart3, TrendingUp, TrendingDown, FolderOpen, FileText, Users, Target, DollarSign, Calendar, HelpCircle } from 'lucide-react';
+import { Download, BarChart3, TrendingUp, TrendingDown, FolderOpen, FileText, Target, DollarSign, HelpCircle } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { useProductTour } from '@/features/onboarding/tour/useProductTour';
 import { TourId } from '@/features/onboarding/tour/tourSteps';
@@ -28,8 +28,9 @@ const Ajuda = () => {
     relatorios: 'relatorios',
     'agentes-ia': 'agentes-ia',
     impostos: 'impostos',
-    equipe: 'equipe',
-    fechamento: 'fechamento',
+    // Sem botão nesta tela: os tours antigos ficam definidos até a reescrita.
+    equipe: 'cadastros',
+    fechamento: 'fluxo-caixa',
   };
 
   const restartTutorial = (tourId: TourId) => {
@@ -411,47 +412,17 @@ const Ajuda = () => {
               </div>
             </Button>
 
-            <Button 
-              variant="outline" 
-              className="w-full justify-start h-auto py-4"
-              onClick={() => restartTutorial('relatorios')}
-            >
-              <div className="flex items-center gap-3">
-                <DollarSign className="w-5 h-5 text-success" />
-                <div className="text-left">
-                  <div className="font-semibold">Relatórios</div>
-                  <div className="text-xs text-muted-foreground">Análises financeiras</div>
-                </div>
-              </div>
-            </Button>
-
-            {!isPersonalDashboard && (
+            {isPersonalDashboard && (
               <Button 
                 variant="outline" 
                 className="w-full justify-start h-auto py-4"
-                onClick={() => restartTutorial('equipe')}
+                onClick={() => restartTutorial('relatorios')}
               >
                 <div className="flex items-center gap-3">
-                  <Users className="w-5 h-5 text-indigo-600" />
+                  <DollarSign className="w-5 h-5 text-success" />
                   <div className="text-left">
-                    <div className="font-semibold">Equipe</div>
-                    <div className="text-xs text-muted-foreground">Gerenciar membros</div>
-                  </div>
-                </div>
-              </Button>
-            )}
-
-            {!isPersonalDashboard && (
-              <Button 
-                variant="outline" 
-                className="w-full justify-start h-auto py-4"
-                onClick={() => restartTutorial('fechamento')}
-              >
-                <div className="flex items-center gap-3">
-                  <Calendar className="w-5 h-5 text-teal-600" />
-                  <div className="text-left">
-                    <div className="font-semibold">Fechamento</div>
-                    <div className="text-xs text-muted-foreground">Fechar período</div>
+                    <div className="font-semibold">Relatórios</div>
+                    <div className="text-xs text-muted-foreground">Análises financeiras</div>
                   </div>
                 </div>
               </Button>

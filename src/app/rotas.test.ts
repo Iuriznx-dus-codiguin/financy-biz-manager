@@ -18,8 +18,7 @@ describe('menus por modo', () => {
   it('o pessoal não tem seções só empresariais e o empresarial tem todas', () => {
     for (const id of BUSINESS_ONLY_SECTIONS) {
       expect(MENU_POR_MODO.personal).not.toContain(id);
-      // O menu do modo ganha Fluxo de caixa, DRE e Cadastros junto, quando o menu empresarial é fechado (Tarefa 16).
-      if (id !== 'fluxo-caixa' && id !== 'dre' && id !== 'cadastros') expect(MENU_POR_MODO.business).toContain(id);
+      expect(MENU_POR_MODO.business).toContain(id);
     }
   });
 
@@ -78,9 +77,8 @@ describe('orçamento', () => {
     expect(MENU_ITEMS.find((i) => i.id === 'orcamento')?.label).toBe('Orçamento');
   });
 
-  it('está na barra inferior pessoal e a empresarial não muda', () => {
+  it('está na barra inferior pessoal e não entra no empresarial', () => {
     expect(BARRA_INFERIOR.personal).toEqual(['painel', 'lancamentos', 'orcamento']);
-    expect(BARRA_INFERIOR.business).toEqual(['painel', 'lancamentos', 'contas']);
     expect(MENU_POR_MODO.business).not.toContain('orcamento');
   });
 
@@ -95,11 +93,6 @@ describe('fluxo de caixa', () => {
     expect(isBusinessOnlySection('fluxo-caixa')).toBe(true);
     expect(isSectionAllowedWhenBlocked('fluxo-caixa')).toBe(false);
     expect(MENU_ITEMS.find((i) => i.id === 'fluxo-caixa')).toMatchObject({ label: 'Fluxo de caixa', businessOnly: true });
-  });
-
-  it('não tira as telas empresariais que já existem', () => {
-    expect(BUSINESS_ONLY_SECTIONS).toContain('equipe');
-    expect(BUSINESS_ONLY_SECTIONS).toContain('fechamento');
   });
 });
 
@@ -120,5 +113,30 @@ describe('cadastros', () => {
     expect(isSectionAllowedWhenBlocked('cadastros')).toBe(false);
     expect(MENU_ITEMS.find((i) => i.id === 'cadastros')).toMatchObject({ label: 'Cadastros', businessOnly: true });
     expect(MENU_POR_MODO.personal).not.toContain('cadastros');
+  });
+});
+
+describe('menu empresarial', () => {
+  it('são os 8 itens do spec, na ordem', () => {
+    expect(MENU_POR_MODO.business).toEqual(
+      ['painel', 'lancamentos', 'contas', 'fluxo-caixa', 'dre', 'impostos', 'cadastros', 'agentes-ia'],
+    );
+    expect(MENU_ITEMS.find((i) => i.id === 'impostos')?.label).toBe('Impostos');
+  });
+
+  it('a barra inferior tem Início, Lançamentos e Fluxo de caixa', () => {
+    expect(BARRA_INFERIOR.business).toEqual(['painel', 'lancamentos', 'fluxo-caixa']);
+  });
+
+  it('as seções só empresariais são as três telas novas, cada uma com rota', () => {
+    expect([...BUSINESS_ONLY_SECTIONS]).toEqual(['fluxo-caixa', 'dre', 'cadastros']);
+    for (const id of BUSINESS_ONLY_SECTIONS) expect(SECTION_TO_ROUTE[id], id).toBe(`/${id}`);
+  });
+
+  it('nenhum item aponta para as telas removidas', () => {
+    expect(Object.values(SECTION_TO_ROUTE)).not.toContain('/fechamento');
+    expect(Object.values(SECTION_TO_ROUTE)).not.toContain('/equipe');
+    expect(MENU_ITEMS.map((i) => i.id)).not.toContain('fechamento');
+    expect(MENU_ITEMS.map((i) => i.id)).not.toContain('equipe');
   });
 });

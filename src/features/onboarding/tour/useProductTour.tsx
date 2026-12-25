@@ -48,7 +48,8 @@ export const ProductTourProvider: React.FC<{ children: React.ReactNode }> = ({ c
     hasAdvancedIA: temRecurso('ia_avancada'),
     hasBasicIA: ativa,
     hasMultiDashboard: limiteDashboards === -1 || limiteDashboards > 1,
-  }), [temRecurso, ativa, limiteDashboards]);
+    modo: currentDashboard?.type,
+  }), [temRecurso, ativa, limiteDashboards, currentDashboard?.type]);
 
   useEffect(() => {
     if (!user) {

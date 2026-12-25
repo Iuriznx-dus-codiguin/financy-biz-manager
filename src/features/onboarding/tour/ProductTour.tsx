@@ -12,8 +12,6 @@ const ROUTE_TO_TOUR: Record<string, TourId> = {
   '/metas': 'metas',
   '/relatorios': 'relatorios',
   '/agentes-ia': 'agentes-ia',
-  '/equipe': 'equipe',
-  '/fechamento': 'fechamento',
 };
 
 const GENERAL_TOUR_FLAG = 'financy:start_general_tour';

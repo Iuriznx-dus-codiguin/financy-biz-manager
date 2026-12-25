@@ -11,19 +11,11 @@ import { useAssinatura } from '@/features/assinatura/useAssinatura';
 import { useAuth } from '@/features/auth/useAuth';
 import { MENU_CONTA, MENU_ITEMS, getRouteForSection, getSectionForRoute, isSectionAllowedWhenBlocked, itensDoMenu, rotuloDoMenu } from '@/app/rotas';
 import { ICONES_DO_MENU } from './iconesDoMenu';
+import { GRUPOS_DO_MENU } from './gruposDoMenu';
 import { SinoDeAlertas } from './SinoDeAlertas';
 
 import financyLogoLight from '@/assets/financy-logo-light.png';
 import financyLogoDark from '@/assets/financy-logo-new-dark.png';
-
-// Agrupamento semântico
-const MENU_GROUPS = [
-  { label: 'Principal', ids: ['painel'] },
-  { label: 'Financeiro', ids: ['lancamentos', 'contas', 'orcamento', 'impostos'] },
-  { label: 'Gestão', ids: ['equipe', 'metas', 'relatorios', 'fechamento'] },
-  { label: 'Ferramentas', ids: ['agentes-ia'] },
-  { label: 'Conta', ids: MENU_CONTA },
-];
 
 interface MobileSidebarProps {
   activeSection: string;
@@ -119,8 +111,10 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({ activeSection, set
 
             {/* Menu agrupado */}
             <div className="flex-1 overflow-y-auto py-2">
-              {MENU_GROUPS.map((group) => {
-                const groupItems = MENU_ITEMS.filter(item => group.ids.includes(item.id) && visibleIds.has(item.id));
+              {GRUPOS_DO_MENU.map((group) => {
+                const groupItems = group.ids
+                  .filter(id => visibleIds.has(id))
+                  .flatMap(id => MENU_ITEMS.filter(item => item.id === id));
                 if (groupItems.length === 0) return null;
 
                 return (

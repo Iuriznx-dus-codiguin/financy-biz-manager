@@ -19,7 +19,7 @@ interface BarraInferiorProps {
 }
 
 // Rótulos que não cabem em 1/5 da largura do celular.
-const ROTULO_CURTO: Record<string, string> = { contas: 'Contas' };
+const ROTULO_CURTO: Record<string, string> = { contas: 'Contas', 'fluxo-caixa': 'Fluxo' };
 
 // Alvo de toque de 44 px no mínimo e foco visível; o rótulo fica sempre visível (ícone sozinho não basta).
 const CELULA = 'relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50';
