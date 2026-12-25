@@ -222,7 +222,7 @@ export const RecurringTransactions: React.FC<{ /** Chamado depois de "Processar 
               <div className="text-right shrink-0">
                 <p
                   className={`text-base sm:text-xl font-bold whitespace-nowrap ${
-                    transaction.tipo === 'receita' ? 'text-success' : 'text-destructive'
+                    transaction.tipo === 'receita' ? 'text-green-700 dark:text-green-400' : 'text-destructive'
                   }`}
                 >
                   {transaction.tipo === 'receita' ? '+' : '-'} R${' '}

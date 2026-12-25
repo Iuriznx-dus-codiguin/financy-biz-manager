@@ -1011,7 +1011,7 @@ const Configuracoes = () => {
                   <li>Telefone cadastrado (a IA no WhatsApp deixa de reconhecer seu número até você informá-lo de novo)</li>
                 </ul>
                 <div className="bg-success/10 dark:bg-green-950/20 border border-success/30 rounded p-2 mt-2">
-                  <p className="text-xs text-success font-medium">
+                  <p className="text-xs text-green-700 dark:text-green-400 font-medium">
                     ✅ Serão mantidos: seu login, a assinatura, o histórico de pagamentos e os atendimentos de suporte
                   </p>
                 </div>
@@ -1055,7 +1055,7 @@ const Configuracoes = () => {
                     <p className="text-sm text-green-900 dark:text-green-100 font-semibold">
                       ✅ O QUE SERÁ MANTIDO:
                     </p>
-                    <ul className="text-xs text-success space-y-1 mt-2 ml-4 list-disc">
+                    <ul className="text-xs text-green-700 dark:text-green-400 space-y-1 mt-2 ml-4 list-disc">
                       <li>Suas credenciais de login (email/senha)</li>
                       <li>Status da sua assinatura atual e histórico de pagamentos</li>
                       <li>Atendimentos de suporte</li>

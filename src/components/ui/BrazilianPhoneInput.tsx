@@ -183,7 +183,7 @@ export const BrazilianPhoneInput: React.FC<BrazilianPhoneInputProps> = ({
             'flex items-start gap-2 text-xs rounded-md p-2',
             validationState.variant === 'error' && 'bg-destructive/10 text-destructive',
             validationState.variant === 'warning' && 'bg-warning/10 text-warning',
-            validationState.variant === 'success' && 'bg-success/10 text-success'
+            validationState.variant === 'success' && 'bg-success/10 text-green-700 dark:text-green-400'
           )}>
             <div aria-hidden className="mt-0.5">
               {validationState.variant === 'error' && <AlertCircle className="h-3 w-3" />}
