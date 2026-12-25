@@ -97,7 +97,7 @@ em `src/shared/lib/tabelasNovas.ts` e `src/shared/lib/rpcNovas.ts`.
 - **`user_subscriptions`** (1 por usuário): `subscription_type`, `plan_id`, `plan_name`, `status` (`pending_payment`,
   `active`, `past_due`, `cancelled`, `refunded`, `expired`), `expires_at`, `billing_period` (`monthly`, `quarterly`,
   `yearly`), `features`, `cancelled_at`, `cakto_subscription_id`, `metadata`. Todo usuário novo nasce `pending_payment`.
-- **Acesso** (`acessoAte`): com `status = 'active'`, vale até `expires_at` + 3 dias de carência; com `cancelled_at`
+- **Acesso** (`acessoAte`): com `status = 'active'` (ou `past_due`), vale até `expires_at` + 3 dias de carência; com `cancelled_at`
   (cancelamento agendado), só até `expires_at`. Sem `expires_at`, não vence.
 - **`payment_notifications`**: idempotência do pagamento e aviso "pagamento confirmado".
 - `scheduled_webhooks` (avisos de renovação) e `cakto_webhook_logs` (auditoria). `subscribers` só é lida para o tier
@@ -155,7 +155,7 @@ regras de `_shared` e guarda cache de 6 h. Sem o recurso, o cartão mostra os pl
 
 ### 4.6 Renovação, falha e cancelamento
 `purchase_approved`/`subscription_renewed` reativam e limpam `cancelled_at`; `subscription_renewal_refused` →
-`past_due` (sem acesso, mesmo dentro dos 3 dias); `purchase_refused`, `pix_gerado` e `boleto_gerado` →
+`past_due` (mantém o acesso até o fim da carência; depois, "pagamento em atraso"); `purchase_refused`, `pix_gerado` e `boleto_gerado` →
 `pending_payment` (sem sobrescrever plano ativo).
 
 Cancelamento e expiração:
@@ -164,7 +164,8 @@ Cancelamento e expiração:
 - **Estorno e chargeback:** `refunded` e `expires_at` = agora (corta na hora).
 - **Outra assinatura (D-18):** se o evento traz ids e nenhum é o da assinatura atual, nada muda (resposta
   `ignored`, `code: other_subscription`, aviso no log). Sem ids, vale a assinatura encontrada pelo e-mail.
-- **Carência (D-12):** vencida sem cancelamento, o acesso continua por 3 dias com o aviso "Não recebemos a renovação".
+- **Carência (D-12):** vencida sem cancelamento (inclusive renovação recusada), o acesso continua por 3 dias com o
+  aviso "Não recebemos a renovação". Em carência ou com cancelamento agendado, `/assinatura` mostra os planos.
 - **Aviso de renovação (D-17):** a até 3 dias do vencimento, "Sua assinatura renova em N dias.", sem botão de pagamento.
 
 ### 4.7 Lembrete e avisos (n8n)
@@ -178,7 +179,7 @@ Cancelamento e expiração:
 | # | Regra | Onde |
 |---|---|---|
 | R1 | Sem assinatura ativa: só Assinatura, Configurações, Ajuda e Suporte; escrita recusada no banco e nas functions. | `src/app/rotas.ts`, policies restritivas, `_shared/acesso.ts` |
-| R2 | Assinatura ativa = desenvolvedor, ou `status = 'active'` até `expires_at` + 3 dias (só até `expires_at` se cancelada). | `_shared/assinatura.ts`, `tem_assinatura_ativa` e limites de perfis |
+| R2 | Assinatura ativa = desenvolvedor, ou `status` `active`/`past_due` até `expires_at` + 3 dias (só até `expires_at` se cancelada). | `_shared/assinatura.ts`, `tem_assinatura_ativa` e limites de perfis |
 | R3 | Resultado do período ("sobrou no mês") = receitas pagas − despesas pagas pela `data`; pendentes e transferências não entram. | `_shared/financeiro.ts` |
 | R4 | Saldo da conta = inicial + pagos ± transferências, até hoje; saldo disponível não soma cartões nem arquivadas. | `_shared/financeiro.ts`, `resumoDeContas.ts` |
 | R5 | Compra no cartão é despesa paga no dia; o caixa sente no pagamento da fatura. Compra no dia do fechamento ou depois vai para a fatura seguinte; parcelas, uma por fatura. | `_shared/cartao.ts` |

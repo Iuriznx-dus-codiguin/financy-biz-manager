@@ -26,8 +26,9 @@
 -- 6. renew_subscription: mesma assinatura, segurança e privilégios; 'quarterly' soma 3 meses.
 -- 7. Carência e cancelamento agendado (D-11, D-12): a regra de acesso vale até expires_at + 3 dias quando
 --    cancelled_at é nulo, e até expires_at quando há cancelamento (espelho de acessoAte em
---    _shared/assinatura.ts). Redefine public.tem_assinatura_ativa e public.limite_de_dashboards; o
---    limite_de_perfis do item 3 já nasce com a mesma condição.
+--    _shared/assinatura.ts). Vale para 'active' e para 'past_due' com data de vencimento (renovação recusada).
+--    Redefine public.tem_assinatura_ativa e public.limite_de_dashboards; o limite_de_perfis do item 3 já nasce
+--    com a mesma condição.
 --
 -- Idempotente. Não apaga nem altera dados.
 --
@@ -346,7 +347,8 @@ BEGIN
   IF v_assinatura.subscription_type = 'developer' AND v_assinatura.status = 'active' THEN
     RETURN -1;
   END IF;
-  IF v_assinatura.status <> 'active'
+  IF v_assinatura.status NOT IN ('active', 'past_due')
+     OR (v_assinatura.status = 'past_due' AND v_assinatura.expires_at IS NULL)
      OR nullif(v_assinatura.subscription_type, '') IS NULL
      OR (v_assinatura.expires_at IS NOT NULL
          AND v_assinatura.expires_at + CASE WHEN v_assinatura.cancelled_at IS NULL THEN interval '3 days'
@@ -704,7 +706,8 @@ GRANT EXECUTE ON FUNCTION public.renew_subscription(uuid, timestamptz, numeric) 
 
 -- 7. Carência e cancelamento agendado (D-11, D-12) --------------------------------------------------
 
--- Corpos de 20260927120100_assinatura_ativa_e_paywall.sql com a carência de 3 dias para quem não cancelou.
+-- Corpos de 20260927120100_assinatura_ativa_e_paywall.sql com a carência de 3 dias para quem não cancelou
+-- (também em 'past_due').
 CREATE OR REPLACE FUNCTION public.tem_assinatura_ativa(p_user_id uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -722,11 +725,12 @@ AS $$
        OR EXISTS (
          SELECT 1 FROM public.user_subscriptions us
          WHERE us.user_id = p_user_id
-           AND us.status = 'active'
            AND (
-             us.subscription_type = 'developer'
-             OR (nullif(us.subscription_type, '') IS NOT NULL AND (us.expires_at IS NULL
-                  OR us.expires_at + CASE WHEN us.cancelled_at IS NULL THEN interval '3 days' ELSE interval '0' END > now()))
+             (us.status = 'active' AND us.subscription_type = 'developer')
+             OR (nullif(us.subscription_type, '') IS NOT NULL
+                 AND (us.status = 'active' OR (us.status = 'past_due' AND us.expires_at IS NOT NULL))
+                 AND (us.expires_at IS NULL
+                      OR us.expires_at + CASE WHEN us.cancelled_at IS NULL THEN interval '3 days' ELSE interval '0' END > now()))
            )
        )
      );
@@ -759,7 +763,8 @@ BEGIN
   IF v_assinatura.subscription_type = 'developer' AND v_assinatura.status = 'active' THEN
     RETURN -1;
   END IF;
-  IF v_assinatura.status <> 'active'
+  IF v_assinatura.status NOT IN ('active', 'past_due')
+     OR (v_assinatura.status = 'past_due' AND v_assinatura.expires_at IS NULL)
      OR nullif(v_assinatura.subscription_type, '') IS NULL
      OR (v_assinatura.expires_at IS NOT NULL
          AND v_assinatura.expires_at + CASE WHEN v_assinatura.cancelled_at IS NULL THEN interval '3 days'

@@ -24,10 +24,10 @@ describe('assinaturaAtiva (mesma regra do bloqueio do front)', () => {
   it('ativa dentro do prazo', () => {
     expect(assinaturaAtiva(ativa('personal_plus_monthly'), null, agora)).toBe(true);
   });
-  it('bloqueia expirada, pendente, atrasada, cancelada e inexistente', () => {
+  it('bloqueia expirada, pendente, atrasada há mais que a carência, cancelada e inexistente', () => {
     expect(assinaturaAtiva(ativa('personal_plus_monthly', { expires_at: '2026-09-01T00:00:00Z' }), null, agora)).toBe(false);
     expect(assinaturaAtiva({ status: 'pending_payment', subscription_type: 'pending', expires_at: null }, null, agora)).toBe(false);
-    expect(assinaturaAtiva(ativa('personal_plus_monthly', { status: 'past_due' }), null, agora)).toBe(false);
+    expect(assinaturaAtiva(ativa('personal_plus_monthly', { status: 'past_due', expires_at: '2026-09-01T00:00:00Z' }), null, agora)).toBe(false);
     expect(assinaturaAtiva(ativa('personal_plus_monthly', { status: 'cancelled' }), null, agora)).toBe(false);
     expect(assinaturaAtiva(null, null, agora)).toBe(false);
   });
@@ -104,7 +104,8 @@ describe('limites por tipo de perfil', () => {
   it('desenvolvedor sem limite; sem assinatura nenhum', () => {
     expect(limitesDePerfis(null, { subscription_tier: 'developer', subscribed: true }, agora)).toEqual({ pessoais: -1, empresas: -1 });
     expect(limitesDePerfis(null, null, agora)).toEqual({ pessoais: 0, empresas: 0 });
-    expect(limitesDePerfis(ativa('empresa_monthly', { status: 'past_due' }), null, agora)).toEqual({ pessoais: 0, empresas: 0 });
+    expect(limitesDePerfis(ativa('empresa_monthly', { status: 'past_due', expires_at: '2026-09-01T00:00:00Z' }), null, agora))
+      .toEqual({ pessoais: 0, empresas: 0 });
   });
   it('podeCriarPerfil conta por tipo; sem limites por tipo usa o total', () => {
     expect(podeCriarPerfil('business', { pessoais: 1, empresas: 0 }, { pessoais: 1, empresas: 0 }, 1)).toBe(false);
@@ -189,6 +190,33 @@ describe('carência e cancelamento agendado (D-11, D-12)', () => {
     expect(acessoAte(null)).toBeNull();
     expect(assinaturaAtiva(linha, null, agora)).toBe(true);
     expect(emCarencia(linha, agora)).toBe(false);
+  });
+});
+
+describe('renovação recusada (past_due) também tem a carência (R-F4-10)', () => {
+  const recusada = (expires_at: string | null) => ativa('pessoal_plus_monthly', { status: 'past_due', expires_at });
+
+  it('2 dias depois do vencimento: ativa e em carência', () => {
+    const linha = recusada('2026-09-25T12:00:00Z');
+    expect(assinaturaAtiva(linha, null, agora)).toBe(true);
+    expect(emCarencia(linha, agora)).toBe(true);
+    expect(situacaoAssinatura(linha, null, agora)).toBe('ativa');
+    expect(limiteDeDashboards(linha, null, agora)).toBe(3);
+  });
+  it('4 dias depois do vencimento: bloqueada, com pagamento em atraso', () => {
+    const linha = recusada('2026-09-23T12:00:00Z');
+    expect(assinaturaAtiva(linha, null, agora)).toBe(false);
+    expect(emCarencia(linha, agora)).toBe(false);
+    expect(situacaoAssinatura(linha, null, agora)).toBe('pagamento_atrasado');
+  });
+  it('antes do vencimento: ativa, sem carência', () => {
+    const linha = recusada('2026-10-27T12:00:00Z');
+    expect(assinaturaAtiva(linha, null, agora)).toBe(true);
+    expect(emCarencia(linha, agora)).toBe(false);
+    expect(situacaoAssinatura(linha, null, agora)).toBe('ativa');
+  });
+  it('sem data de vencimento não há acesso', () => {
+    expect(assinaturaAtiva(recusada(null), null, agora)).toBe(false);
   });
 });
 

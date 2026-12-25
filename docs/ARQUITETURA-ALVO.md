@@ -65,7 +65,7 @@ nesse caminho; mover quebraria a edição futura pelo Lovable.
 
 | Item | Decisão |
 |---|---|
-| Assinatura ativa | `public.tem_assinatura_ativa(uuid)` (`SECURITY DEFINER`, `STABLE`): tier `developer`, ou `status = 'active'` antes do fim do acesso (`expires_at` + 3 dias de carência; só `expires_at` se houver `cancelled_at`). Mesma regra de `supabase/functions/_shared/assinatura.ts` (`assinaturaAtiva`, `acessoAte`). |
+| Assinatura ativa | `public.tem_assinatura_ativa(uuid)` (`SECURITY DEFINER`, `STABLE`): tier `developer`, ou `status` `active`/`past_due` antes do fim do acesso (`expires_at` + 3 dias de carência; só `expires_at` se houver `cancelled_at`). Mesma regra de `supabase/functions/_shared/assinatura.ts` (`assinaturaAtiva`, `acessoAte`). |
 | Paywall no banco | Policies **restritivas** de `INSERT`/`UPDATE` em `receitas`, `despesas`, `impostos`, `metas`, `equipe_membros`, `categorias_personalizadas`. Leitura, exportação e exclusão continuam livres para o dono (LGPD). |
 | RPCs | Guarda `p_user_id = auth.uid()` ou chamador privilegiado (`service_role`, conexão direta, cron) nas usadas pelo front; `EXECUTE` só para `service_role` nas demais. Assinaturas mantidas. |
 | Limite de plano | Trigger em `user_dashboards` usando `features.max_dashboards` gravado pelo webhook. |
@@ -162,7 +162,7 @@ Deploy único no fim da fase 4: **pendente**. Nada desta reestruturação está 
 | D-09 | TypeScript `strict` gradual (por pasta). | Aprovar após a Fase 2. | **Pendente.** |
 | D-10 | Oferta × realidade: "IA ILIMITADA" × 50 mensagens/dia; "24/7" × WhatsApp 8h–18h; features inexistentes nos tiers. | Ajustar o texto da oferta ou o limite (decisão comercial). | **Implementado** (fases 1 e 4): planos e textos novos, sem "ilimitado". |
 | D-11 | Cancelamento (`subscription_canceled`): hoje corta o acesso na hora; manter até `expires_at`? Reembolso/chargeback cortam na hora. | Manter acesso até o fim do período pago em cancelamentos simples. | **Implementado** (fase 4): o cancelamento simples fica `active` com `cancelled_at` até `expires_at` (`efeitoDoCancelamento`); estorno e chargeback gravam `refunded` e `expires_at` = agora. |
-| D-12 | Carência na renovação (atraso do webhook da Cakto bloqueia o cliente). | 3 dias de carência com banner. | **Implementado** (fase 4): `acessoAte` soma 3 dias ao vencimento de quem não cancelou, igual no front, nas functions e no banco, com aviso na tela. |
+| D-12 | Carência na renovação (atraso do webhook da Cakto bloqueia o cliente). | 3 dias de carência com banner. | **Implementado** (fase 4): `acessoAte` soma 3 dias ao vencimento de quem não cancelou (inclusive renovação recusada), igual no front, nas functions e no banco, com aviso na tela. |
 | D-13 | Lembrete diário: enviar só para assinantes ativos com telefone? | Sim. | **Implementado** (fase 4): `daily-transaction-reminder` filtra por `destinatariosDoLembrete` (acesso ativo e telefone); payload inalterado. |
 | D-14 | Recorrência gerada como `paga` (hoje) × `pendente` para contas a pagar. | Configurável por recorrência; padrão `pendente` para despesas futuras. | **Implementado** (fase 1): escolha por recorrência, padrão "a pagar" no formulário. |
 | D-15 | Fuso da plataforma fixo em `America/Sao_Paulo`. | Manter; campo de fuso no perfil só se houver demanda. | **Implementado:** mantido o fuso único. |

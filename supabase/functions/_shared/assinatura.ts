@@ -3,7 +3,7 @@
 
 import { type LimitesPlano, type Plano, type Recurso, planoPorId, planoPorNomeAproximado, planoPorNomeCompleto } from './planos.ts';
 
-/** Carência depois do vencimento, para quem não cancelou (D-12). */
+/** Carência depois do vencimento, para quem não cancelou, inclusive com a renovação recusada (D-12). */
 export const DIAS_DE_CARENCIA = 3;
 
 /** Colunas de user_subscriptions que decidem o acesso. */
@@ -49,7 +49,8 @@ export function acessoAte(linha: LinhaAssinatura | null): Date | null {
 }
 
 /**
- * Assinatura ativa: desenvolvedor, ou status `active` com tipo definido e antes de `acessoAte`.
+ * Assinatura ativa: desenvolvedor, ou status `active` com tipo definido e antes de `acessoAte`. A renovação recusada
+ * (`past_due`) vale pelo mesmo prazo, desde que haja data de vencimento.
  * Espelhada em SQL por `public.tem_assinatura_ativa` e pelas funções de limite de perfis.
  */
 export function assinaturaAtiva(
@@ -58,7 +59,8 @@ export function assinaturaAtiva(
   agora: Date = new Date(),
 ): boolean {
   if (ehDesenvolvedor(linha, assinante)) return true;
-  if (!linha || linha.status !== 'active' || !linha.subscription_type) return false;
+  const statusComAcesso = linha?.status === 'active' || (linha?.status === 'past_due' && !!linha.expires_at);
+  if (!linha || !statusComAcesso || !linha.subscription_type) return false;
   const fim = acessoAte(linha);
   return fim === null || agora.getTime() < fim.getTime();
 }

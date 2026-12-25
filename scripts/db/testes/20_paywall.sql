@@ -83,8 +83,8 @@ DO $$ BEGIN
   END;
 END $$;
 
--- D-11/D-12: carência de 3 dias sem cancelamento; cancelada vale só até o vencimento. A mesma regra vale
--- nos limites de perfis. Os mesmos quatro casos de assinatura.test.ts, na assinatura de A.
+-- D-11/D-12: carência de 3 dias sem cancelamento (também na renovação recusada, past_due); cancelada vale só até o
+-- vencimento. A mesma regra vale nos limites de perfis. Os mesmos casos de assinatura.test.ts, na assinatura de A.
 RESET ROLE; SET ROLE service_role;
 SELECT set_config('request.jwt.claim.sub', '', false),
        set_config('request.jwt.claim.role', 'service_role', false);
@@ -94,14 +94,18 @@ DECLARE
   c record;
 BEGIN
   FOR c IN SELECT * FROM (VALUES
-    ('vencida há 2 dias, sem cancelamento', interval '-2 days', false, true),
-    ('vencida há 4 dias, sem cancelamento', interval '-4 days', false, false),
-    ('cancelada com vencimento no futuro', interval '10 days', true, true),
-    ('cancelada e vencida há 1 hora', interval '-1 hour', true, false)
-  ) AS casos(nome, prazo, cancelada, ativa)
+    ('vencida há 2 dias, sem cancelamento', 'active', interval '-2 days', false, true),
+    ('vencida há 4 dias, sem cancelamento', 'active', interval '-4 days', false, false),
+    ('cancelada com vencimento no futuro', 'active', interval '10 days', true, true),
+    ('cancelada e vencida há 1 hora', 'active', interval '-1 hour', true, false),
+    ('renovação recusada, vencida há 2 dias', 'past_due', interval '-2 days', false, true),
+    ('renovação recusada, vencida há 4 dias', 'past_due', interval '-4 days', false, false),
+    ('renovação recusada antes do vencimento', 'past_due', interval '10 days', false, true),
+    ('renovação recusada sem vencimento', 'past_due', NULL, false, false)
+  ) AS casos(nome, situacao, prazo, cancelada, ativa)
   LOOP
     UPDATE public.user_subscriptions
-    SET expires_at = now() + c.prazo, cancelled_at = CASE WHEN c.cancelada THEN now() - interval '5 days' END
+    SET status = c.situacao, expires_at = now() + c.prazo, cancelled_at = CASE WHEN c.cancelada THEN now() - interval '5 days' END
     WHERE user_id = a;
     IF public.tem_assinatura_ativa(a) IS DISTINCT FROM c.ativa THEN
       RAISE EXCEPTION 'FALHA: tem_assinatura_ativa, %', c.nome;

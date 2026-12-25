@@ -37,13 +37,15 @@ import { ptBR } from 'date-fns/locale';
 
 const Assinatura: React.FC = () => {
   const [periodo, setPeriodo] = useState<PeriodoPlano>('monthly');
-  const [planType, setPlanType] = useState<'personal' | 'business'>('personal');
+  const [tipoEscolhido, setPlanType] = useState<'personal' | 'business' | null>(null);
   
   const { user } = useAuth();
   const {
     assinatura: subscription, carregando: loading, ativa, plano, nomePlano, situacao, limiteDashboards, limitesPerfis,
     podeCriarEmpresa, temRecurso, emCarencia, cancelamentoAgendado, acessoAte,
   } = useAssinatura();
+  // Sem escolha do usuário, começa no tipo do plano atual (quem regulariza não cai no tipo errado).
+  const planType = tipoEscolhido ?? plano?.tipo ?? 'personal';
   const mesesDoPeriodo = PERIODOS.find((p) => p.id === periodo)?.meses ?? 1;
   const textoDoPeriodo = (p: PeriodoPlano | string | null | undefined) =>
     p === 'yearly' ? 'Anual' : p === 'quarterly' ? 'Trimestral' : 'Mensal';
@@ -106,6 +108,142 @@ const Assinatura: React.FC = () => {
     );
   }
 
+  const seletores = (
+    <>
+      {/* Toggle Pessoal/Empresarial */}
+      <div className="flex items-center justify-center space-x-2">
+        <Button
+          variant={planType === 'personal' ? 'default' : 'outline'}
+          onClick={() => setPlanType('personal')}
+          className="flex items-center gap-2 px-6 py-3 rounded-lg transition-all duration-300"
+        >
+          <User className="h-4 w-4" />
+          Planos Pessoais
+        </Button>
+        <Button
+          variant={planType === 'business' ? 'default' : 'outline'}
+          onClick={() => setPlanType('business')}
+          className="flex items-center gap-2 px-6 py-3 rounded-lg transition-all duration-300"
+        >
+          <Building2 className="h-4 w-4" />
+          Planos Empresariais
+        </Button>
+      </div>
+
+      {/* Toggle Mensal/Trimestral/Anual */}
+      <div
+        role="group"
+        aria-label="Período de cobrança"
+        className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 bg-muted/50 rounded-lg p-4 max-w-md mx-auto"
+      >
+        {PERIODOS.map((p) => (
+          <Button
+            key={p.id}
+            type="button"
+            aria-pressed={periodo === p.id}
+            variant={periodo === p.id ? 'default' : 'ghost'}
+            onClick={() => setPeriodo(p.id)}
+            className="font-medium min-h-[44px]"
+          >
+            {p.rotulo}
+          </Button>
+        ))}
+      </div>
+    </>
+  );
+
+  const cartoes = (
+    <>
+      {/* Cards dos Planos */}
+      <div className={`grid grid-cols-1 ${currentPlans.length === 2 ? 'md:grid-cols-2 max-w-3xl mx-auto' : 'md:grid-cols-3'} gap-6`}>
+        {currentPlans.map((plan) => {
+          const comDesconto = periodo !== 'monthly';
+
+          return (
+            <Card 
+              key={plan.id} 
+              className={`relative transition-all duration-300 hover:shadow-xl ${
+                plan.popular || plan.recommended ? 'border-primary shadow-lg scale-105' : ''
+              }`}
+            >
+              {(plan.popular || plan.recommended) && (
+                <div className="absolute -top-3 left-1/2 transform -translate-x-1/2 z-10">
+                  <Badge className={`px-3 py-1 rounded-full text-white ${
+                    plan.popular ? 'bg-orange-500' : 'bg-purple-600'
+                  }`}>
+                    {plan.popular && <Flame className="h-3 w-3 mr-1" />}
+                    {plan.recommended && <Star className="h-3 w-3 mr-1" />}
+                    {plan.badge}
+                  </Badge>
+                </div>
+              )}
+
+              <CardHeader className="text-center pb-4">
+                <div className="w-12 h-12 mx-auto bg-primary/10 rounded-xl flex items-center justify-center text-primary mb-4">
+                  {plan.icon}
+                </div>
+                <CardTitle className="text-xl">{plan.name}</CardTitle>
+                <CardDescription>{plan.description}</CardDescription>
+
+                <div className="space-y-2 pt-4">
+                  {comDesconto && (
+                    <div className="text-sm text-muted-foreground line-through">
+                      {formatarBRL(plan.monthlyPrice)}/mês
+                    </div>
+                  )}
+                  <div className="text-2xl sm:text-3xl font-bold text-foreground font-display tracking-tight">
+                    {formatarBRL(plan.monthlyEquivalent)}
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    /mês
+                    {comDesconto && (
+                      <div className="text-xs mt-1">
+                        Total {textoDoPeriodo(periodo).toLowerCase()}: {formatarBRL(plan.price)}
+                      </div>
+                    )}
+                  </div>
+                  {plan.economia > 0 && (
+                    <Badge className="bg-green-700 text-white">economize {plan.economia}%</Badge>
+                  )}
+                </div>
+
+                {plan.emBreve ? (
+                  <Button disabled className="w-full mt-4">
+                    Em breve
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={() => handlePayment(plan.id)}
+                    className="w-full mt-4 transition-all duration-300 bg-green-700 hover:bg-green-800 text-white shadow-lg"
+                  >
+                    <Zap className="mr-2 h-4 w-4" />
+                    Assinar Agora
+                  </Button>
+                )}
+              </CardHeader>
+
+              <CardContent className="space-y-3">
+                {plan.features.map((feature, index) => (
+                  <div key={index} className="flex items-center gap-3">
+                    <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
+                    <div className="flex-1">
+                      <span className="text-sm font-medium text-foreground">
+                        {feature.name}
+                      </span>
+                      <div className="text-xs text-muted-foreground">
+                        {feature.value}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+    </>
+  );
+
   // Se usuário tem plano ativo (antes só aparecia para tipos 'premium'/'enterprise', que o webhook nunca grava)
   if (ativa && subscription) {
     return (
@@ -154,7 +292,9 @@ const Assinatura: React.FC = () => {
                     </p>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {cancelamentoAgendado ? 'Assinatura cancelada' : emCarencia ? 'Renovação ainda não recebida' : 'Renovação automática'}
+                    {cancelamentoAgendado
+                      ? 'Assinatura cancelada'
+                      : emCarencia || subscription.status === 'past_due' ? 'Renovação ainda não recebida' : 'Renovação automática'}
                   </p>
                 </div>
               )}
@@ -223,7 +363,25 @@ const Assinatura: React.FC = () => {
           </CardContent>
         </Card>
 
-        {!podeCriarEmpresa && (
+        {/* Carência ou cancelamento agendado: o checkout volta a aparecer (o D-17 só o esconde de quem renova sozinho). */}
+        {(emCarencia || cancelamentoAgendado) && (
+          <section aria-labelledby="titulo-planos" className="space-y-6">
+            <div className="space-y-2 text-center">
+              <h2 id="titulo-planos" className="text-2xl font-bold text-foreground">
+                {cancelamentoAgendado ? 'Assine novamente' : 'Regularize sua assinatura'}
+              </h2>
+              <p className="text-muted-foreground">
+                {cancelamentoAgendado
+                  ? 'Escolha um plano para continuar depois dessa data.'
+                  : 'A renovação não chegou. Escolha um plano para não perder o acesso.'}
+              </p>
+            </div>
+            <div className="space-y-4 text-center">{seletores}</div>
+            {cartoes}
+          </section>
+        )}
+
+        {!emCarencia && !cancelamentoAgendado && !podeCriarEmpresa && (
           <Card className="border-2 border-blue-500/20 bg-gradient-to-br from-blue-50/50 via-purple-50/50 to-blue-50/50 dark:from-blue-950/20 dark:via-purple-950/20 dark:to-blue-950/20">
             <CardHeader>
               <div className="flex items-center gap-3">
@@ -306,135 +464,11 @@ const Assinatura: React.FC = () => {
             </div>
           </div>
         </div>
-        
-        {/* Toggle Pessoal/Empresarial */}
-        <div className="flex items-center justify-center space-x-2">
-          <Button
-            variant={planType === 'personal' ? 'default' : 'outline'}
-            onClick={() => setPlanType('personal')}
-            className="flex items-center gap-2 px-6 py-3 rounded-lg transition-all duration-300"
-          >
-            <User className="h-4 w-4" />
-            Planos Pessoais
-          </Button>
-          <Button
-            variant={planType === 'business' ? 'default' : 'outline'}
-            onClick={() => setPlanType('business')}
-            className="flex items-center gap-2 px-6 py-3 rounded-lg transition-all duration-300"
-          >
-            <Building2 className="h-4 w-4" />
-            Planos Empresariais
-          </Button>
-        </div>
-        
-        {/* Toggle Mensal/Trimestral/Anual */}
-        <div
-          role="group"
-          aria-label="Período de cobrança"
-          className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 bg-muted/50 rounded-lg p-4 max-w-md mx-auto"
-        >
-          {PERIODOS.map((p) => (
-            <Button
-              key={p.id}
-              type="button"
-              aria-pressed={periodo === p.id}
-              variant={periodo === p.id ? 'default' : 'ghost'}
-              onClick={() => setPeriodo(p.id)}
-              className="font-medium min-h-[44px]"
-            >
-              {p.rotulo}
-            </Button>
-          ))}
-        </div>
+
+        {seletores}
       </div>
 
-      {/* Cards dos Planos */}
-      <div className={`grid grid-cols-1 ${currentPlans.length === 2 ? 'md:grid-cols-2 max-w-3xl mx-auto' : 'md:grid-cols-3'} gap-6`}>
-        {currentPlans.map((plan) => {
-          const comDesconto = periodo !== 'monthly';
-
-          return (
-            <Card 
-              key={plan.id} 
-              className={`relative transition-all duration-300 hover:shadow-xl ${
-                plan.popular || plan.recommended ? 'border-primary shadow-lg scale-105' : ''
-              }`}
-            >
-              {(plan.popular || plan.recommended) && (
-                <div className="absolute -top-3 left-1/2 transform -translate-x-1/2 z-10">
-                  <Badge className={`px-3 py-1 rounded-full text-white ${
-                    plan.popular ? 'bg-orange-500' : 'bg-purple-600'
-                  }`}>
-                    {plan.popular && <Flame className="h-3 w-3 mr-1" />}
-                    {plan.recommended && <Star className="h-3 w-3 mr-1" />}
-                    {plan.badge}
-                  </Badge>
-                </div>
-              )}
-
-              <CardHeader className="text-center pb-4">
-                <div className="w-12 h-12 mx-auto bg-primary/10 rounded-xl flex items-center justify-center text-primary mb-4">
-                  {plan.icon}
-                </div>
-                <CardTitle className="text-xl">{plan.name}</CardTitle>
-                <CardDescription>{plan.description}</CardDescription>
-                
-                <div className="space-y-2 pt-4">
-                  {comDesconto && (
-                    <div className="text-sm text-muted-foreground line-through">
-                      {formatarBRL(plan.monthlyPrice)}/mês
-                    </div>
-                  )}
-                  <div className="text-2xl sm:text-3xl font-bold text-foreground font-display tracking-tight">
-                    {formatarBRL(plan.monthlyEquivalent)}
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    /mês
-                    {comDesconto && (
-                      <div className="text-xs mt-1">
-                        Total {textoDoPeriodo(periodo).toLowerCase()}: {formatarBRL(plan.price)}
-                      </div>
-                    )}
-                  </div>
-                  {plan.economia > 0 && (
-                    <Badge className="bg-green-700 text-white">economize {plan.economia}%</Badge>
-                  )}
-                </div>
-
-                {plan.emBreve ? (
-                  <Button disabled className="w-full mt-4">
-                    Em breve
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={() => handlePayment(plan.id)}
-                    className="w-full mt-4 transition-all duration-300 bg-green-700 hover:bg-green-800 text-white shadow-lg"
-                  >
-                    <Zap className="mr-2 h-4 w-4" />
-                    Assinar Agora
-                  </Button>
-                )}
-              </CardHeader>
-
-              <CardContent className="space-y-3">
-                {plan.features.map((feature, index) => (
-                  <div key={index} className="flex items-center gap-3">
-                    <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
-                    <div className="flex-1">
-                      <span className="text-sm font-medium text-foreground">
-                        {feature.name}
-                      </span>
-                      <div className="text-xs text-muted-foreground">
-                        {feature.value}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+      {cartoes}
 
       {/* Status da Assinatura */}
       <Card className="rounded-3xl">

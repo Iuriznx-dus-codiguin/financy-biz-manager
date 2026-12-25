@@ -31,11 +31,11 @@ async function quemLancouHoje(supabase: SupabaseClient, tabela: 'receitas' | 'de
   return linhas.map((l) => l.user_id);
 }
 
-/** Só as linhas que podem dar acesso: assinaturas `active` e o registro legado de desenvolvedor. */
+/** Só as linhas que podem dar acesso: assinaturas `active` ou `past_due` e o registro legado de desenvolvedor. */
 function assinaturasAtivas(supabase: SupabaseClient) {
   return todasAsLinhas<LinhaAssinatura & { user_id: string }>((de, ate) =>
     supabase.from('user_subscriptions').select('user_id, status, subscription_type, expires_at, cancelled_at')
-      .eq('status', 'active').order('user_id').range(de, ate)
+      .in('status', ['active', 'past_due']).order('user_id').range(de, ate)
   );
 }
 

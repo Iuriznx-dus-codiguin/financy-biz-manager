@@ -38,7 +38,7 @@ const AvisoComAcesso: React.FC<{ texto: string; aoVer?: () => void; aoFechar: ()
 
 export const SubscriptionBanners: React.FC = () => {
   const {
-    situacao, carregando, ativa, emCarencia, cancelamentoAgendado, acessoAte, diasParaExpirar: daysRemaining,
+    assinatura, situacao, carregando, ativa, emCarencia, cancelamentoAgendado, acessoAte, diasParaExpirar: daysRemaining,
   } = useAssinatura();
   // Guarda qual aviso foi fechado: fechar o de renovação não esconde o que vier depois.
   const [fechado, setFechado] = useState<string | null>(null);
@@ -58,7 +58,7 @@ export const SubscriptionBanners: React.FC = () => {
       texto = `Assinatura cancelada. Seu acesso continua até ${ate}.`;
     } else if (emCarencia) {
       texto = `Não recebemos a renovação. Seu acesso continua até ${ate}.`;
-    } else if (daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3) {
+    } else if (assinatura?.status !== 'past_due' && daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3) {
       // A renovação é automática: sem botão de pagamento, para não pagar em dobro (D-17).
       texto = `Sua assinatura renova em ${daysRemaining} ${daysRemaining === 1 ? 'dia' : 'dias'}.`;
       temBotao = false;
