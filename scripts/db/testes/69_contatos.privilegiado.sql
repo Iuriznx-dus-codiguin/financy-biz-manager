@@ -167,3 +167,39 @@ BEGIN
     RAISE EXCEPTION 'FALHA: backfill %', v_lista;
   END IF;
 END $$;
+
+-- Erro dentro do gatilho numa alteração (aqui: sem leitura em contatos): o vínculo válido fica ----------------
+INSERT INTO public.receitas (user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento, cliente)
+VALUES ('cccccccc-0000-0000-0000-000000000003', 'cccccccc-1111-0000-0000-000000000003', '2026-12-14', 'fica',
+        'vendas', 1, 'pix', 'Vínculo Bom');
+INSERT INTO public.despesas (user_id, dashboard_id, data, descricao, categoria, valor, forma_pagamento, fornecedor)
+VALUES ('cccccccc-0000-0000-0000-000000000003', 'cccccccc-1111-0000-0000-000000000003', '2026-12-14', 'fica',
+        'fornecedores', 1, 'pix', 'Vínculo Bom');
+REVOKE SELECT ON public.contatos FROM authenticated;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'cccccccc-0000-0000-0000-000000000003', true),
+       set_config('request.jwt.claim.role', 'authenticated', true);
+DO $$
+DECLARE
+  v_r public.receitas;
+  v_d public.despesas;
+  v_antes uuid;
+BEGIN
+  SELECT contato_id INTO v_antes FROM public.receitas WHERE descricao = 'fica';
+  IF v_antes IS NULL THEN RAISE EXCEPTION 'FALHA: cenário sem vínculo'; END IF;
+
+  -- mesmo texto, ou só a grafia: nada relevante mudou
+  UPDATE public.receitas SET cliente = 'vinculo  bom' WHERE descricao = 'fica' RETURNING * INTO v_r;
+  UPDATE public.despesas SET fornecedor = fornecedor WHERE descricao = 'fica' RETURNING * INTO v_d;
+  IF v_r.contato_id IS DISTINCT FROM v_antes OR v_d.contato_id IS DISTINCT FROM v_antes THEN
+    RAISE EXCEPTION 'FALHA: erro no gatilho zerou o vínculo (% / %)', v_r.contato_id, v_d.contato_id;
+  END IF;
+
+  -- outro nome: o vínculo antigo não vale mais, mesmo com o erro; o lançamento é aceito
+  UPDATE public.receitas SET cliente = 'Outra Pessoa' WHERE descricao = 'fica' RETURNING * INTO v_r;
+  IF v_r.cliente <> 'Outra Pessoa' OR v_r.contato_id IS NOT NULL THEN
+    RAISE EXCEPTION 'FALHA: manteve o vínculo de outro nome %', row_to_json(v_r);
+  END IF;
+END $$;
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub', '', true), set_config('request.jwt.claim.role', '', true);

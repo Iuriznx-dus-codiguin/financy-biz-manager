@@ -163,7 +163,8 @@ CREATE INDEX IF NOT EXISTS idx_despesas_contato ON public.despesas (contato_id) 
 
 -- BEFORE em receitas e despesas. O nome do gatilho ordena depois de ensure_*_dashboard_trigger (que preenche o
 -- perfil) e de preencher_lancamento. SECURITY INVOKER: a criação do contato segue a RLS de quem lança. Só
--- preenche: qualquer erro vira aviso e o lançamento segue sem contato.
+-- preenche: qualquer erro vira aviso e o lançamento segue sem contato (ou com o vínculo que já tinha, se a
+-- alteração não mexeu nele).
 CREATE OR REPLACE FUNCTION public.vincular_contato()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -180,6 +181,7 @@ DECLARE
   v_texto_mudou boolean := false;
   v_contato_excluido boolean := false;
   v_empresarial boolean;
+  v_manter_vinculo boolean := false;  -- alteração que não mexe em nada do vínculo: um erro não o desfaz
 BEGIN
   -- ON DELETE SET NULL também é uma alteração que deixa contato_id nulo: o contato excluído não pode voltar.
   IF TG_OP = 'UPDATE' THEN
@@ -198,6 +200,14 @@ BEGIN
   END IF;
   v_nome := public.aparar_nome(left(public.aparar_nome(v_texto), 120));
   v_chave := public.normalizar_nome(v_nome);
+  -- Calculado antes de tudo que consulta ou grava contatos: no EXCEPTION, NEW já pode ter sido mexido.
+  IF TG_OP = 'UPDATE' THEN
+    v_manter_vinculo := NEW.contato_id IS NOT DISTINCT FROM OLD.contato_id
+      AND NEW.dashboard_id IS NOT DISTINCT FROM OLD.dashboard_id
+      AND NEW.user_id IS NOT DISTINCT FROM OLD.user_id
+      AND v_chave IS NOT DISTINCT FROM
+          public.normalizar_nome(public.aparar_nome(left(public.aparar_nome(v_texto_antigo), 120)));
+  END IF;
   v_empresarial := EXISTS (SELECT 1 FROM public.user_dashboards d
                            WHERE d.id = NEW.dashboard_id AND d.user_id = NEW.user_id AND d.type = 'business');
 
@@ -242,7 +252,7 @@ BEGIN
   RETURN NEW;
 EXCEPTION WHEN OTHERS THEN
   RAISE WARNING 'Lançamento sem contato (%): %', TG_TABLE_NAME, SQLERRM;
-  NEW.contato_id := NULL;
+  NEW.contato_id := CASE WHEN v_manter_vinculo THEN OLD.contato_id END;
   RETURN NEW;
 END;
 $$;
