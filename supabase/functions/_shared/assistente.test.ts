@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   categoriaParaGravar, categoriasParaOModelo, type ContextoDoRegistro, contaPeloNome, formaPagamentoPadrao,
-  lancamentoDoAssistente, respostaDaConsulta, type TipoConsulta,
+  intervaloDaConsulta, lancamentoDoAssistente, respostaDaConsulta, type TipoConsulta,
 } from './assistente.ts';
 import { somarDias } from './datas.ts';
-import type { ContaParaIA, DadosParaIA, LancamentoParaIA } from './resumoIA.ts';
+import { type ContaParaIA, type DadosParaIA, type LancamentoParaIA, resumoParaIA } from './resumoIA.ts';
 
 const HOJE = '2026-12-20';
 const contas = [
@@ -238,6 +238,32 @@ describe('respostaDaConsulta', () => {
     expect(consultar('lucro', dados({ lancamentos: comCartao }))).toMatchObject({
       periodo: '2026-12-01 a 2026-12-31', receitas_pagas: 3000, despesas_pagas: 1500, resultado: 1500,
     });
+  });
+
+  it('"este mês" da consulta é o mês inteiro: lucro, gastos e despesas iguais ao resumo (o Início)', () => {
+    // Compra no cartão é sempre paga, mesmo com data depois de hoje: entra no "sobrou no mês" do Início.
+    const compraFutura = lanc({ tipo: 'despesa', valor: 300, data: '2026-12-27', categoria: 'compras', conta_id: 'n' });
+    const d = dados({ lancamentos: [salario, compraFutura] });
+    const intervalo = intervaloDaConsulta('este_mes', HOJE);
+    const { resultadoPago, gastosPorCategoria } = resumoParaIA(d);
+    expect(resultadoPago).toEqual({ receitas: 3000, despesas: 300, resultado: 2700 });
+
+    const lucro = respostaDaConsulta('lucro', d, intervalo);
+    expect({ receitas: lucro.receitas_pagas, despesas: lucro.despesas_pagas, resultado: lucro.resultado }).toEqual(resultadoPago);
+    const categorias = respostaDaConsulta('por_categoria', d, intervalo).categorias as { nome: string; valor: number }[];
+    expect(categorias.map((c) => [c.nome, c.valor])).toEqual(gastosPorCategoria.map((g) => [g.nome, g.valor]));
+    expect(respostaDaConsulta('despesas', d, intervalo).despesas).toEqual({ pagas: 300, pendentes: 0, quantidade: 1 });
+    // Sem período, a consulta usa o mesmo mês inteiro.
+    expect(intervaloDaConsulta(undefined, HOJE)).toEqual(intervalo);
+  });
+
+  it('os outros períodos seguem os filtros da plataforma', () => {
+    expect(intervaloDaConsulta('este_mes', HOJE)).toEqual({ inicio: '2026-12-01', fim: '2026-12-31' });
+    expect(intervaloDaConsulta('mes_passado', HOJE)).toEqual({ inicio: '2026-11-01', fim: '2026-11-30' });
+    expect(intervaloDaConsulta('ultimos_30_dias', HOJE)).toEqual({ inicio: '2026-11-20', fim: HOJE });
+    expect(intervaloDaConsulta('este_ano', HOJE)).toEqual({ inicio: '2026-01-01', fim: HOJE });
+    expect(intervaloDaConsulta('tudo', HOJE)).toEqual({ inicio: '2000-01-01', fim: HOJE });
+    expect(intervaloDaConsulta('qualquer', HOJE)).toEqual({ inicio: '2026-12-01', fim: '2026-12-31' });
   });
 
   it('lucro do empresarial soma o lucro da DRE das competências do período', () => {

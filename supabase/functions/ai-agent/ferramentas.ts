@@ -2,8 +2,8 @@
 // consultas) ficam em _shared/assistente.ts; aqui só se lê o banco e se passa pelas regras.
 // Tudo é filtrado por usuário e pelo dashboard já conferido (perfilDoUsuario).
 import {
-  ArgumentoInvalido, categoriaParaGravar, dataDoArgumento, lancamentoDoAssistente, respostaDaConsulta,
-  textoDoArgumento, TIPOS_CONSULTA, type TipoConsulta, valorDoArgumento,
+  ArgumentoInvalido, categoriaParaGravar, dataDoArgumento, intervaloDaConsulta, lancamentoDoAssistente,
+  PERIODOS_CONSULTA, respostaDaConsulta, textoDoArgumento, TIPOS_CONSULTA, type TipoConsulta, valorDoArgumento,
 } from '../_shared/assistente.ts';
 import type { TipoLancamento, TipoPerfil } from '../_shared/categorias.ts';
 import { contasDoPerfil, dadosParaIA, ehEstruturaAusente, personalizadasDoPerfil } from '../_shared/consultasIA.ts';
@@ -11,7 +11,6 @@ import { hojeISO, inicioDoMes } from '../_shared/datas.ts';
 import { formatarBRL } from '../_shared/dinheiro.ts';
 import type { SupabaseClient } from '../_shared/supabase.ts';
 import { invalidarContexto } from './contexto.ts';
-import { intervaloDoPeriodo, PERIODOS } from './periodos.ts';
 
 export interface ResultadoFerramenta {
   success: boolean;
@@ -71,7 +70,7 @@ export const FERRAMENTAS = [
               + "'por_categoria': gastos pagos por categoria. 'impostos': despesas da categoria de impostos. 'metas': objetivos. "
               + "'todas_transacoes'/'por_periodo': lista de receitas e despesas.",
           },
-          periodo: { type: 'string', enum: [...PERIODOS], description: "Período. 'tudo' = todo o histórico. Padrão: este mês até hoje." },
+          periodo: { type: 'string', enum: [...PERIODOS_CONSULTA], description: "Período. 'este_mes' = o mês inteiro; 'tudo' = todo o histórico. Padrão: este mês." },
           categoria: { type: 'string', description: 'Filtrar por categoria, pelo identificador ou nome (opcional; receitas, despesas, por_categoria e listas)' },
         },
         required: ['query_type'],
@@ -237,7 +236,7 @@ async function consultar(escopo: Escopo, args: Args): Promise<ResultadoFerrament
   const tipo = String(args.query_type ?? '') as TipoConsulta;
   if (!TIPOS_CONSULTA.includes(tipo)) return { success: false, error: 'Tipo de consulta não suportado' };
   const hoje = hojeISO();
-  const intervalo = intervaloDoPeriodo(typeof args.periodo === 'string' ? args.periodo : undefined, hoje);
+  const intervalo = intervaloDaConsulta(typeof args.periodo === 'string' ? args.periodo : undefined, hoje);
   const dados = await dadosParaIA(escopo.supabase, escopo.userId, escopo.dashboardId, escopo.modo, inicioDoMes(hoje), hoje);
   const categoria = textoDoArgumento(args.categoria, 'a categoria', 60) ?? null;
   const data = respostaDaConsulta(tipo, dados, intervalo, categoria);

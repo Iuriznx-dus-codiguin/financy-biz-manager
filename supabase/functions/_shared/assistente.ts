@@ -5,7 +5,9 @@ import {
   type CategoriaPersonalizada, categoriasDo, nomeDaCategoria, type TipoLancamento, type TipoPerfil,
 } from './categorias.ts';
 import { normalizarNome } from './contatos.ts';
-import { type DataISO, dataNoIntervalo, ehDataISO, inicioDoMes, type Intervalo } from './datas.ts';
+import {
+  type DataISO, dataNoIntervalo, ehDataISO, fimDoMes, inicioDoMes, type Intervalo, intervaloDoFiltro,
+} from './datas.ts';
 import { arredondarReais, deCentavos, formatarPercentual, interpretarValor, paraCentavos } from './dinheiro.ts';
 import { competenciaDe, dreDosMeses, percentualDaReceita } from './dre.ts';
 import { aPagarAReceber, resultadoDoPeriodo, type TipoConta } from './financeiro.ts';
@@ -173,6 +175,23 @@ export const TIPOS_CONSULTA = [
   'todas_transacoes', 'por_periodo',
 ] as const;
 export type TipoConsulta = (typeof TIPOS_CONSULTA)[number];
+
+export const PERIODOS_CONSULTA = [
+  'hoje', 'ontem', 'esta_semana', 'este_mes', 'mes_passado', 'ultimos_30_dias', 'ultimos_90_dias',
+  'este_ano', 'ano_passado', 'tudo',
+] as const;
+
+/**
+ * Intervalo de cada período das consultas, em datas de Brasília; sem período (ou desconhecido), este mês. "Este mês"
+ * é o mês inteiro, como no Início e no resumo: a compra no cartão com data depois de hoje já é paga e conta no
+ * "sobrou no mês", e os pendentes do mês aparecem separados. Os outros períodos seguem os filtros da plataforma.
+ */
+export function intervaloDaConsulta(periodo: string | undefined, hoje: DataISO): Intervalo {
+  if (periodo === 'tudo') return { inicio: '2000-01-01', fim: hoje };
+  const conhecido = (PERIODOS_CONSULTA as readonly string[]).includes(periodo ?? '') ? periodo as string : 'este_mes';
+  if (conhecido === 'este_mes') return { inicio: inicioDoMes(hoje), fim: fimDoMes(hoje) };
+  return intervaloDoFiltro(conhecido.replace(/_/g, '-'), hoje);
+}
 
 const MAXIMO_PENDENCIAS = 10;
 const MAXIMO_ULTIMAS = 10;
