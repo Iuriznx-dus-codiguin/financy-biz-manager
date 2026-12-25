@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useAposMutacao } from '@/features/contas/useContas';
 import { useDashboard } from '@/features/dashboards/useDashboard';
+import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
 import { useUserContext } from '@/features/dashboards/useUserContext';
 import { useAuth } from '@/features/auth/useAuth';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -431,6 +432,7 @@ export const FinancyAIChat = () => {
                   : 'Assistente Financy'}
               </p>
             </div>
+            <SectionTourTrigger tourId="agentes-ia" />
           </div>
           <Button
             variant="ghost"

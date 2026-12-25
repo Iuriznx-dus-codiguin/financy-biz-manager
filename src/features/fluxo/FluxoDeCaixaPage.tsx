@@ -11,6 +11,7 @@ import { ehCartao } from '@/features/contas/tipos';
 import { ValorComSinal } from '@/features/contas/ValorComSinal';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { useResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
+import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
 import { nomeDoMes } from '@/features/orcamento/apresentacao';
 import { SeletorDeMes } from '@/features/orcamento/SeletorDeMes';
 import { useToast } from '@/hooks/use-toast';
@@ -65,7 +66,10 @@ export default function FluxoDeCaixaPage() {
   const saldoFinalDoMes = diario.linhas[diario.linhas.length - 1]?.saldoFinal ?? 0;
 
   const titulo = (
-    <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Fluxo de caixa</h1>
+    <div className="flex items-center gap-1">
+      <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Fluxo de caixa</h1>
+      <SectionTourTrigger tourId="fluxo-caixa" />
+    </div>
   );
 
   if (carregando) {
@@ -172,7 +176,7 @@ export default function FluxoDeCaixaPage() {
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="h-11 sm:h-10" disabled={exportando || !paraExportar}>
+            <Button variant="outline" className="h-11 sm:h-10" disabled={exportando || !paraExportar} data-tutorial="fluxo-exportar">
               <Download aria-hidden="true" className="mr-2 h-4 w-4" />{exportando ? 'Exportando...' : 'Exportar'}
             </Button>
           </DropdownMenuTrigger>
@@ -188,7 +192,7 @@ export default function FluxoDeCaixaPage() {
       </div>
 
       <Tabs value={aba} onValueChange={(v) => setAba(v as Aba)} className="space-y-4">
-        <TabsList className="grid h-auto w-full grid-cols-3 sm:inline-grid sm:w-auto">
+        <TabsList className="grid h-auto w-full grid-cols-3 sm:inline-grid sm:w-auto" data-tutorial="fluxo-abas">
           <TabsTrigger value="diario" className="h-11 sm:h-8">Diário</TabsTrigger>
           <TabsTrigger value="mensal" className="h-11 sm:h-8">Mensal</TabsTrigger>
           <TabsTrigger value="projecao" className="h-11 sm:h-8">Projeção</TabsTrigger>

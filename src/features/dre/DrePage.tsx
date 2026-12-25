@@ -11,6 +11,7 @@ import { useContatos } from '@/features/cadastros/useContatos';
 import { ValorComSinal } from '@/features/contas/ValorComSinal';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { usePerfilFiscal } from '@/features/impostos/usePerfilFiscal';
+import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
 import { nomeDoMes } from '@/features/orcamento/apresentacao';
 import { SeletorDeMes } from '@/features/orcamento/SeletorDeMes';
 import { useToast } from '@/hooks/use-toast';
@@ -60,7 +61,12 @@ export default function DrePage() {
   const perfilFiscal = usePerfilFiscal();
   const regime = perfilFiscal.data?.regime ?? null;
 
-  const titulo = <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">DRE gerencial</h1>;
+  const titulo = (
+    <div className="flex items-center gap-1">
+      <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">DRE gerencial</h1>
+      <SectionTourTrigger tourId="dre" />
+    </div>
+  );
 
   if (carregando) {
     return (
@@ -164,6 +170,7 @@ export default function DrePage() {
               className="h-11 sm:h-10"
               disabled={!temPacote || exportando || contatos.isLoading || perfilFiscal.isLoading}
               aria-describedby={semPacote ? 'dre-pacote-plano' : undefined}
+              data-tutorial="dre-pacote"
               onClick={() => void baixarPacote()}
             >
               <Package aria-hidden="true" className="mr-2 h-4 w-4" />Pacote do contador
@@ -182,7 +189,7 @@ export default function DrePage() {
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <SeletorDeMes mes={mes} aoMudar={setMes} />
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center" role="group" aria-labelledby="dre-comparar">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center" role="group" aria-labelledby="dre-comparar" data-tutorial="dre-comparar">
           <span id="dre-comparar" className="text-sm font-medium">Comparar</span>
           <div className="grid grid-cols-4 gap-2 sm:flex">
             {COMPARACOES.map((c) => (
@@ -206,7 +213,7 @@ export default function DrePage() {
         </Cartao>
       </div>
 
-      <Card>
+      <Card data-tutorial="dre-tabela">
         <CardContent className="space-y-4 p-4 sm:p-6">
           <h2 className="sr-only">Demonstração do resultado de {nomeDoMes(mes)}</h2>
           {vazio ? (

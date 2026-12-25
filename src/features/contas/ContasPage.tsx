@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { useResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
+import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
 import type { ContaFinanceira } from '@/shared/lib/tabelasNovas';
 import { CartaoCard } from './CartaoCard';
 import { ContaDialog } from './ContaDialog';
@@ -110,15 +111,18 @@ export default function ContasPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold font-display tracking-tight text-foreground sm:text-3xl">Contas e cartões</h1>
+        <div className="min-w-0" data-tutorial="contas-saldo">
+          <div className="flex items-center gap-1">
+            <h1 className="text-2xl font-bold font-display tracking-tight text-foreground sm:text-3xl">Contas e cartões</h1>
+            <SectionTourTrigger tourId="contas" />
+          </div>
           <p className="mt-2 text-sm text-muted-foreground">Saldo disponível</p>
           <p className="text-3xl font-bold font-display tracking-tight">
             <ValorComSinal valor={calculos.disponivel} />
           </p>
           <p className="text-xs text-muted-foreground">Soma das contas ativas, sem contar cartões.</p>
         </div>
-        <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2 sm:flex sm:flex-wrap">
+        <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2 sm:flex sm:flex-wrap" data-tutorial="contas-acoes">
           <Button className="h-11 sm:h-10" onClick={() => setDialogo({ tipo: 'conta', conta: null })}>
             <Plus aria-hidden="true" className="mr-2 h-4 w-4" />Nova conta
           </Button>

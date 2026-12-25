@@ -81,12 +81,12 @@ function InicioEmpresarial({ resumo, alertas }: { resumo: UsoDoResumoFinanceiro;
         </Indicador>
       </section>
 
-      <BlocoFluxoProjetado />
+      <div className="empty:hidden" data-tutorial="inicio-fluxo"><BlocoFluxoProjetado /></div>
 
       {/* No celular a ordem é a das colunas: vencimentos, impostos, DRE, alertas e cartões. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="min-w-0 space-y-4">
-          <BlocoVencimentos regras={regras} hoje={hoje} />
+          <div data-tutorial="inicio-vencimentos"><BlocoVencimentos regras={regras} hoje={hoje} /></div>
           <BlocoImpostos />
           <BlocoDre dre={doMes} carregando={dre.carregando} erro={dre.erro} tentarNovamente={dre.tentarNovamente} />
         </div>
@@ -200,7 +200,7 @@ export default function InicioPage() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="min-w-0 space-y-4">
               <BlocoOrcamento lancamentos={lancamentos} hoje={hoje} />
-              <ProximasContas pendentes={pendentes} contas={contas} hoje={hoje} />
+              <div data-tutorial="proximas-contas"><ProximasContas pendentes={pendentes} contas={contas} hoje={hoje} /></div>
             </div>
             <div className="min-w-0 space-y-4">
               <ResumoCartoes contas={contas} resumos={resumos} />

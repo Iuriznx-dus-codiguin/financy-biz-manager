@@ -13,6 +13,7 @@ import { useCategoriasPersonalizadas } from '@/features/categorias/useCategorias
 import { useUserContext } from '@/features/dashboards/useUserContext';
 import { paraRegraCategorizada } from '@/features/financeiro/modelo';
 import { useResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
+import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
 import { categoriasDo, nomeDaCategoria } from '@/shared/lib/categorias';
 import { inicioDoMes, somarMeses } from '@/shared/lib/datas';
 import { formatarBRL } from '@/shared/lib/dinheiro';
@@ -120,7 +121,12 @@ export default function OrcamentoPage() {
     });
   };
 
-  const titulo = <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Orçamento</h1>;
+  const titulo = (
+    <div className="flex items-center gap-1">
+      <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Orçamento</h1>
+      <SectionTourTrigger tourId="orcamento" />
+    </div>
+  );
 
   if (carregando || orcamentosQ.isLoading) {
     return (
@@ -151,7 +157,7 @@ export default function OrcamentoPage() {
 
   const vazio = orcamentos.length === 0;
   const acoes = (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap" data-tutorial="orcamento-acoes">
       <Button ref={botaoDefinir} className="h-11 sm:h-10" onClick={() => abrir({ tipo: 'definir' })}>
         <Plus aria-hidden="true" className="mr-2 h-4 w-4" />Definir orçamento
       </Button>
@@ -173,7 +179,7 @@ export default function OrcamentoPage() {
           {titulo}
           <p className="mt-1 text-sm text-muted-foreground">Limites mensais de gasto por categoria.</p>
         </div>
-        <SeletorDeMes mes={mes} aoMudar={setMes} />
+        <div data-tutorial="orcamento-mes"><SeletorDeMes mes={mes} aoMudar={setMes} /></div>
       </div>
 
       {mes < mesAtual && !vazio && (

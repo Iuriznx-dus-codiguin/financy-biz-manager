@@ -2,6 +2,7 @@
 import { useSearchParams } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
 import { ContatosAba } from './ContatosAba';
 import { FolhaAba } from './FolhaAba';
 import { useContatos } from './useContatos';
@@ -15,7 +16,10 @@ export default function CadastrosPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Cadastros</h1>
+        <div className="flex items-center gap-1">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Cadastros</h1>
+          <SectionTourTrigger tourId="cadastros" />
+        </div>
         <p className="mt-1 text-sm text-muted-foreground">Clientes, fornecedores e as pessoas da folha.</p>
       </div>
 
@@ -27,7 +31,7 @@ export default function CadastrosPage() {
         </Card>
       ) : (
         <Tabs value={aba} onValueChange={(v) => setParametros({ aba: v }, { replace: true })} className="space-y-4">
-          <TabsList className="flex h-auto w-full sm:inline-flex sm:w-auto">
+          <TabsList className="flex h-auto w-full sm:inline-flex sm:w-auto" data-tutorial="cadastros-abas">
             <TabsTrigger value="contatos" className="h-auto min-h-11 flex-1 whitespace-normal sm:min-h-8 sm:flex-none sm:whitespace-nowrap">Clientes e fornecedores</TabsTrigger>
             <TabsTrigger value="folha" className="h-auto min-h-11 flex-1 whitespace-normal sm:min-h-8 sm:flex-none sm:whitespace-nowrap">Folha</TabsTrigger>
           </TabsList>

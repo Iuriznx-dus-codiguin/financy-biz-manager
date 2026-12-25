@@ -41,7 +41,7 @@ export function ProximasContas({ pendentes, contas, hoje }: Props) {
   };
 
   return (
-    <Card data-tutorial="proximas-contas">
+    <Card>
       <CardHeader className="pb-3">
         <h2 ref={tituloRef} tabIndex={-1} className="font-display text-lg font-semibold leading-none tracking-tight outline-none">Próximas contas (7 dias)</h2>
       </CardHeader>

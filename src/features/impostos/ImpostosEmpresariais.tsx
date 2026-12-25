@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useIsAdmin } from '@/features/admin/useIsAdmin';
+import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
 import type { PerfilFiscal } from '@/shared/lib/fiscal';
 import { ferramentasDoRegime, type Ferramenta } from './apresentacao';
 import { AlertaDividendos } from './ferramentas/AlertaDividendos';
@@ -40,7 +41,12 @@ export default function ImpostosEmpresariais() {
   const quemAbriu = useRef<HTMLButtonElement | null>(null);
   const { perfil, carregando, erro, tentarNovamente, perfilIndisponivel } = resumo;
 
-  const titulo = <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Impostos</h1>;
+  const titulo = (
+    <div className="flex items-center gap-1">
+      <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Impostos</h1>
+      <SectionTourTrigger tourId="impostos" />
+    </div>
+  );
 
   if (carregando) {
     return (
@@ -77,7 +83,7 @@ export default function ImpostosEmpresariais() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
+        <div className="min-w-0" data-tutorial="impostos-perfil">
           {titulo}
           <p className="mt-1 text-sm text-muted-foreground">
             {perfil
@@ -101,22 +107,24 @@ export default function ImpostosEmpresariais() {
         </div>
       </div>
 
-      {perfil ? (
-        <div className="space-y-4">{ferramentasDoRegime(perfil).map((f) => ferramenta(f, resumo, perfil))}</div>
-      ) : (
-        <Card>
-          <CardContent className="space-y-3 p-6">
-            {perfilIndisponivel ? (
-              <p className="font-medium">O perfil fiscal ainda não está disponível. Tente novamente mais tarde.</p>
-            ) : (
-              <>
-                <h2 className="font-medium">Informe o regime da empresa para ver as ferramentas</h2>
-                <Button className="h-11 sm:h-10" onClick={(e) => abrir(e.currentTarget)}>Informar perfil fiscal</Button>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      )}
+      <div data-tutorial="impostos-ferramentas">
+        {perfil ? (
+          <div className="space-y-4">{ferramentasDoRegime(perfil).map((f) => ferramenta(f, resumo, perfil))}</div>
+        ) : (
+          <Card>
+            <CardContent className="space-y-3 p-6">
+              {perfilIndisponivel ? (
+                <p className="font-medium">O perfil fiscal ainda não está disponível. Tente novamente mais tarde.</p>
+              ) : (
+                <>
+                  <h2 className="font-medium">Informe o regime da empresa para ver as ferramentas</h2>
+                  <Button className="h-11 sm:h-10" onClick={(e) => abrir(e.currentTarget)}>Informar perfil fiscal</Button>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
 
       <PerfilFiscalDialog aberto={editando} aoFechar={fechar} atual={perfil} />
     </div>
