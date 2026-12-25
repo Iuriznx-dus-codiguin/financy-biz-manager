@@ -161,6 +161,16 @@ export function temRecurso(
   return false;
 }
 
+/** O que as functions exigem para um recurso do plano: assinatura ativa e recurso no plano (mesma regra da tela). */
+export function recursoLiberado(
+  linha: LinhaAssinatura | null,
+  assinante: LinhaAssinante | null | undefined,
+  recurso: Recurso,
+  agora: Date = new Date(),
+): boolean {
+  return temRecurso(recurso, linha, assinante, agora);
+}
+
 /** true se ainda cabe outro dashboard (-1 = ilimitado). */
 export function podeCriarDashboard(quantidadeAtual: number, limite: number): boolean {
   return limite === -1 || quantidadeAtual < limite;

@@ -1,7 +1,8 @@
-// Autorização: assinatura ativa, posse de dashboard e limite de uso.
-import { assinaturaAtiva, type LinhaAssinante, type LinhaAssinatura } from './assinatura.ts';
+// Autorização: assinatura ativa, recurso do plano, posse de dashboard e limite de uso.
+import { assinaturaAtiva, type LinhaAssinante, type LinhaAssinatura, recursoLiberado } from './assinatura.ts';
 import { ErroHttp, proibido } from './http.ts';
 import { log } from './logger.ts';
+import type { Recurso } from './planos.ts';
 import type { SupabaseClient } from './supabase.ts';
 
 export async function buscarAssinatura(
@@ -25,6 +26,17 @@ export async function exigirAssinaturaAtiva(supabase: SupabaseClient, userId: st
   const { linha, assinante } = await buscarAssinatura(supabase, userId);
   if (!assinaturaAtiva(linha, assinante)) {
     throw new ErroHttp(402, 'ASSINATURA_INATIVA', 'Este recurso exige uma assinatura ativa.');
+  }
+}
+
+/** 402 ASSINATURA_INATIVA sem assinatura ativa; 403 RECURSO_DO_PLANO quando o plano não tem o recurso. */
+export async function exigirRecurso(supabase: SupabaseClient, userId: string, recurso: Recurso): Promise<void> {
+  const { linha, assinante } = await buscarAssinatura(supabase, userId);
+  if (!assinaturaAtiva(linha, assinante)) {
+    throw new ErroHttp(402, 'ASSINATURA_INATIVA', 'Este recurso exige uma assinatura ativa.');
+  }
+  if (!recursoLiberado(linha, assinante, recurso)) {
+    throw new ErroHttp(403, 'RECURSO_DO_PLANO', 'Este recurso não faz parte do seu plano.');
   }
 }
 

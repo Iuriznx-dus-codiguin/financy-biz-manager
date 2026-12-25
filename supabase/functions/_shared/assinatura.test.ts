@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assinaturaAtiva, limiteDeDashboards, limitesDePerfis, planoDaAssinatura, podeCriarDashboard, podeCriarPerfil,
-  situacaoAssinatura, temRecurso,
+  recursoLiberado, situacaoAssinatura, temRecurso,
 } from './assinatura';
 import { PLANOS, PLANOS_A_VENDA, planoPorId } from './planos';
 
@@ -77,6 +77,13 @@ describe('limites e recursos por plan_id (corrige A-05/A-06)', () => {
   it('sem assinatura ativa não há recurso; desenvolvedor tem todos', () => {
     expect(temRecurso('ia_avancada', ativa('pessoal_plus_monthly', { status: 'cancelled' }), null, agora)).toBe(false);
     expect(temRecurso('exportacao_contador', null, { subscription_tier: 'developer', subscribed: true }, agora)).toBe(true);
+  });
+  it('recurso só com assinatura ativa e no plano', () => {
+    const libera = (linha: ReturnType<typeof ativa>) => recursoLiberado(linha, null, 'ia_avancada', agora);
+    expect(libera(ativa('pessoal_monthly'))).toBe(false);
+    expect(libera(ativa('pessoal_plus_monthly'))).toBe(true);
+    expect(libera(ativa('pessoal_plus_monthly', { expires_at: '2026-09-01T00:00:00Z' }))).toBe(false);
+    expect(libera(ativa('business_plus_monthly'))).toBe(true);
   });
   it('encontra o plano pelo plan_id ou pelo plan_name antigo', () => {
     expect(planoDaAssinatura({ status: 'active', subscription_type: 'personal', expires_at: null, plan_name: 'Pro Pessoal - Anual' })?.id).toBe('personal_pro_yearly');
