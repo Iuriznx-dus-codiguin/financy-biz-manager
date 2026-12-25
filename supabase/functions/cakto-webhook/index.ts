@@ -20,6 +20,7 @@ import {
   tierFromPlan,
   valorPago,
 } from '../_shared/cakto.ts';
+import { recusaMantemAcesso } from '../_shared/assinatura.ts';
 import { hojeISO } from '../_shared/datas.ts';
 import { log } from '../_shared/logger.ts';
 import { processarPagamentoAprovado } from '../_shared/pagamentoCakto.ts';
@@ -167,8 +168,10 @@ async function recordWebhookLog(
 
 interface AssinaturaAtual {
   status: string | null;
+  subscription_type: string | null;
   plan_id: string | null;
   expires_at: string | null;
+  cancelled_at: string | null;
   started_at: string | null;
   cakto_subscription_id: string | null;
   metadata: JsonObject | null;
@@ -177,7 +180,7 @@ interface AssinaturaAtual {
 async function assinaturaAtual(supabase: SupabaseClient, userId: string): Promise<AssinaturaAtual | null> {
   const { data, error } = await supabase
     .from('user_subscriptions')
-    .select('status, plan_id, expires_at, started_at, cakto_subscription_id, metadata')
+    .select('status, subscription_type, plan_id, expires_at, cancelled_at, started_at, cakto_subscription_id, metadata')
     .eq('user_id', userId)
     .maybeSingle();
   if (error) throw new WebhookError(500, 'subscription_lookup_failed', 'Erro ao buscar assinatura');
@@ -353,7 +356,7 @@ async function processSubscriptionStop(supabase: SupabaseClient, event: Normaliz
   } else {
     const { data } = await supabase
       .from('user_subscriptions')
-      .select('user_id, status, plan_id, expires_at, started_at, cakto_subscription_id, metadata')
+      .select('user_id, status, subscription_type, plan_id, expires_at, cancelled_at, started_at, cakto_subscription_id, metadata')
       .eq('cakto_subscription_id', event.subscriptionId)
       .maybeSingle();
     atual = data as typeof atual;
@@ -441,8 +444,8 @@ async function processFailedPayment(supabase: SupabaseClient, event: NormalizedC
   const isRenewal = event.eventType === 'subscription_renewal_refused';
 
   // Renovação recusada: past_due. Compra recusada: continua aguardando pagamento — mas não derruba
-  // uma assinatura ativa (ex.: tentativa de trocar de plano com cartão recusado).
-  if (!isRenewal && current?.status === 'active') {
+  // quem ainda tem acesso, inclusive em carência (ex.: tentativa de trocar de plano com cartão recusado).
+  if (recusaMantemAcesso(event.eventType, current)) {
     log('info', 'cakto.compra_recusada_com_assinatura_ativa', { email: event.email });
     return jsonResponse({ success: true, message: 'Falha de pagamento registrada', new_status: 'active' });
   }

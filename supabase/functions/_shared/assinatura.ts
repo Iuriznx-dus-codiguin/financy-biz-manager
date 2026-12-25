@@ -71,6 +71,14 @@ export function emCarencia(linha: LinhaAssinatura | null, agora: Date = new Date
   return assinaturaAtiva(linha, null, agora) && agora.getTime() >= new Date(linha.expires_at).getTime();
 }
 
+/**
+ * Compra recusada (ex.: troca de plano com cartão recusado) não altera a assinatura de quem ainda tem acesso,
+ * inclusive em carência. A renovação recusada segue o próprio caminho (`past_due`).
+ */
+export function recusaMantemAcesso(eventType: string, linha: LinhaAssinatura | null, agora: Date = new Date()): boolean {
+  return eventType !== 'subscription_renewal_refused' && assinaturaAtiva(linha, null, agora);
+}
+
 export function situacaoAssinatura(
   linha: LinhaAssinatura | null,
   assinante?: LinhaAssinante | null,

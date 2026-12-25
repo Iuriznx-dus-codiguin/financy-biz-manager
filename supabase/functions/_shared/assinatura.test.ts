@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   acessoAte, assinaturaAtiva, destinatariosDoLembrete, emCarencia, limiteDeDashboards, limitesDePerfis, planoDaAssinatura, podeCriarDashboard, podeCriarPerfil,
-  recursoLiberado, situacaoAssinatura, temRecurso,
+  recusaMantemAcesso, recursoLiberado, situacaoAssinatura, temRecurso,
 } from './assinatura';
 import { PLANOS, PLANOS_A_VENDA, planoPorId } from './planos';
 
@@ -217,6 +217,27 @@ describe('renovação recusada (past_due) também tem a carência (R-F4-10)', ()
   });
   it('sem data de vencimento não há acesso', () => {
     expect(assinaturaAtiva(recusada(null), null, agora)).toBe(false);
+  });
+});
+
+describe('pagamento recusado não tira o acesso (R-F4-13)', () => {
+  const linha = (status: string, expires_at: string, cancelled_at: string | null = null) =>
+    ativa('pessoal_monthly', { status, expires_at, cancelled_at });
+  const compra = 'purchase_refused';
+
+  it('compra recusada mantém quem ainda tem acesso, inclusive em carência', () => {
+    expect(recusaMantemAcesso(compra, linha('active', '2026-10-27T12:00:00Z'), agora)).toBe(true);
+    expect(recusaMantemAcesso(compra, linha('active', '2026-09-25T12:00:00Z'), agora)).toBe(true);
+    expect(recusaMantemAcesso(compra, linha('past_due', '2026-09-25T12:00:00Z'), agora)).toBe(true);
+    expect(recusaMantemAcesso(compra, linha('active', '2026-10-27T12:00:00Z', '2026-09-20T00:00:00Z'), agora)).toBe(true);
+  });
+  it('sem acesso, a recusa segue para aguardando pagamento', () => {
+    expect(recusaMantemAcesso(compra, linha('past_due', '2026-09-23T12:00:00Z'), agora)).toBe(false);
+    expect(recusaMantemAcesso(compra, linha('active', '2026-09-27T11:00:00Z', '2026-09-20T00:00:00Z'), agora)).toBe(false);
+    expect(recusaMantemAcesso(compra, null, agora)).toBe(false);
+  });
+  it('renovação recusada sempre marca past_due', () => {
+    expect(recusaMantemAcesso('subscription_renewal_refused', linha('active', '2026-10-27T12:00:00Z'), agora)).toBe(false);
   });
 });
 
