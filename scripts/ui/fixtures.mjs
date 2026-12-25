@@ -199,6 +199,27 @@ export function criarFixtures(hoje, perfil = 'business') {
       despesas.push(despesa({ descricao: `${nome} — competência ${competencia.slice(5, 7)}/${competencia.slice(0, 4)}`, valor: 86.05, data: vencimento, status: 'pendente', conta_id: CONTA.principal, categoria: 'impostos' }));
     }
   }
+  // Cadastros: pendências vencidas e a vencer dos contatos (ligadas só pelo nome) e a folha.
+  if (empresarial) {
+    receitas.push(
+      receita({ descricao: 'Encomenda de dezembro', valor: 380, data: dia(hoje, -12), status: 'pendente', conta_id: CONTA.principal, cliente: 'Maria Silva' }),
+      receita({ descricao: 'Encomenda de janeiro', valor: 240, data: dia(hoje, 12), status: 'pendente', conta_id: CONTA.principal, cliente: 'maria silva' }),
+    );
+    despesas.push(
+      despesa({ descricao: 'Papel e embalagens', valor: 175.5, data: dia(hoje, -6), status: 'pendente', conta_id: CONTA.principal, categoria: 'mercadorias-insumos', fornecedor: 'Papelaria Central' }),
+      despesa({ descricao: 'Reposição de etiquetas', valor: 92, data: dia(hoje, 9), status: 'pendente', conta_id: CONTA.principal, categoria: 'mercadorias-insumos', fornecedor: 'Papelaria Central' }),
+    );
+  }
+  const membro = (n, nome, tipo, salario, periodicidade, dia_pagamento, status = 'ativo') => ({
+    id: `e0000000-0000-4000-8000-00000000000${n}`, user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome, email: '',
+    cargo: tipo === 'pro_labore' ? 'Sócio (pró-labore)' : 'Funcionário', tipo, salario, periodicidade, dia_pagamento, status,
+    created_at: agora, updated_at: agora,
+  });
+  const equipe_membros = empresarial ? [
+    membro(1, 'Ana Exemplo', 'pro_labore', 4500, 'mensal', 28),
+    membro(2, 'Bruno Costa', 'funcionario', 2200, 'mensal', 5),
+    membro(3, 'Carla Dias', 'funcionario', 650, 'semanal', 10, 'inativo'),
+  ] : [];
   const orcamento = (n, categoria, valor_mensal) => ({
     id: `0c000000-0000-4000-8000-00000000000${n}`, user_id: USUARIO_ID, dashboard_id: PERFIL_ATUAL, categoria, categoria_personalizada: '', valor_mensal,
   });
@@ -268,6 +289,7 @@ export function criarFixtures(hoje, perfil = 'business') {
     contatos: empresarial ? [
       { id: 'c0000000-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome: 'Maria Silva', tipo: 'cliente', documento: null, email: 'maria@exemplo.com', telefone: '5511988880000' },
       { id: 'c0000000-0000-4000-8000-000000000002', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome: 'Papelaria Central', tipo: 'fornecedor', documento: '12.345.678/0001-90', email: null, telefone: null },
+      { id: 'c0000000-0000-4000-8000-000000000003', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome: 'Studio Aurora', tipo: 'ambos', documento: null, email: null, telefone: '5511977770000' },
     ] : [],
     user_roles: [],
     onboarding_data: [{
@@ -275,7 +297,7 @@ export function criarFixtures(hoje, perfil = 'business') {
       salary_range: null, saldo_conta: 0, saldo_carteira: 0, receita_extra: 0, dividas_atuais: 0, how_did_you_know: 'indicacao',
       termos_aceitos: true, created_at: agora,
     }],
-    payment_notifications: [], section_tutorials: [`${perfil}:lancamentos`, `${perfil}:dashboard`, `${perfil}:metas`, `${perfil}:relatorios`].map((n) => ({ section_name: n, user_id: USUARIO_ID })), impostos: [], metas, metas_aportes: aportes, equipe_membros: [],
+    payment_notifications: [], section_tutorials: [`${perfil}:lancamentos`, `${perfil}:dashboard`, `${perfil}:metas`, `${perfil}:relatorios`].map((n) => ({ section_name: n, user_id: USUARIO_ID })), impostos: [], metas, metas_aportes: aportes, equipe_membros,
     contas_financeiras, transferencias, transacoes_externas, receitas, despesas, categorias_personalizadas, orcamentos,
   };
 

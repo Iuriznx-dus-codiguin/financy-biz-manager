@@ -25,6 +25,7 @@ const RelatoriosPage = carregarPagina(() => import("@/features/relatorios/Relato
 const FechamentoPage = carregarPagina(() => import("@/features/fechamento/FechamentoPage"));
 const FluxoDeCaixaPage = carregarPagina(() => import("@/features/fluxo/FluxoDeCaixaPage"));
 const DrePage = carregarPagina(() => import("@/features/dre/DrePage"));
+const CadastrosPage = carregarPagina(() => import("@/features/cadastros/CadastrosPage"));
 const AgentesIAPage = carregarPagina(() => import("@/features/ia/AgentesIAPage"));
 const AssinaturaPage = carregarPagina(() => import("@/features/assinatura/AssinaturaPage"));
 const ConfiguracoesPage = carregarPagina(() => import("@/features/configuracoes/ConfiguracoesPage"));
@@ -75,6 +76,7 @@ const App = () => (
               <Route path="/fechamento" element={<FechamentoPage />} />
               <Route path="/fluxo-caixa" element={<FluxoDeCaixaPage />} />
               <Route path="/dre" element={<DrePage />} />
+              <Route path="/cadastros" element={<CadastrosPage />} />
               <Route path="/agentes-ia" element={<AgentesIAPage />} />
               <Route path="/assinatura" element={<AssinaturaPage />} />
               <Route path="/configuracoes" element={<ConfiguracoesPage />} />

@@ -18,6 +18,16 @@ export interface MembroFolha {
   ativo: boolean;
 }
 
+export const ROTULOS_TIPO_CONTATO: Record<Contato['tipo'], string> = {
+  cliente: 'Cliente', fornecedor: 'Fornecedor', ambos: 'Cliente e fornecedor',
+};
+
+export const ROTULOS_TIPO_MEMBRO: Record<MembroFolha['tipo'], string> = {
+  funcionario: 'Funcionário', pro_labore: 'Pró-labore',
+};
+
+export const AVISO_DA_CONTA_A_PAGAR = 'Salvar cria a conta a pagar recorrente na categoria Salários (ou Pró-labore).';
+
 type Linha = Record<string, unknown>;
 
 const texto = (v: unknown): string | null => (v === null || v === undefined || v === '' ? null : String(v));

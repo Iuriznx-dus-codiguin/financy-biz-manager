@@ -18,8 +18,8 @@ describe('menus por modo', () => {
   it('o pessoal não tem seções só empresariais e o empresarial tem todas', () => {
     for (const id of BUSINESS_ONLY_SECTIONS) {
       expect(MENU_POR_MODO.personal).not.toContain(id);
-      // O menu do modo ganha o Fluxo de caixa e a DRE junto com as outras telas novas do empresarial (Tarefa 16).
-      if (id !== 'fluxo-caixa' && id !== 'dre') expect(MENU_POR_MODO.business).toContain(id);
+      // O menu do modo ganha Fluxo de caixa, DRE e Cadastros junto, quando o menu empresarial é fechado (Tarefa 16).
+      if (id !== 'fluxo-caixa' && id !== 'dre' && id !== 'cadastros') expect(MENU_POR_MODO.business).toContain(id);
     }
   });
 
@@ -110,5 +110,15 @@ describe('DRE', () => {
     expect(isSectionAllowedWhenBlocked('dre')).toBe(false);
     expect(MENU_ITEMS.find((i) => i.id === 'dre')).toMatchObject({ label: 'DRE', businessOnly: true });
     expect(MENU_POR_MODO.personal).not.toContain('dre');
+  });
+});
+
+describe('cadastros', () => {
+  it('é exclusivo do empresarial, tem rota e fica bloqueado sem assinatura', () => {
+    expect(SECTION_TO_ROUTE.cadastros).toBe('/cadastros');
+    expect(isBusinessOnlySection('cadastros')).toBe(true);
+    expect(isSectionAllowedWhenBlocked('cadastros')).toBe(false);
+    expect(MENU_ITEMS.find((i) => i.id === 'cadastros')).toMatchObject({ label: 'Cadastros', businessOnly: true });
+    expect(MENU_POR_MODO.personal).not.toContain('cadastros');
   });
 });

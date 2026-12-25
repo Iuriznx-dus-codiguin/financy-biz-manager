@@ -27,6 +27,7 @@ export const SECTION_TO_ROUTE: Record<string, string> = {
   'fechamento': '/fechamento',
   'fluxo-caixa': '/fluxo-caixa',
   'dre': '/dre',
+  'cadastros': '/cadastros',
   'agentes-ia': '/agentes-ia',
   'assinatura': '/assinatura',
   'configuracoes': '/configuracoes',
@@ -43,7 +44,7 @@ export const ROUTE_TO_SECTION: Record<string, string> = Object.fromEntries(
 export const ALLOWED_SECTIONS_WHEN_BLOCKED = ['assinatura', 'configuracoes', 'ajuda', 'suporte'] as const;
 
 // Seções que requerem dashboard empresarial
-export const BUSINESS_ONLY_SECTIONS = ['equipe', 'fechamento', 'fluxo-caixa', 'dre'] as const;
+export const BUSINESS_ONLY_SECTIONS = ['equipe', 'fechamento', 'fluxo-caixa', 'dre', 'cadastros'] as const;
 
 // Menu items compartilhados entre AppSidebar e MobileSidebar
 export const MENU_ITEMS: MenuItem[] = [
@@ -58,6 +59,7 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: 'fechamento', label: 'Fechamento de Caixa', businessOnly: true },
   { id: 'fluxo-caixa', label: 'Fluxo de caixa', businessOnly: true },
   { id: 'dre', label: 'DRE', businessOnly: true },
+  { id: 'cadastros', label: 'Cadastros', businessOnly: true },
   { id: 'agentes-ia', label: 'Assistente de IA', businessOnly: false },
   { id: 'assinatura', label: 'Assinatura', businessOnly: false },
   { id: 'configuracoes', label: 'Configurações', businessOnly: false },
