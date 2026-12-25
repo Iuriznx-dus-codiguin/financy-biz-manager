@@ -78,6 +78,14 @@ INSERT INTO public.user_dashboards (id, user_id, name, type, is_default) VALUES
   ('eeeeeeee-2222-0000-0000-000000000005', 'eeeeeeee-0000-0000-0000-000000000005', 'Freela', 'business', false);
 ALTER TABLE public.user_dashboards ENABLE TRIGGER criar_conta_principal;
 
+-- O backfill soma o saldo do onboarding no perfil padrão; o índice de 20250927220643 garante que há um só
+DO $$ BEGIN
+  INSERT INTO public.user_dashboards (user_id, name, type, is_default)
+  VALUES ('eeeeeeee-0000-0000-0000-000000000005', 'Padrão repetido', 'personal', true);
+  RAISE EXCEPTION 'FALHA: aceitou um segundo perfil padrão';
+EXCEPTION WHEN unique_violation THEN NULL;
+END $$;
+
 DO $$
 DECLARE
   v_casa public.contas_financeiras;
