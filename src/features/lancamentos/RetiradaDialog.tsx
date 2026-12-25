@@ -8,13 +8,14 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/features/auth/useAuth';
+import { useMembrosFolha } from '@/features/cadastros/useFolha';
 import { ehCartao } from '@/features/contas/tipos';
 import { useContas } from '@/features/contas/useContas';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { useUserContext } from '@/features/dashboards/useUserContext';
 import { hojeISO } from '@/shared/lib/datas';
 import { formatarBRL } from '@/shared/lib/dinheiro';
-import { argsDaRetirada, validarRetirada, type FormRetirada } from './retirada';
+import { argsDaRetirada, proLaboreJaNaFolha, validarRetirada, type FormRetirada } from './retirada';
 import { useRegistrarRetirada } from './useRetirada';
 
 const CAMPO = 'h-11 sm:h-10';
@@ -54,6 +55,7 @@ function Formulario({ aoFechar, registrar }: { aoFechar: () => void; registrar: 
   const { currentDashboard, dashboards } = useDashboard();
   const contas = (useContas().data ?? []).filter((c) => !ehCartao(c) && !c.arquivada);
   const pessoais = dashboards.filter((d) => d.type === 'personal');
+  const folha = useMembrosFolha().data;
   const [tipo, setTipo] = useState<FormRetirada['tipo']>('pro_labore');
   const [valor, setValor] = useState('');
   const [data, setData] = useState(hojeISO());
@@ -112,6 +114,13 @@ function Formulario({ aoFechar, registrar }: { aoFechar: () => void; registrar: 
           ))}
         </RadioGroup>
       </fieldset>
+
+      {proLaboreJaNaFolha(tipo, folha) && (
+        <p role="status" className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+          O pró-labore já está na Folha e gera uma conta a pagar todo mês. Registrar aqui lança outra despesa de
+          pró-labore: para não contar duas vezes, dê baixa na conta da Folha ou desligue o pró-labore em Cadastros.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-2">

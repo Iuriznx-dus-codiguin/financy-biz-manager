@@ -1,4 +1,5 @@
 // Retirada do sócio: validação do formulário e argumentos da RPC registrar_retirada. Funções puras (retirada.test.ts).
+import type { MembroFolha } from '@/features/cadastros/modelo';
 import { ehDataISO } from '@/shared/lib/datas';
 import { interpretarValor } from '@/shared/lib/dinheiro';
 import type { RpcsNovas } from '@/shared/lib/rpcNovas';
@@ -19,6 +20,13 @@ export function validarRetirada(f: FormRetirada): Partial<Record<'valor' | 'data
   if (valor === null || valor <= 0) erros.valor = 'Informe um valor maior que zero, como 1.500,00.';
   if (!ehDataISO(f.data)) erros.data = 'Informe a data da retirada.';
   return erros;
+}
+
+/** A Folha já gera a conta do pró-labore: registrar a retirada também contaria a despesa duas vezes. */
+export function proLaboreJaNaFolha(
+  tipo: FormRetirada['tipo'], membros: Pick<MembroFolha, 'tipo' | 'ativo'>[] | undefined,
+): boolean {
+  return tipo === 'pro_labore' && !!membros?.some((m) => m.ativo && m.tipo === 'pro_labore');
 }
 
 /** Só com o formulário já validado. A conta pessoal não é escolhida na tela: o banco usa a principal. */

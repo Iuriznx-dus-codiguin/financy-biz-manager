@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { argsDaRetirada, validarRetirada, type FormRetirada } from './retirada';
+import { argsDaRetirada, proLaboreJaNaFolha, validarRetirada, type FormRetirada } from './retirada';
 
 const form: FormRetirada = {
   tipo: 'pro_labore', valor: '1.234,56', data: '2026-12-24', contaEmpresaId: 'c1', perfilPessoalId: 'p1', socio: ' Ana ',
@@ -31,5 +31,19 @@ describe('argsDaRetirada', () => {
   it('"Não lançar no pessoal" manda o perfil nulo; nome em branco também', () => {
     expect(argsDaRetirada({ ...form, tipo: 'distribuicao_lucros', perfilPessoalId: null, socio: '  ' }, 'emp'))
       .toMatchObject({ p_tipo: 'distribuicao_lucros', p_perfil_pessoal_id: null, p_socio: null });
+  });
+});
+
+describe('proLaboreJaNaFolha', () => {
+  const membro = { tipo: 'pro_labore' as const, ativo: true };
+
+  it('avisa só na retirada de pró-labore com pró-labore ativo na folha', () => {
+    expect(proLaboreJaNaFolha('pro_labore', [membro])).toBe(true);
+    expect(proLaboreJaNaFolha('distribuicao_lucros', [membro])).toBe(false);
+    expect(proLaboreJaNaFolha('pro_labore', [{ ...membro, ativo: false }, { tipo: 'funcionario', ativo: true }])).toBe(false);
+  });
+
+  it('sem a folha (carregando ou indisponível) não avisa', () => {
+    expect(proLaboreJaNaFolha('pro_labore', undefined)).toBe(false);
   });
 });

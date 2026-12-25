@@ -181,6 +181,7 @@ singular, suporte com os planos reais, textos; relatório final com decisões pe
 | D-18 | Cancelamento com e-mail cancela a assinatura atual mesmo se o evento for de uma assinatura antiga (A-12). Hoje: mantido e divergência registrada no log. | Enviar exemplos reais de `subscription_canceled`; cancelar só quando `cakto_subscription_id` coincidir. |
 | D-19 | Checagem antecipada de telefone duplicado no onboarding (A-48). | Manter só a constraint (a RPC já devolve a mensagem); uma RPC de disponibilidade permitiria enumerar telefones. |
 | D-20 | Periodicidades já suportadas pelo banco (quinzenal, bimestral, trimestral, semestral) não aparecem nos formulários. | Expor no formulário de impostos e lançamentos (baixo risco; o banco e as regras já tratam). |
+| D-21 | Pró-labore pela Folha e pela Retirada do sócio não têm ligação: quem usa as duas lança a despesa duas vezes. A retirada de pró-labore deve quitar a conta da folha do mês, ou dar baixa na conta da folha deve criar a entrada no perfil pessoal? | A retirada de pró-labore quita a pendência da folha do mesmo mês quando existir (risco baixo, sem perda de dado). Hoje: aviso na tela da retirada. |
 
 ## 8. Pré-requisitos de deploy (resumo; detalhes no PR)
 
