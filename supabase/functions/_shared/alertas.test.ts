@@ -162,7 +162,7 @@ describe('alertasEmpresariais', () => {
   it('avisa saldo previsto negativo, teto do MEI e Fator R', () => {
     const alertas = alertasEmpresariais({
       projecao30: { primeiroNegativo: '2027-01-08', menorSaldo: -1500.5 },
-      tetoMei: { percentual: 0.8567, faixa: 'atencao' },
+      tetoMei: { percentual: 0.8567, faixa: 'atencao', tolerancia: 0.2 },
       fatorR: { fator: 0.2, meta: 0.28, faltaPorMes: 1600 },
     });
     expect(alertas).toEqual([
@@ -185,16 +185,21 @@ describe('alertasEmpresariais', () => {
 
   it('muda o título do teto conforme a faixa', () => {
     const titulo = (faixa: 'ok' | 'excedido' | 'retroativo') =>
-      alertasEmpresariais({ ...vazio, tetoMei: { percentual: 1.3, faixa } })[0]?.titulo;
+      alertasEmpresariais({ ...vazio, tetoMei: { percentual: 1.3, faixa, tolerancia: 0.2 } })[0]?.titulo;
     expect(titulo('ok')).toBeUndefined();
     expect(titulo('excedido')).toBe('Teto do MEI ultrapassado');
     expect(titulo('retroativo')).toBe('Teto do MEI ultrapassado em mais de 20%');
   });
 
+  it('o percentual do título retroativo vem da tolerância do parâmetro', () => {
+    const [alerta] = alertasEmpresariais({ ...vazio, tetoMei: { percentual: 1.5, faixa: 'retroativo', tolerancia: 0.255 } });
+    expect(alerta.titulo).toBe('Teto do MEI ultrapassado em mais de 25,5%');
+  });
+
   it('não arredonda para cima até a meta nem até 100%', () => {
     const [teto, fator] = alertasEmpresariais({
       ...vazio,
-      tetoMei: { percentual: 0.9999, faixa: 'atencao' },
+      tetoMei: { percentual: 0.9999, faixa: 'atencao', tolerancia: 0.2 },
       fatorR: { fator: 0.27999, meta: 0.28, faltaPorMes: 0.1 },
     });
     expect(teto.detalhe).toBe('Você já faturou 99% do teto do ano.');

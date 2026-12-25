@@ -27,7 +27,10 @@ export interface ResumoFiscal {
   /** A tabela do perfil fiscal ainda não existe no banco (migração não aplicada). */
   perfilIndisponivel: boolean;
   /** Só MEI. */
-  teto: { faturamento: number; limite: number; percentual: number; faixa: FaixaTetoMei; usado: ParametroUsado } | null;
+  teto: {
+    faturamento: number; limite: number; percentual: number; faixa: FaixaTetoMei; tolerancia: number;
+    usado: ParametroUsado;
+  } | null;
   /** MEI e Simples. */
   proximoDas: { descricao: string; vencimento: string; valor: number | null; usado: ParametroUsado | null } | null;
   /** Só Simples nos Anexos III ou V. */
@@ -43,7 +46,7 @@ function calcular({ perfil, parametros, lancamentos, personalizadas, hoje }: Con
     const faturamento = faturamentoBrutoNoAno(lancamentos, ano, personalizadas);
     const limite = tetoMeiDoAno(parametroDoTeto.valor, ano, perfil.inicio_atividade);
     teto = {
-      faturamento, limite, usado: parametroDoTeto.usado,
+      faturamento, limite, usado: parametroDoTeto.usado, tolerancia: parametroDoTeto.valor.tolerancia,
       ...situacaoTetoMei(faturamento, limite, parametroDoTeto.valor.tolerancia),
     };
   }

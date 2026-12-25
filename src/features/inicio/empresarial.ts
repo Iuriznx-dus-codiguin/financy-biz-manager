@@ -43,7 +43,7 @@ export function contextoEmpresarial(
   return {
     projecao30: projecao30
       && { primeiroNegativo: projecao30.primeiroNegativo, menorSaldo: projecao30.menorSaldo.valor },
-    tetoMei: teto && { percentual: teto.percentual, faixa: teto.faixa },
+    tetoMei: teto && { percentual: teto.percentual, faixa: teto.faixa, tolerancia: teto.tolerancia },
     fatorR: fatorR && { fator: fatorR.fator, meta: fatorR.meta, faltaPorMes: fatorR.faltaPorMes },
   };
 }

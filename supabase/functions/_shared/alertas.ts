@@ -164,14 +164,16 @@ export function alertasDeOrcamento(resumo: ResumoOrcamento, nomeDe: (item: ItemO
 export interface ContextoEmpresarial {
   /** null quando não há como calcular (dados ou parâmetro ausentes): sem alerta. */
   projecao30: { primeiroNegativo: DataISO | null; menorSaldo: number } | null;
-  tetoMei: { percentual: number; faixa: FaixaTetoMei } | null;
+  /** `tolerancia` é a do parâmetro mei_teto (fração): acima dela o desenquadramento é retroativo. */
+  tetoMei: { percentual: number; faixa: FaixaTetoMei; tolerancia: number } | null;
   fatorR: { fator: number | null; meta: number; faltaPorMes: number } | null;
 }
 
-const TITULO_DO_TETO: Record<Exclude<FaixaTetoMei, 'ok'>, string> = {
-  atencao: 'Faturamento perto do teto do MEI',
-  excedido: 'Teto do MEI ultrapassado',
-  retroativo: 'Teto do MEI ultrapassado em mais de 20%',
+const TITULO_DO_TETO: Record<Exclude<FaixaTetoMei, 'ok'>, (tolerancia: number) => string> = {
+  atencao: () => 'Faturamento perto do teto do MEI',
+  excedido: () => 'Teto do MEI ultrapassado',
+  retroativo: (tolerancia) =>
+    `Teto do MEI ultrapassado em mais de ${(tolerancia * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`,
 };
 
 /** Percentual de uma fração, truncado: 27,99% não aparece como 28,0% num aviso de "abaixo de 28%". */
@@ -199,7 +201,7 @@ export function alertasEmpresariais(ctx: ContextoEmpresarial): Alerta[] {
   if (tetoMei && tetoMei.faixa !== 'ok') {
     alertas.push({
       tipo: 'teto_mei',
-      titulo: TITULO_DO_TETO[tetoMei.faixa],
+      titulo: TITULO_DO_TETO[tetoMei.faixa](tetoMei.tolerancia),
       detalhe: `Você já faturou ${percentualTruncado(tetoMei.percentual, 0)}% do teto do ano.`,
       quantidade: 1,
       valor: 0,

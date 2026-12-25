@@ -42,12 +42,12 @@ describe('contextoEmpresarial', () => {
   it('leva a projeção com negativo e o teto em atenção para os alertas', () => {
     const usado = { vigencia_inicio: '2018-01-01', fonte: 'LC 123/2006', provisorio: false };
     const contexto = contextoEmpresarial(projecao, {
-      teto: { faturamento: 70000, limite: 81000, percentual: 70000 / 81000, faixa: 'atencao', usado },
+      teto: { faturamento: 70000, limite: 81000, percentual: 70000 / 81000, faixa: 'atencao', tolerancia: 0.2, usado },
       fatorR: null,
     });
     expect(contexto).toEqual({
       projecao30: { primeiroNegativo: '2027-01-05', menorSaldo: -350 },
-      tetoMei: { percentual: 70000 / 81000, faixa: 'atencao' },
+      tetoMei: { percentual: 70000 / 81000, faixa: 'atencao', tolerancia: 0.2 },
       fatorR: null,
     });
   });
@@ -63,12 +63,12 @@ describe('fiscalParaAlertas', () => {
   const fatorR = {
     folha12: 1000, rbt12: 10000, fator: 0.1, meta: 0.28, atingido: false, faltaNoPeriodo: 1800, faltaPorMes: 150, usado,
   };
-  const teto = { faturamento: 70000, limite: 81000, percentual: 0.86, faixa: 'atencao' as const, usado };
+  const teto = { faturamento: 70000, limite: 81000, percentual: 0.86, faixa: 'atencao' as const, tolerancia: 0.2, usado };
 
   it('com a leitura fiscal completa, o teto e o Fator R chegam aos alertas', () => {
     const contexto = contextoEmpresarial(null, fiscalParaAlertas({ teto, fatorR, erro: null, carregando: false }));
     expect(contexto.fatorR).toEqual({ fator: 0.1, meta: 0.28, faltaPorMes: 150 });
-    expect(contexto.tetoMei).toEqual({ percentual: 0.86, faixa: 'atencao' });
+    expect(contexto.tetoMei).toEqual({ percentual: 0.86, faixa: 'atencao', tolerancia: 0.2 });
   });
 
   it.each([
