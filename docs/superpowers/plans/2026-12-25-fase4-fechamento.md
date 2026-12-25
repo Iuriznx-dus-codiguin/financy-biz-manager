@@ -166,7 +166,7 @@ Vitest 3.2.4 via `npx`; Postgres 16 local com shim (`scripts/db`); Playwright pr
 
 ---
 
-### Tarefa 1: Regras do resumo para a IA
+### Task 1: Regras do resumo para a IA
 
 **Arquivos:**
 - Criar: `supabase/functions/_shared/resumoDeContas.ts` e `resumoDeContas.test.ts`
@@ -270,7 +270,7 @@ export interface ResumoParaIA {
   - `refactor(financeiro): saldo de contas e faturas numa regra compartilhada com as functions`;
   - `feat(ia): resumo financeiro para a IA a partir da regra única`.
 
-### Tarefa 2: Assistente na regra única
+### Task 2: Assistente na regra única
 
 **Arquivos:**
 - Criar: `supabase/functions/_shared/assistente.ts` e `assistente.test.ts`
@@ -394,7 +394,7 @@ export interface ResumoParaIA {
   - `feat(ia): contexto e consultas do assistente na regra única`;
   - `fix(ia): atualizar as telas depois que o assistente grava`.
 
-### Tarefa 3: Resumo do mês (IA avançada)
+### Task 3: Resumo do mês (IA avançada)
 
 **Arquivos:**
 - Modificar: `supabase/functions/_shared/assinatura.ts` (`recursoLiberado`) e `assinatura.test.ts`
@@ -471,7 +471,7 @@ export interface ResumoParaIA {
   - `feat(ia): resumo do mês na regra única, só com IA avançada`;
   - `feat(inicio): cartão do resumo do mês com IA`.
 
-### Tarefa 4: Descrição do produto e suporte
+### Task 4: Descrição do produto e suporte
 
 **Arquivos:**
 - Criar: `supabase/functions/_shared/produto.ts` e `produto.test.ts`
@@ -521,7 +521,7 @@ export interface ResumoParaIA {
   `visaoGeralDoProduto()`. Rode o teste e `scripts/deno/checar-functions.sh support-agent` → verde.
 - [ ] **Passo 3: commit** `feat(suporte): descrever o produto pelos menus novos de cada modo`.
 
-### Tarefa 5: Central de Ajuda
+### Task 5: Central de Ajuda
 
 **Arquivos:**
 - Criar: `src/features/suporte/conteudoAjuda.ts` e `conteudoAjuda.test.ts`
@@ -572,7 +572,7 @@ export interface ResumoParaIA {
 - [ ] **Passo 5:** front completo → verde.
 - [ ] **Passo 6: commit** `feat(ajuda): perguntas e guias por modo com os menus novos`.
 
-### Tarefa 6: Tour reescrito
+### Task 6: Tour reescrito
 
 **Arquivos:**
 - Modificar: `src/features/onboarding/tour/tourSteps.ts` e `tourSteps.test.ts`
@@ -626,7 +626,7 @@ export interface ResumoParaIA {
 - [ ] **Passo 4:** front completo → verde.
 - [ ] **Passo 5: commit** `feat(tour): tours geral e de seção para os menus novos de cada modo`.
 
-### Tarefa 7: Contraste AA e logo do onboarding
+### Task 7: Contraste AA e logo do onboarding
 
 **Arquivos:**
 - Criar: `src/shared/lib/contraste.ts` e `contraste.test.ts`
@@ -683,7 +683,7 @@ export interface ResumoParaIA {
   - `fix(acessibilidade): contraste AA do verde e do vermelho sem mudar o matiz da marca`;
   - `fix(onboarding): logo conforme o tema`.
 
-### Tarefa 8: Oferta e ajustes pequenos de acessibilidade
+### Task 8: Oferta e ajustes pequenos de acessibilidade
 
 **Arquivos:**
 - Modificar: `src/features/configuracoes/Configuracoes.tsx`
@@ -727,7 +727,7 @@ export interface ResumoParaIA {
   - `test(rotas): redirecionamentos das telas que saíram`;
   - `fix(cakto): reconhecer o apelido anual do Pessoal Plus`.
 
-### Tarefa 9: D-02, o pagamento da assinatura deixa de virar receita do cliente
+### Task 9: D-02, o pagamento da assinatura deixa de virar receita do cliente
 
 **Arquivos:**
 - Criar: `supabase/functions/_shared/pagamentoCakto.ts` e `pagamentoCakto.test.ts`
@@ -782,7 +782,7 @@ export interface PortasDoPagamento {
   antigas ficam e que o botão para o cliente excluí-las não entrou.
 - [ ] **Passo 5: commit** `feat(cakto): parar de gravar o pagamento como receita do cliente (D-02)`.
 
-### Tarefa 10: Banco antes da primeira publicação
+### Task 10: Banco antes da primeira publicação
 
 **Arquivos:**
 - Modificar, se o item estiver em aberto: as migrações `20261217*`, `20261222*` e `20261224*` correspondentes, e os
@@ -811,7 +811,7 @@ anteriores:
 - [ ] **Passo 3:** rode o banco do zero e a reaplicação das migrações editadas → só as 3 falhas antigas, testes SQL
   verdes e reaplicação sem erro.
 
-### Tarefa 11: Documentação
+### Task 11: Documentação
 
 **Arquivos:**
 - Criar: `docs/OPEN-FINANCE.md`
@@ -854,7 +854,7 @@ anteriores:
   - `docs: base de Open Finance e comparativo de agregadores`;
   - `docs: domínio, arquitetura e CLAUDE.md depois da reestruturação`.
 
-### Tarefa 12: Guia de deploy, pré-checagem e prompt do Lovable
+### Task 12: Guia de deploy, pré-checagem e prompt do Lovable
 
 **Arquivos:**
 - Criar: `docs/DEPLOY.md`, `docs/sql/pre-deploy.sql`, `docs/sql/pos-deploy.sql` e `docs/PROMPT-LOVABLE.md`
@@ -936,7 +936,7 @@ anteriores:
   - Confira que a lista de functions é a das pastas.
 - [ ] **Passo 3: commit** `docs: guia de deploy, checagens antes e depois e prompt do Lovable`.
 
-### Tarefa 13: Verificação, revisão final e push
+### Task 13: Verificação, revisão final e push
 
 - [ ] **Passo 1: verificação do zero.**
   - Front completo (com o tamanho do chunk), `scripts/deno/checar-functions.sh` sem argumentos, banco do zero e
