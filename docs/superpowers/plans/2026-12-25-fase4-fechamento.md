@@ -949,3 +949,86 @@ anteriores:
     testes, e o deploy apontando para `docs/DEPLOY.md`.
   - Mantenha as seções das fases 1 a 3.
   - Acompanhe o CI.
+
+### Task 14: Assinatura — D-11, D-12, D-13, D-17 e D-18 (adendo; executa antes da Task 12)
+
+> Adendo da execução: o plano da fase 1 (linha 24) mandou estas cinco decisões, aprovadas no spec §15.6–15.10, para a
+> fase 4, e este plano não as listou. Elas entram aqui, antes do guia de deploy, que precisa descrevê-las.
+
+**Arquivos:**
+- Modificar: `supabase/functions/_shared/assinatura.ts` e `assinatura.test.ts`
+- Modificar: `supabase/functions/_shared/cakto.ts` e `cakto.test.ts`
+- Modificar: `supabase/functions/cakto-webhook/index.ts` (`processSubscriptionStop`)
+- Modificar: `supabase/functions/daily-transaction-reminder/index.ts`
+- Modificar: `supabase/migrations/20261217120200_rpcs_limites_recorrencia_cron.sql` (não publicada) e
+  `scripts/db/testes/20_paywall.sql`
+- Modificar: `src/features/assinatura/useAssinatura.ts`, `src/features/assinatura/SubscriptionBanners.tsx`,
+  `src/features/assinatura/Assinatura.tsx`
+- Modificar: `docs/ARQUITETURA-ALVO.md` (D-11, D-12, D-13, D-17, D-18 → implementados na fase 4) e `docs/DOMINIO.md`
+
+**Interfaces:**
+- `_shared/assinatura.ts`:
+  - `DIAS_DE_CARENCIA = 3`;
+  - `LinhaAssinatura` ganha `cancelled_at?: string | null`;
+  - `acessoAte(linha: LinhaAssinatura | null): Date | null` — `expires_at` mais 3 dias quando `cancelled_at` é nulo, ou
+    o próprio `expires_at` quando há cancelamento; `null` sem expiração;
+  - `assinaturaAtiva` passa a usar `acessoAte` (status `active`, tipo definido, `agora < acessoAte`);
+  - `emCarencia(linha, agora): boolean` — ativa, sem cancelamento e `agora >= expires_at`;
+  - `situacaoAssinatura` continua `'ativa'` durante a carência e no cancelamento agendado; depois do fim, status
+    `active` com `cancelled_at` vira `'cancelada'` (não `'expirada'`).
+- `_shared/cakto.ts`:
+  - `efeitoDoCancelamento(evento: NormalizedCaktoPayload, expiraEm: string | null, agora: Date)` →
+    `{ status: 'active' | 'cancelled' | 'refunded'; cancelled_at: string; expires_at?: string }`:
+    - estorno ou chargeback (`isRefundEvent`) → `refunded`, `expires_at = agora` (corta na hora);
+    - cancelamento simples com `expiraEm` no futuro → `active` com `cancelled_at` (acesso até `expires_at`, sem
+      carência);
+    - cancelamento simples sem `expiraEm` ou vencido → `cancelled`;
+  - `eventoDeOutraAssinatura(idsDoEvento: string[], idsAtuais: string[]): boolean` — verdadeiro só quando as duas
+    listas têm ids e nenhum coincide.
+- `useAssinatura()` ganha `emCarencia: boolean`, `cancelamentoAgendado: boolean` e `acessoAte: Date | null`.
+
+**Regras:**
+- **D-12 (carência):** 3 dias depois de `expires_at`, com aviso, antes de bloquear — só sem `cancelled_at`. Vale igual
+  no front (`assinaturaAtiva`), nas functions (`acesso.ts` usa `assinaturaAtiva`) e no banco:
+  `tem_assinatura_ativa` é redefinida (`CREATE OR REPLACE`) na migração `20261217120200`, com a mesma regra (limite
+  `expires_at + interval '3 days'` quando `cancelled_at IS NULL`); a reversão comentada volta o corpo de
+  `20260927120100`. A migração `20260927120100` não é editada.
+- **D-11 (cancelamento):** `processSubscriptionStop` grava o resultado de `efeitoDoCancelamento` (mantém `metadata` e
+  os logs atuais). `subscribers.subscribed = false` só quando o acesso acaba agora (status diferente de `active`).
+  Uma nova compra aprovada continua limpando `cancelled_at` (o upsert já grava `cancelled_at: null`).
+- **D-18:** se `eventoDeOutraAssinatura`, não altera nada: log `cakto.cancelamento_de_outra_assinatura` (warn, como
+  hoje) e resposta `{ success: true, ignored: true, code: 'other_subscription', message: 'Evento de outra assinatura' }`.
+  Evento sem ids continua pelo e-mail, como hoje.
+- **D-13 (lembrete diário):** `daily-transaction-reminder` envia só para quem tem assinatura ativa (inclusive
+  carência e desenvolvedor) e telefone preenchido. O payload enviado ao n8n não muda. A seleção é uma função pura
+  `destinatariosDoLembrete(perfis, assinaturas, assinantes, agora)` em `_shared/assinatura.ts`, com teste.
+- **D-17 (aviso):** `SubscriptionBanners`:
+  - ativa, sem cancelamento e a 3 dias ou menos de `expires_at` → "Sua assinatura renova em N dias." sem botão de
+    pagamento (só fechar);
+  - em carência → "Não recebemos a renovação. Seu acesso continua até {data}." com botão "Ver assinatura";
+  - cancelamento agendado → "Assinatura cancelada. Seu acesso continua até {data}." com botão "Ver assinatura";
+  - os avisos de bloqueio de hoje continuam para quem não tem acesso.
+  - `Assinatura.tsx` mostra "Acesso até {data}" no lugar de "Próxima renovação" quando há cancelamento agendado.
+
+- [ ] **Passo 1: testes que falham.**
+  - `assinatura.test.ts`: vencida há 2 dias sem cancelamento → ativa e em carência; vencida há 4 dias → não ativa;
+    cancelada (`cancelled_at`) com `expires_at` no futuro → ativa, sem carência; cancelada e vencida há 1 hora → não
+    ativa e situação `'cancelada'`; `destinatariosDoLembrete` exclui sem telefone, sem assinatura e vencido além da
+    carência, e inclui desenvolvedor com telefone.
+  - `cakto.test.ts`: os três ramos de `efeitoDoCancelamento` e os casos de `eventoDeOutraAssinatura` (listas vazias →
+    falso; coincide → falso; nenhum coincide → verdadeiro).
+  - `20_paywall.sql`: `tem_assinatura_ativa` com os mesmos quatro casos de data.
+  - Rode e veja falhar.
+- [ ] **Passo 2:** implemente as regras e o banco; rode os testes e o banco do zero → verde.
+- [ ] **Passo 3:** ligue o webhook, o lembrete e o front; `scripts/deno/checar-functions.sh cakto-webhook
+  daily-transaction-reminder` e a verificação completa do front.
+- [ ] **Passo 4:** capturas de `/` e `/assinatura` (perfil pessoal) com uma assinatura em carência, uma com
+  cancelamento agendado e uma a 2 dias de renovar (ajuste temporário nas fixtures de `scripts/ui/capturas.mjs`,
+  revertido, ou variável nova documentada no cabeçalho).
+- [ ] **Passo 5:** atualize `docs/ARQUITETURA-ALVO.md` e `docs/DOMINIO.md`.
+- [ ] **Passo 6: commits.**
+  - `feat(assinatura): carência de 3 dias e cancelamento com acesso até o fim do período (D-11, D-12)`;
+  - `feat(cakto): cancelamento só da mesma assinatura (D-18)`;
+  - `feat(lembrete): lembrete diário só para assinantes ativos com telefone (D-13)`;
+  - `feat(assinatura): aviso de renovação sem botão de pagamento (D-17)`;
+  - `docs: decisões de assinatura implementadas`.
