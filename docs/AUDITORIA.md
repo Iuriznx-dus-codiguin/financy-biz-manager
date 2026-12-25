@@ -222,7 +222,10 @@ deploy das functions seguem os pré-requisitos do PR.
   principal do comprador. Para o cliente é uma saída; para a Financy a receita pertence ao caixa da empresa.
 - **Correção:** **D-02** (parar de gravar / gravar como despesa do cliente / manter). Idempotência deixa de depender
   dessa receita. Registros existentes só mudam com aprovação (bloco 15 do SQL).
-- **Status:** **Pendente de decisão** (**D-02**) — comportamento mantido; data em Brasília e idempotência independente da receita (`22f1c67`).
+- **Status:** **Corrigido** na fase 4 (**D-02**) — `ae1b6c8`: o `cakto-webhook` não grava mais a receita; a idempotência
+  é a reivindicação em `payment_notifications` (`supabase/functions/_shared/pagamentoCakto.ts`, testada em
+  `pagamentoCakto.test.ts`). As receitas antigas continuam e ainda contam como pagamento processado. Ainda não publicado
+  (deploy pendente).
 ---
 
 ## Médias
