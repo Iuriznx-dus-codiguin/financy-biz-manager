@@ -90,6 +90,8 @@ function Formulario({ aoFechar, registrar }: { aoFechar: () => void; registrar: 
     }
   };
 
+  // O erro de um campo some assim que ele é mexido; o próximo envio valida de novo.
+  const limpar = (chave: keyof typeof erros) => setErros((atuais) => ({ ...atuais, [chave]: undefined }));
   const campo = (id: string, chave: keyof typeof erros) => ({
     id, 'aria-invalid': !!erros[chave], 'aria-describedby': erros[chave] ? `${id}-erro` : undefined,
   });
@@ -114,12 +116,12 @@ function Formulario({ aoFechar, registrar }: { aoFechar: () => void; registrar: 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="ret-valor">Valor (R$)</Label>
-          <Input {...campo('ret-valor', 'valor')} className={CAMPO} inputMode="decimal" placeholder="0,00" required value={valor} onChange={(e) => setValor(e.target.value)} />
+          <Input {...campo('ret-valor', 'valor')} className={CAMPO} inputMode="decimal" placeholder="0,00" required value={valor} onChange={(e) => { setValor(e.target.value); limpar('valor'); }} />
           {mensagem('ret-valor', 'valor')}
         </div>
         <div className="space-y-2">
           <Label htmlFor="ret-data">Data</Label>
-          <Input {...campo('ret-data', 'data')} type="date" className={CAMPO} required value={data} onChange={(e) => setData(e.target.value)} />
+          <Input {...campo('ret-data', 'data')} type="date" className={CAMPO} required value={data} onChange={(e) => { setData(e.target.value); limpar('data'); }} />
           {mensagem('ret-data', 'data')}
         </div>
       </div>

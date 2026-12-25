@@ -334,7 +334,7 @@ export default function LancamentosPage() {
             <AlertDialogTitle>Excluir {paraExcluir?.descricao}?</AlertDialogTitle>
             <AlertDialogDescription>
               {paraExcluir?.vinculoId
-                ? 'A entrada ligada no outro perfil também será excluída.'
+                ? 'É uma retirada do sócio: o lançamento ligado no outro perfil, se houver, também será excluído. A exclusão não pode ser desfeita.'
                 : paraExcluir?.parcela
                 ? `Esta é a parcela ${paraExcluir.parcela.numero} de ${paraExcluir.parcela.total}. Excluir só esta ou a compra toda? Não pode ser desfeito.`
                 : 'A exclusão não pode ser desfeita.'}

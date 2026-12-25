@@ -65,7 +65,7 @@ function Formulario({ atual, aoFechar, salvar }: {
     <form onSubmit={enviar} className="space-y-4" noValidate>
       <div className="space-y-2">
         <Label htmlFor="contato-nome">Nome</Label>
-        <Input id="contato-nome" className="h-11 sm:h-10" maxLength={120} required value={nome} onChange={(e) => setNome(e.target.value)} />
+        <Input id="contato-nome" className="h-11 sm:h-10" maxLength={120} required value={nome} onChange={(e) => { setNome(e.target.value); setErro(null); }} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="contato-tipo">Tipo</Label>

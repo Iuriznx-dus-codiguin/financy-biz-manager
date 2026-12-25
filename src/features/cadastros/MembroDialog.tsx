@@ -72,6 +72,8 @@ function Formulario({ atual, aoFechar, salvar }: {
     }
   };
 
+  // O erro de um campo some assim que ele é mexido; o próximo envio valida de novo.
+  const limpar = (chave: keyof Erros) => setErros((atuais) => ({ ...atuais, [chave]: undefined }));
   const campo = (id: string, chave: keyof Erros) => ({
     id, 'aria-invalid': !!erros[chave], 'aria-describedby': erros[chave] ? `${id}-erro` : undefined,
   });
@@ -83,7 +85,7 @@ function Formulario({ atual, aoFechar, salvar }: {
     <form onSubmit={enviar} className="space-y-4" noValidate>
       <div className="space-y-2">
         <Label htmlFor="folha-nome">Pessoa</Label>
-        <Input {...campo('folha-nome', 'nome')} className="h-11 sm:h-10" maxLength={120} required value={nome} onChange={(e) => setNome(e.target.value)} />
+        <Input {...campo('folha-nome', 'nome')} className="h-11 sm:h-10" maxLength={120} required value={nome} onChange={(e) => { setNome(e.target.value); limpar('nome'); }} />
         {mensagem('folha-nome', 'nome')}
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -98,7 +100,7 @@ function Formulario({ atual, aoFechar, salvar }: {
         </div>
         <div className="space-y-2">
           <Label htmlFor="folha-valor">Valor (R$)</Label>
-          <Input {...campo('folha-valor', 'valor')} className="h-11 sm:h-10" inputMode="decimal" placeholder="0,00" required value={valor} onChange={(e) => setValor(e.target.value)} />
+          <Input {...campo('folha-valor', 'valor')} className="h-11 sm:h-10" inputMode="decimal" placeholder="0,00" required value={valor} onChange={(e) => { setValor(e.target.value); limpar('valor'); }} />
           {mensagem('folha-valor', 'valor')}
         </div>
         <div className="space-y-2">
@@ -112,7 +114,7 @@ function Formulario({ atual, aoFechar, salvar }: {
         </div>
         <div className="space-y-2">
           <Label htmlFor="folha-dia">Dia de pagamento</Label>
-          <Input {...campo('folha-dia', 'diaPagamento')} type="number" min={1} max={31} className="h-11 sm:h-10" required value={dia} onChange={(e) => setDia(e.target.value)} />
+          <Input {...campo('folha-dia', 'diaPagamento')} type="number" min={1} max={31} className="h-11 sm:h-10" required value={dia} onChange={(e) => { setDia(e.target.value); limpar('diaPagamento'); }} />
           {mensagem('folha-dia', 'diaPagamento')}
         </div>
       </div>
