@@ -2,7 +2,7 @@
 // regras únicas. Aqui nenhuma conta nova é feita, só a escolha do que entra e o texto. Testado em resumoIA.test.ts.
 import { type CategoriaPersonalizada, nomeDaCategoria, type TipoPerfil } from './categorias.ts';
 import { type DataISO, fimDoMes, formatarDataBR, inicioDoMes } from './datas.ts';
-import { formatarBRL } from './dinheiro.ts';
+import { formatarBRL, formatarPercentual } from './dinheiro.ts';
 import { type LancamentoDre, montarDre, percentualDaReceita } from './dre.ts';
 import { aPagarAReceber, type Faixas, resultadoDoPeriodo, type TransferenciaRegra } from './financeiro.ts';
 import { progressoDoObjetivo, type SituacaoObjetivo, situacaoDoObjetivo, sugestaoMensal } from './objetivos.ts';
@@ -110,14 +110,6 @@ export function resumoParaIA(d: DadosParaIA): ResumoParaIA {
   };
 }
 
-const PERCENTUAL = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
-
-/** Fração em percentual com 1 casa, como nas telas; sem base vira `—`. */
-function formatarFracao(v: number | null): string {
-  // Arredonda antes para não escrever "-0,0%".
-  return v === null || !Number.isFinite(v) ? '—' : PERCENTUAL.format(Math.round(v * 1000) / 1000 || 0);
-}
-
 const ROTULO_SITUACAO: Record<SituacaoObjetivo, string> = {
   em_andamento: 'em andamento',
   concluido: 'concluído',
@@ -146,7 +138,7 @@ export function textoDoResumoParaIA(r: ResumoParaIA): string {
 
   if (r.dre) {
     linhas.push(`Receita bruta (DRE): ${formatarBRL(r.dre.receitaBruta)}`);
-    linhas.push(`Lucro do mês (DRE): ${formatarBRL(r.dre.lucroLiquido)} (${formatarFracao(r.dre.margem)} da receita)`);
+    linhas.push(`Lucro do mês (DRE): ${formatarBRL(r.dre.lucroLiquido)} (${formatarPercentual(r.dre.margem)} da receita)`);
     linhas.push(`Não classificado (DRE): ${formatarBRL(r.dre.naoClassificado)}`);
   } else {
     const { receitas, despesas, resultado } = r.resultadoPago;
@@ -156,7 +148,7 @@ export function textoDoResumoParaIA(r: ResumoParaIA): string {
   linhas.push(`A pagar em 30 dias: ${prazo(r.pagar)}`);
 
   const gastos = r.gastosPorCategoria
-    .map((g) => `${g.nome} ${formatarBRL(g.valor)} (${formatarFracao(g.percentual / 100)})`)
+    .map((g) => `${g.nome} ${formatarBRL(g.valor)} (${formatarPercentual(g.percentual / 100)})`)
     .join('; ');
   linhas.push(`Gastos por categoria (pagos no mês): ${gastos || '—'}`);
 
@@ -167,7 +159,7 @@ export function textoDoResumoParaIA(r: ResumoParaIA): string {
   }
   for (const o of r.objetivos) {
     linhas.push(
-      `Objetivo ${o.titulo}: ${formatarFracao(o.progresso / 100)}, ${ROTULO_SITUACAO[o.situacao]}, `
+      `Objetivo ${o.titulo}: ${formatarPercentual(o.progresso / 100)}, ${ROTULO_SITUACAO[o.situacao]}, `
       + `guardar por mês ${o.sugestaoMensal === null ? '—' : formatarBRL(o.sugestaoMensal)}`,
     );
   }

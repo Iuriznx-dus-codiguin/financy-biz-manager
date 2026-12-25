@@ -4,7 +4,7 @@ import { nomeDoMes } from '@/features/orcamento/apresentacao';
 import {
   gruposPermitidos, grupoPadrao, type GrupoDre, type TipoLancamento,
 } from '@/shared/lib/categorias';
-import { formatarBRL } from '@/shared/lib/dinheiro';
+import { formatarBRL, formatarPercentual } from '@/shared/lib/dinheiro';
 import { ORDEM_DRE, percentualDaReceita, variacao, type DreMes, type LinhaDre } from '@/shared/lib/dre';
 import { exportarTabelasPdf, type SecaoPdf } from '@/shared/lib/exportarPdf';
 import type { PerfilFiscal } from '@/shared/lib/fiscal';
@@ -89,18 +89,13 @@ export function linhasAbaixoDaLinha(meses: DreMes[], colunas = meses.length) {
   ];
 }
 
-const PERCENTUAL = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
-
-/** Fração já na casa que será exibida, sem -0. */
-const arredondada = (v: number) => Math.round(v * 1000) / 1000 || 0;
-
-export function formatarPercentual(v: number | null): string {
-  return v === null || !Number.isFinite(v) ? '—' : PERCENTUAL.format(arredondada(v));
-}
+/** O mesmo formatador das functions (IA): as telas importam daqui. */
+export { formatarPercentual };
 
 export function formatarVariacao(v: number | null): string {
   const texto = formatarPercentual(v);
-  return texto !== '—' && arredondada(v as number) > 0 ? `+${texto}` : texto;
+  // Positiva na casa exibida (0,0001 mostra "0,0%", sem o +).
+  return texto !== '—' && Math.round((v as number) * 1000) > 0 ? `+${texto}` : texto;
 }
 
 /** "dez/26", para caber uma coluna por mês. */
