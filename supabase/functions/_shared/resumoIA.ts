@@ -131,12 +131,13 @@ export function textoDoResumoParaIA(r: ResumoParaIA): string {
   ];
   if (r.parcial) linhas.push('Atenção: Alguns dados novos ainda não estão disponíveis; os números podem estar incompletos.');
 
-  linhas.push(`${empresarial ? 'Saldo em caixa' : 'Saldo em contas'}: ${formatarBRL(r.saldoDisponivel)}`);
-  for (const c of r.contas) linhas.push(`Conta ${c.nome}: ${formatarBRL(c.saldo)}`);
-  linhas.push(`Faturas abertas: ${formatarBRL(r.faturasAbertas)}`);
+  // Saldos, faturas e prazos são os de hoje mesmo quando o mês de referência é passado: o rótulo diz isso à IA.
+  linhas.push(`${empresarial ? 'Saldo em caixa' : 'Saldo em contas'} (hoje): ${formatarBRL(r.saldoDisponivel)}`);
+  for (const c of r.contas) linhas.push(`Conta ${c.nome} (hoje): ${formatarBRL(c.saldo)}`);
+  linhas.push(`Faturas abertas (hoje): ${formatarBRL(r.faturasAbertas)}`);
   for (const c of r.cartoes) {
     linhas.push(
-      `Cartão ${c.nome}: fatura atual ${formatarBRL(c.faturaAtual)} (vence em ${formatarDataBR(c.vencimentoAtual)}), `
+      `Cartão ${c.nome} (hoje): fatura atual ${formatarBRL(c.faturaAtual)} (vence em ${formatarDataBR(c.vencimentoAtual)}), `
       + `fatura fechada ${formatarBRL(c.faturaFechada)}`,
     );
   }
@@ -149,8 +150,8 @@ export function textoDoResumoParaIA(r: ResumoParaIA): string {
     const { receitas, despesas, resultado } = r.resultadoPago;
     linhas.push(`Sobrou no mês: ${formatarBRL(resultado)} (entradas pagas ${formatarBRL(receitas)}, gastos pagos ${formatarBRL(despesas)})`);
   }
-  linhas.push(`A receber em 30 dias: ${prazo(r.receber)}`);
-  linhas.push(`A pagar em 30 dias: ${prazo(r.pagar)}`);
+  linhas.push(`A receber em 30 dias (a partir de hoje): ${prazo(r.receber)}`);
+  linhas.push(`A pagar em 30 dias (a partir de hoje): ${prazo(r.pagar)}`);
 
   const gastos = r.gastosPorCategoria
     .map((g) => `${g.nome} ${formatarBRL(g.valor)} (${formatarPercentual(g.percentual / 100)})`)

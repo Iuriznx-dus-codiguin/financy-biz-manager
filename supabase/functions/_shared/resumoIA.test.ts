@@ -137,8 +137,8 @@ describe('textoDoResumoParaIA', () => {
 
   it('usa os rótulos do modo pessoal', () => {
     const t = texto(dados({ lancamentos: comCartao }));
-    expect(t).toContain('Saldo em contas: R$ 2.800,00');
-    expect(t).toContain('Faturas abertas: R$ 300,00');
+    expect(t).toContain('Saldo em contas (hoje): R$ 2.800,00');
+    expect(t).toContain('Faturas abertas (hoje): R$ 300,00');
     expect(t).toContain('Sobrou no mês: R$ 1.500,00');
     expect(t).toContain('Gastos por categoria');
     expect(t).not.toContain('DRE');
@@ -146,11 +146,11 @@ describe('textoDoResumoParaIA', () => {
 
   it('usa os rótulos do modo empresarial, com a margem em 1 casa', () => {
     const t = texto(dados({ modo: 'business', lancamentos: [venda, aluguel] }));
-    expect(t).toContain('Saldo em caixa: ');
+    expect(t).toContain('Saldo em caixa (hoje): ');
     expect(t).toContain('Receita bruta (DRE): R$ 2.000,00');
     expect(t).toContain('Lucro do mês (DRE): R$ 1.200,00 (60,0% da receita)');
-    expect(t).toContain('A receber em 30 dias: ');
-    expect(t).toContain('A pagar em 30 dias: ');
+    expect(t).toContain('A receber em 30 dias (a partir de hoje): ');
+    expect(t).toContain('A pagar em 30 dias (a partir de hoje): ');
     expect(t).not.toContain('Sobrou no mês');
   });
 
@@ -162,6 +162,17 @@ describe('textoDoResumoParaIA', () => {
     ];
     for (const c of cenarios) expect(texto(c)).not.toMatch(/NaN|Infinity|undefined|null/);
     expect(texto(dados({ modo: 'business', lancamentos: [aluguel] }))).toContain('(— da receita)');
+  });
+
+  it('mês passado: saldos, faturas e prazos saem marcados como de hoje', () => {
+    const t = texto(dados({ mes: '2026-11-01', lancamentos: comCartao }));
+    expect(t).toContain('Mês de referência: 11/2026. Hoje: 20/12/2026.');
+    expect(t).toContain('Conta Conta principal (hoje): ');
+    expect(t).toContain('Cartão Nubank (hoje): fatura atual ');
+    expect(t).toContain('Saldo em contas (hoje): ');
+    expect(t).toContain('Faturas abertas (hoje): ');
+    expect(t).toContain('A receber em 30 dias (a partir de hoje): ');
+    expect(t).toContain('A pagar em 30 dias (a partir de hoje): ');
   });
 
   it('texto avisa dados parciais', () => {
