@@ -38,6 +38,7 @@ import { useOnboarding } from '@/features/onboarding/useOnboarding';
 import { supabase } from '@/integrations/supabase/client';
 import { Link } from 'react-router-dom';
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
+import { NOMES_DOS_RECURSOS, type Recurso } from '@/features/assinatura/regras';
 import { useIsAdmin } from '@/features/admin/useIsAdmin';
 import { CategoriasSecao } from '@/features/categorias/Categorias';
 import { ehFuncaoAusente, mensagemDeErro, textoDoErro } from '@/shared/lib/erros';
@@ -87,7 +88,7 @@ const Configuracoes = () => {
   const { user, signOut } = useAuth();
   const {
     assinatura, ativa, desenvolvedor, situacao, nomePlano, diasParaExpirar, limiteDashboards, limitesPerfis,
-    carregando: subscriptionLoading,
+    carregando: subscriptionLoading, temRecurso,
   } = useAssinatura();
   const { isAdmin } = useIsAdmin();
   const { formatCurrency } = useCurrency();
@@ -949,11 +950,18 @@ const Configuracoes = () => {
 
             <div className="space-y-2">
               <span className="font-medium">Limites do Plano:</span>
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <div>{limiteDeDashboardsTexto}</div>
-                <div>Receitas e despesas: {ativa ? 'Ilimitadas' : 'Exige assinatura'}</div>
-                <div>Metas: {ativa ? 'Ilimitadas' : 'Exige assinatura'}</div>
-              </div>
+              {ativa ? (
+                <ul className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                  <li className="sm:col-span-2">{limiteDeDashboardsTexto}</li>
+                  {(Object.keys(NOMES_DOS_RECURSOS) as Recurso[]).map((recurso) => (
+                    <li key={recurso}>
+                      {NOMES_DOS_RECURSOS[recurso]}: {temRecurso(recurso) ? 'incluído' : 'não incluído'}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm">Exige assinatura</p>
+              )}
             </div>
           </div>
         </CardContent>

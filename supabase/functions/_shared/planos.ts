@@ -11,6 +11,12 @@ export type FamiliaId = 'pessoal' | 'pessoal_plus' | 'empresa' | 'empresa_pro';
 /** Recursos que a aplicação bloqueia por plano (todo o resto vale para qualquer plano do tipo). */
 export type Recurso = 'ia_avancada' | 'exportacao_contador';
 
+/** Nome de venda de cada recurso: as telas leem daqui. */
+export const NOMES_DOS_RECURSOS: Record<Recurso, string> = {
+  ia_avancada: 'IA avançada',
+  exportacao_contador: 'Exportação para o contador',
+};
+
 /** Limites gravados em user_subscriptions.features (-1 = sem limite, uso interno; nunca vira texto de venda). */
 export interface LimitesPlano {
   /** Soma dos dois limites abaixo, mantida por compatibilidade com o gatilho antigo. */
@@ -204,8 +210,8 @@ function itensDaFamilia(d: DefinicaoFamilia): { nome: string; valor: string }[] 
     { nome: 'WhatsApp', valor: 'lance por texto, áudio ou foto' },
     { nome: 'Assistente de IA', valor: 'incluído (uso justo)' },
   );
-  if (d.recursos.includes('ia_avancada')) itens.push({ nome: 'IA avançada', valor: 'resumo do mês e insights' });
-  if (d.recursos.includes('exportacao_contador')) itens.push({ nome: 'Exportação para o contador', valor: 'planilha do mês + PDF da DRE' });
+  if (d.recursos.includes('ia_avancada')) itens.push({ nome: NOMES_DOS_RECURSOS.ia_avancada, valor: 'resumo do mês e insights' });
+  if (d.recursos.includes('exportacao_contador')) itens.push({ nome: NOMES_DOS_RECURSOS.exportacao_contador, valor: 'planilha do mês + PDF da DRE' });
   return itens;
 }
 
