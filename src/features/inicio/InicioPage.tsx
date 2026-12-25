@@ -1,6 +1,6 @@
-// Início (spec §7 e §8.1): lançamento rápido, indicadores, próximas contas, cartões e alertas. O modo pessoal mostra
-// 3 números e os blocos de orçamento e objetivos. A fase 3 acrescenta fluxo projetado, impostos e DRE (o "lucro" do
-// empresarial passa a vir da DRE por competência).
+// Início (spec §7 e §8.1). Pessoal: lançamento rápido, 3 números, orçamento, próximas contas, cartões, objetivos e
+// alertas. Empresarial: caixa, a receber e a pagar, lucro da DRE (competência), fluxo projetado, vencimentos,
+// impostos, DRE do mês, alertas e cartões.
 import { useMemo } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,17 +9,24 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/features/auth/useAuth';
 import { ValorComSinal } from '@/features/contas/ValorComSinal';
 import { CompactDashboardSelector } from '@/features/dashboards/CompactDashboardSelector';
-import { useDashboard } from '@/features/dashboards/useDashboard';
+import { useUserContext } from '@/features/dashboards/useUserContext';
+import { formatarPercentual } from '@/features/dre/apresentacao';
+import { useDre } from '@/features/dre/useDre';
 import { faturasAbertas } from '@/features/financeiro/resumo';
-import { useResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
+import { useResumoFinanceiro, type UsoDoResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
 import { LancamentoRapido } from '@/features/lancamentos/LancamentoRapido';
 import { useOnboarding } from '@/features/onboarding/useOnboarding';
 import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
 import { dataLocal, fimDoMes, inicioDoMes } from '@/shared/lib/datas';
 import { formatarBRL } from '@/shared/lib/dinheiro';
+import { percentualDaReceita } from '@/shared/lib/dre';
 import { aPagarAReceber, resultadoDoPeriodo } from '@/shared/lib/financeiro';
+import { BlocoDre } from './BlocoDre';
+import { BlocoFluxoProjetado } from './BlocoFluxoProjetado';
+import { BlocoImpostos } from './BlocoImpostos';
 import { BlocoObjetivos } from './BlocoObjetivos';
 import { BlocoOrcamento } from './BlocoOrcamento';
+import { BlocoVencimentos } from './BlocoVencimentos';
 import { ListaDeAlertas, OrcamentoNaoVerificado } from './ListaDeAlertas';
 import { ProximasContas } from './ProximasContas';
 import { ResumoCartoes } from './ResumoCartoes';
@@ -37,20 +44,73 @@ function Indicador({ titulo, nota, children }: { titulo: string; nota: string; c
   );
 }
 
+const nomeDoMesDe = (data: string) => new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(dataLocal(data));
+
+function InicioEmpresarial({ resumo, alertas }: { resumo: UsoDoResumoFinanceiro; alertas: React.ReactNode }) {
+  const { hoje, contas, regras, resumos, disponivel } = resumo;
+  const dre = useDre(inicioDoMes(hoje), 1);
+  const doMes = dre.meses[0];
+  const { receita_bruta: receita, lucro_liquido: lucro } = doMes.valores;
+  const { receber, pagar } = useMemo(() => aPagarAReceber(regras, hoje), [regras, hoje]);
+  const notaDoPrazo = (vencidos: number) => (vencidos > 0
+    ? `Mais ${formatarBRL(vencidos)} já vencidos.`
+    : 'Pendentes com vencimento nos próximos 30 dias.');
+
+  return (
+    <>
+      <section aria-label="Indicadores" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" data-tutorial="metric-cards">
+        <Indicador titulo="Saldo em caixa" nota="Soma das contas ativas, sem cartões.">
+          <ValorComSinal valor={disponivel} />
+        </Indicador>
+        <Indicador titulo="A receber 30 dias" nota={notaDoPrazo(receber.vencidos)}>
+          {formatarBRL(receber.proximos30)}
+        </Indicador>
+        <Indicador titulo="A pagar 30 dias" nota={notaDoPrazo(pagar.vencidos)}>
+          {formatarBRL(pagar.proximos30)}
+        </Indicador>
+        <Indicador titulo={`Lucro de ${nomeDoMesDe(hoje)} (DRE)`} nota="Por competência, inclui pendentes.">
+          {dre.carregando || dre.erro ? '—' : (
+            <>
+              <ValorComSinal valor={lucro} rotuloNegativo="Resultado negativo: " />
+              <span className="block font-sans text-sm font-medium tracking-normal text-muted-foreground">
+                {formatarPercentual(percentualDaReceita(lucro, receita))} da receita
+              </span>
+            </>
+          )}
+        </Indicador>
+      </section>
+
+      <BlocoFluxoProjetado />
+
+      {/* No celular a ordem é a das colunas: vencimentos, impostos, DRE, alertas e cartões. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="min-w-0 space-y-4">
+          <BlocoVencimentos regras={regras} hoje={hoje} />
+          <BlocoImpostos />
+          <BlocoDre dre={doMes} carregando={dre.carregando} erro={dre.erro} tentarNovamente={dre.tentarNovamente} />
+        </div>
+        <div className="min-w-0 space-y-4">
+          {alertas}
+          <ResumoCartoes contas={contas} resumos={resumos} />
+        </div>
+      </div>
+    </>
+  );
+}
+
 export default function InicioPage() {
   const { user } = useAuth();
   const { onboardingData } = useOnboarding();
-  const { currentDashboard } = useDashboard();
+  const { currentDashboardType } = useUserContext();
   const resumo = useResumoFinanceiro();
   const { hoje, contas, lancamentos, regras, resumos, carregando, erro } = resumo;
-  const empresarial = currentDashboard?.type === 'business';
+  const empresarial = currentDashboardType === 'business';
   const nome = onboardingData?.nome_preferido || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Usuário';
-  const mes = new Intl.DateTimeFormat('pt-BR', { month: 'long' }).format(dataLocal(hoje));
+  const mes = nomeDoMesDe(hoje);
 
   const indicadores = useMemo(() => {
     const doMes = resultadoDoPeriodo(regras, inicioDoMes(hoje), fimDoMes(hoje));
-    const { receber, pagar } = aPagarAReceber(regras, hoje);
-    return { doMes, receber, pagar, faturas: faturasAbertas(contas, resumos) };
+    return { doMes, faturas: faturasAbertas(contas, resumos) };
   }, [regras, hoje, contas, resumos]);
 
   const pendentes = useMemo(() => lancamentos.filter((l) => l.status === 'pendente'), [lancamentos]);
@@ -103,7 +163,7 @@ export default function InicioPage() {
         <div aria-busy="true" aria-live="polite" className="space-y-4">
           <span className="sr-only">Carregando o resumo...</span>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: empresarial ? 5 : 3 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
+            {Array.from({ length: empresarial ? 4 : 3 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
           </div>
           <Skeleton className="h-48 rounded-xl" />
         </div>
@@ -119,7 +179,9 @@ export default function InicioPage() {
         </Card>
       )}
 
-      {!carregando && !erro && (
+      {!carregando && !erro && empresarial && <InicioEmpresarial resumo={resumo} alertas={cartaoDeAlertas} />}
+
+      {!carregando && !erro && !empresarial && (
         <>
           <section aria-label="Indicadores" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-tutorial="metric-cards">
             <Indicador titulo="Saldo em contas" nota="Soma das contas ativas, sem cartões.">
@@ -128,49 +190,21 @@ export default function InicioPage() {
             <Indicador titulo="Faturas abertas" nota="Fatura fechada mais a atual de cada cartão.">
               {formatarBRL(indicadores.faturas)}
             </Indicador>
-            <Indicador
-              titulo={empresarial ? 'Resultado do mês' : 'Sobrou no mês'}
-              nota={`Entradas pagas menos gastos pagos em ${mes}.`}
-            >
+            <Indicador titulo="Sobrou no mês" nota={`Entradas pagas menos gastos pagos em ${mes}.`}>
               <ValorComSinal valor={indicadores.doMes.resultado} rotuloNegativo="Resultado negativo: " />
             </Indicador>
-            {empresarial && (
-              <>
-                <Indicador
-                  titulo="A receber 30 dias"
-                  nota={indicadores.receber.vencidos > 0 ? `Mais ${formatarBRL(indicadores.receber.vencidos)} já vencidos.` : 'Pendentes com vencimento nos próximos 30 dias.'}
-                >
-                  {formatarBRL(indicadores.receber.proximos30)}
-                </Indicador>
-                <Indicador
-                  titulo="A pagar 30 dias"
-                  nota={indicadores.pagar.vencidos > 0 ? `Mais ${formatarBRL(indicadores.pagar.vencidos)} já vencidos.` : 'Pendentes com vencimento nos próximos 30 dias.'}
-                >
-                  {formatarBRL(indicadores.pagar.proximos30)}
-                </Indicador>
-              </>
-            )}
           </section>
 
           {/* No celular a ordem é a das colunas: orçamento, próximas contas, cartões, objetivos e alertas. */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="min-w-0 space-y-4">
-              {!empresarial && <BlocoOrcamento lancamentos={lancamentos} hoje={hoje} />}
+              <BlocoOrcamento lancamentos={lancamentos} hoje={hoje} />
               <ProximasContas pendentes={pendentes} contas={contas} hoje={hoje} />
             </div>
             <div className="min-w-0 space-y-4">
-              {empresarial ? (
-                <>
-                  {cartaoDeAlertas}
-                  <ResumoCartoes contas={contas} resumos={resumos} />
-                </>
-              ) : (
-                <>
-                  <ResumoCartoes contas={contas} resumos={resumos} />
-                  <BlocoObjetivos hoje={hoje} />
-                  {cartaoDeAlertas}
-                </>
-              )}
+              <ResumoCartoes contas={contas} resumos={resumos} />
+              <BlocoObjetivos hoje={hoje} />
+              {cartaoDeAlertas}
             </div>
           </div>
         </>

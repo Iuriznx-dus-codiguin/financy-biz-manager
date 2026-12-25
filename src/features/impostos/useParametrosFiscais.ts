@@ -21,9 +21,10 @@ function deLinhaParametro(l: Linha): ParametroGravado {
   };
 }
 
-export function useParametrosFiscais(): UseQueryResult<ParametroGravado[]> & { indisponivel: boolean } {
+export function useParametrosFiscais(ativo = true): UseQueryResult<ParametroGravado[]> & { indisponivel: boolean } {
   return useConsultaOpcional<ParametroGravado[]>({
     queryKey: ['parametros-fiscais'],
+    enabled: ativo,
     vazio: [],
     ler: async () => {
       const { data, error } = await tabelaNova('parametros_fiscais')

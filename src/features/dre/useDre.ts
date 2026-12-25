@@ -35,6 +35,6 @@ export function useDre(ultimaCompetencia: string, meses: number): {
     carregando: carregando || loading,
     erro: erro ?? erroDasCategorias,
     tentarNovamente: () => { tentarNovamente(); void refetch(); },
-    atualizarCategorias: () => { void refetch(true); },
+    atualizarCategorias: () => { void refetch(); },
   };
 }

@@ -1,15 +1,18 @@
-// Alertas do perfil atual: os básicos (contas e faturas) e depois os de orçamento (estourado antes de atenção).
-// A mesma lista alimenta o Início e o sino.
+// Alertas do perfil atual: os básicos (contas e faturas), os de orçamento (estourado antes de atenção) e, no
+// empresarial, os de saldo projetado, teto do MEI e Fator R. A mesma lista alimenta o Início e o sino.
 import { useMemo } from 'react';
 import { useUserContext } from '@/features/dashboards/useUserContext';
 import { paraRegraCategorizada } from '@/features/financeiro/modelo';
 import { useResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
+import { useProjecao } from '@/features/fluxo/useFluxoDeCaixa';
+import { useResumoFiscal } from '@/features/impostos/useResumoFiscal';
 import { ehCartao } from '@/features/contas/tipos';
 import { useOrcamentos } from '@/features/orcamento/useOrcamentos';
-import { alertasBasicos, alertasDeOrcamento } from '@/shared/lib/alertas';
+import { alertasBasicos, alertasDeOrcamento, alertasEmpresariais } from '@/shared/lib/alertas';
 import { nomeDaCategoria } from '@/shared/lib/categorias';
 import { inicioDoMes } from '@/shared/lib/datas';
 import { resumoDoOrcamento } from '@/shared/lib/orcamento';
+import { contextoEmpresarial } from './empresarial';
 import { estadoDosAlertas, type EstadoDosAlertas } from './estadoDosAlertas';
 
 export function useAlertas(): EstadoDosAlertas & { carregando: boolean } {
@@ -32,8 +35,19 @@ export function useAlertas(): EstadoDosAlertas & { carregando: boolean } {
     return alertasDeOrcamento(resumo, (i) => nomeDaCategoria(perfil, 'despesa', i.categoria, i.categoria_personalizada));
   }, [hoje, orcamentos, lancamentos, perfil]);
 
+  const empresarial = perfil === 'business';
+  const { projecao } = useProjecao(30);
+  const { teto, fatorR, erro: erroFiscal, carregando: carregandoFiscal } = useResumoFiscal(empresarial);
+  const empresariais = useMemo(() => {
+    if (!empresarial) return [];
+    // Leitura fiscal com falha: teto e Fator R sairiam de dados incompletos, então não alertam.
+    return alertasEmpresariais(contextoEmpresarial(projecao, erroFiscal ? { teto: null, fatorR: null } : { teto, fatorR }));
+  }, [empresarial, projecao, erroFiscal, teto, fatorR]);
+
+  const estado = estadoDosAlertas({ basicos, orcamento: doOrcamento, erroResumo: erro, erroOrcamento: orcamentosQ.error });
   return {
-    ...estadoDosAlertas({ basicos, orcamento: doOrcamento, erroResumo: erro, erroOrcamento: orcamentosQ.error }),
-    carregando: carregando || orcamentosQ.isLoading,
+    ...estado,
+    alertas: [...estado.alertas, ...empresariais],
+    carregando: carregando || orcamentosQ.isLoading || (empresarial && carregandoFiscal),
   };
 }

@@ -59,11 +59,12 @@ function calcular({ perfil, parametros, lancamentos, personalizadas, hoje }: Con
   };
 }
 
-export function useResumoFiscal(): ResumoFiscal {
-  const perfilQ = usePerfilFiscal();
-  const parametrosQ = useParametrosFiscais();
+/** `ativo` falso (perfil pessoal) não lê perfil fiscal, parâmetros nem categorias. */
+export function useResumoFiscal(ativo = true): ResumoFiscal {
+  const perfilQ = usePerfilFiscal(ativo);
+  const parametrosQ = useParametrosFiscais(ativo);
   const resumo = useResumoFinanceiro();
-  const categorias = useCategoriasPersonalizadas();
+  const categorias = useCategoriasPersonalizadas(ativo);
   const perfil = perfilQ.data ?? null;
   const parametros = useMemo(() => parametrosQ.data ?? [], [parametrosQ.data]);
   const lancamentos = useMemo(

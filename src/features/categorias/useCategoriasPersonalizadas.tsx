@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/features/auth/useAuth';
@@ -47,65 +47,59 @@ async function gravarComGrupo<D extends { grupo_dre?: GrupoDre | null }, R exten
   return gravar(semGrupo);
 }
 
-export const useCategoriasPersonalizadas = () => {
-  const [categorias, setCategorias] = useState<CategoriaPersonalizada[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [erro, setErro] = useState<Error | null>(null);
+const SEM_CATEGORIAS: CategoriaPersonalizada[] = [];
+
+/**
+ * Categorias do perfil atual, num cache só (React Query): Início, sino e telas que precisam delas compartilham a
+ * mesma leitura. `ativo` falso não lê nada.
+ */
+export const useCategoriasPersonalizadas = (ativo = true) => {
   const { user } = useAuth();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const { currentDashboard, loading: carregandoPerfis } = useDashboard();
   const dashboardId = currentDashboard?.id;
-  // Só a leitura mais recente vale: trocar de perfil não deixa a resposta do anterior sobrescrever a lista.
-  const ultimaLeitura = useRef(0);
+  const chave = ['categorias-personalizadas', user?.id, dashboardId];
 
-  /** `silencioso` relê sem voltar ao estado de carregando (a tela por trás continua montada). */
-  const fetchCategorias = async (silencioso = false) => {
-    const leitura = ++ultimaLeitura.current;
-    // Enquanto os perfis carregam, a lista continua carregando. Terminado sem perfil, não há o que ler:
-    // fica vazia em vez de carregar para sempre.
-    if (!user || !dashboardId) {
-      setCategorias([]);
-      setLoading(carregandoPerfis);
-      return;
-    }
-
-    try {
-      if (!silencioso) setLoading(true);
-      setErro(null);
+  const consulta = useQuery({
+    queryKey: chave,
+    enabled: ativo && !!user && !!dashboardId,
+    retry: false,
+    queryFn: async (): Promise<CategoriaPersonalizada[]> => {
       const { data, error } = await supabase
         .from('categorias_personalizadas')
         .select('*')
-        .eq('user_id', user.id)
-        .eq('dashboard_id', dashboardId)
+        .eq('user_id', user?.id as string)
+        .eq('dashboard_id', dashboardId as string)
         .eq('ativo', true)
         .order('nome');
 
-      if (leitura !== ultimaLeitura.current) return;
-      if (error) throw error;
-      const categoriasFormatadas = (data || []).map((cat: CategoriaPersonalizadaFromDB): CategoriaPersonalizada => ({
+      if (error) {
+        // Banco ainda sem a tabela ou a coluna do perfil (42703 = coluna inexistente no filtro): lista vazia.
+        if (ehTabelaAusente(error) || ehColunaAusente(error) || error.code === '42703') return [];
+        console.error('Erro ao buscar categorias:', error);
+        toast({
+          title: "Erro",
+          description: "Não foi possível carregar as categorias.",
+          variant: "destructive",
+        });
+        throw new Error(mensagemDeErro(error));
+      }
+      return (data || []).map((cat: CategoriaPersonalizadaFromDB): CategoriaPersonalizada => ({
         ...cat,
         tipo: cat.tipo as 'receita' | 'despesa' | 'ambos',
         dashboard_id: cat.dashboard_id || undefined,
         grupo_dre: cat.grupo_dre as GrupoDre | null | undefined,
       }));
-      setCategorias(categoriasFormatadas);
-    } catch (error) {
-      if (leitura !== ultimaLeitura.current) return;
-      // Banco ainda sem a tabela ou a coluna do perfil (42703 = coluna inexistente no filtro): lista vazia.
-      if (ehTabelaAusente(error) || ehColunaAusente(error) || (error as { code?: string }).code === '42703') {
-        setCategorias([]);
-        return;
-      }
-      console.error('Erro ao buscar categorias:', error);
-      setErro(new Error(mensagemDeErro(error)));
-      toast({
-        title: "Erro",
-        description: "Não foi possível carregar as categorias.",
-        variant: "destructive",
-      });
-    } finally {
-      if (leitura === ultimaLeitura.current) setLoading(false);
-    }
+    },
+  });
+  const categorias = consulta.data ?? SEM_CATEGORIAS;
+  // Enquanto os perfis carregam, a lista continua carregando. Terminado sem perfil, não há o que ler:
+  // fica vazia em vez de carregar para sempre.
+  const loading = ativo && (user && dashboardId ? consulta.isLoading : carregandoPerfis);
+  const erro = consulta.error;
+  const alterarLista = (alterar: (lista: CategoriaPersonalizada[]) => CategoriaPersonalizada[]) => {
+    queryClient.setQueryData<CategoriaPersonalizada[]>(chave, (lista) => alterar(lista ?? []));
   };
 
   const adicionarCategoria = async (categoria: Omit<CategoriaPersonalizada, 'id' | 'user_id' | 'created_at' | 'updated_at'> & { ativo?: boolean }) => {
@@ -125,7 +119,7 @@ export const useCategoriasPersonalizadas = () => {
         dashboard_id: data.dashboard_id || undefined,
         grupo_dre: (data as CategoriaPersonalizadaFromDB).grupo_dre as GrupoDre | null | undefined,
       };
-      setCategorias(prev => [...prev, novaCategoria]);
+      alterarLista(prev => [...prev, novaCategoria]);
       toast({
         title: "Sucesso",
         description: "Categoria criada com sucesso!",
@@ -160,7 +154,7 @@ export const useCategoriasPersonalizadas = () => {
         dashboard_id: data.dashboard_id || undefined,
         grupo_dre: (data as CategoriaPersonalizadaFromDB).grupo_dre as GrupoDre | null | undefined,
       };
-      setCategorias(prev => prev.map(cat => cat.id === id ? categoriaAtualizada : cat));
+      alterarLista(prev => prev.map(cat => cat.id === id ? categoriaAtualizada : cat));
       toast({
         title: "Sucesso",
         description: "Categoria atualizada com sucesso!",
@@ -233,7 +227,7 @@ export const useCategoriasPersonalizadas = () => {
 
       if (error) throw error;
 
-      setCategorias(prev => prev.filter(cat => cat.id !== id));
+      alterarLista(prev => prev.filter(cat => cat.id !== id));
       toast({
         title: "Sucesso",
         description: "Categoria removida com sucesso!",
@@ -262,13 +256,6 @@ export const useCategoriasPersonalizadas = () => {
     return cores;
   };
 
-  useEffect(() => {
-    // Ao trocar de perfil, as categorias do anterior saem da tela antes de a nova leitura chegar.
-    setCategorias([]);
-    setLoading(true);
-    fetchCategorias();
-  }, [user?.id, dashboardId, carregandoPerfis]);
-
   return {
     categorias,
     loading,
@@ -280,6 +267,6 @@ export const useCategoriasPersonalizadas = () => {
     temOrcamentoNaCategoria,
     getCategoriasParaTipo,
     getCategoriasPorCor,
-    refetch: fetchCategorias
+    refetch: () => consulta.refetch()
   };
 };

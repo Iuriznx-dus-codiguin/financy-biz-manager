@@ -8,10 +8,10 @@ const EIXO = { fontSize: 12, fill: 'hsl(var(--muted-foreground))' };
 const reaisCurtos = (valor: number) => new Intl.NumberFormat('pt-BR', { notation: 'compact' }).format(valor);
 const diaCurto = (data: string) => formatarData(data).slice(0, 5);
 
-export function GraficoProjecao({ dias }: { dias: DiaProjecao[] }) {
+export function GraficoProjecao({ dias, altura = 260 }: { dias: DiaProjecao[]; altura?: number }) {
   return (
     <div aria-hidden="true">
-      <ResponsiveContainer width="100%" height={260}>
+      <ResponsiveContainer width="100%" height={altura}>
         <LineChart data={dias} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} accessibilityLayer={false}>
           <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
           <XAxis dataKey="data" tickFormatter={diaCurto} tick={EIXO} axisLine={false} tickLine={false} minTickGap={24} />

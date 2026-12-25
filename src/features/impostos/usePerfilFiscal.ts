@@ -19,13 +19,13 @@ function deLinhaPerfilFiscal(l: Linha): PerfilFiscal {
   };
 }
 
-/** `data` é null quando o perfil ainda não preencheu. */
-export function usePerfilFiscal(): UseQueryResult<PerfilFiscal | null> & { indisponivel: boolean } {
+/** `data` é null quando o perfil ainda não preencheu. `ativo` falso não lê nada. */
+export function usePerfilFiscal(ativo = true): UseQueryResult<PerfilFiscal | null> & { indisponivel: boolean } {
   const { currentDashboard } = useDashboard();
   const dashboardId = currentDashboard?.id;
   return useConsultaOpcional<PerfilFiscal | null>({
     queryKey: ['perfil-fiscal', dashboardId],
-    enabled: !!dashboardId,
+    enabled: ativo && !!dashboardId,
     vazio: null,
     ler: async () => {
       const { data, error } = await tabelaNova('perfil_fiscal')
