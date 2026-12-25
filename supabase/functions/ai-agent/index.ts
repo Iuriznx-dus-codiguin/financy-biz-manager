@@ -2,7 +2,7 @@
 // Contrato mantido: corpo { messages, dashboardId, dashboardType, userType, action?, actionData? } →
 // { response, tool_results? } | { error, code }.
 // Exige assinatura ativa e posse do dashboard; 50 mensagens por dia por usuário. O modo (pessoal ou empresarial)
-// vem de user_dashboards.type; `dashboardType` do corpo continua aceito, mas não decide nada.
+// vem de user_dashboards.type; `dashboardType` e `userType` do corpo continuam aceitos, mas não decidem nada.
 import { consumirLimite, exigirAssinaturaAtiva } from '../_shared/acesso.ts';
 import { usuarioDaRequisicao } from '../_shared/auth.ts';
 import { perfilDoUsuario } from '../_shared/consultasIA.ts';
@@ -83,10 +83,8 @@ servir('ai-agent', async (req) => {
   const historico = historicoSeguro(corpo.messages);
   await consumirLimite(supabase, usuario.id, 'ai_message', 50, 1440);
 
-  const contexto = await contextoComCache(supabase, usuario.id, dashboardId);
-  const pessoal = modo === 'personal';
-  const tipoUsuario = typeof corpo.userType === 'string' ? corpo.userType.slice(0, 30) : contexto.userType;
-  const sistema: MensagemIA = { role: 'system', content: montarPrompt(contexto, pessoal, tipoUsuario) };
+  const contexto = await contextoComCache(supabase, usuario.id, dashboardId, modo);
+  const sistema: MensagemIA = { role: 'system', content: montarPrompt(contexto) };
   const conteudoFinal = historico[historico.length - 1].content;
   const ultimaMensagem = typeof conteudoFinal === 'string' ? conteudoFinal : '';
 

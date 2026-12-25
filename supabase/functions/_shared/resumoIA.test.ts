@@ -63,6 +63,19 @@ describe('resumoParaIA', () => {
     ]);
   });
 
+  it('parcela do cartão cai na fatura da competência, não na da data', () => {
+    // 2ª de 2 parcelas: a data é de dezembro (fatura atual), mas a competência gravada pela RPC é janeiro.
+    const parcela = lanc({
+      tipo: 'despesa', valor: 100, data: '2026-12-15', conta_id: 'n', parcela_total: 2, competencia: '2027-01-01',
+    });
+    const r = resumoParaIA(dados({ lancamentos: [parcela] }));
+    expect(r.cartoes).toEqual([{ nome: 'Nubank', faturaAtual: 0, faturaFechada: 0, vencimentoAtual: '2027-01-05' }]);
+    expect(r.faturasAbertas).toBe(0);
+    expect(r.saldoDisponivel).toBe(1000);
+    // Sem parcela_total vale a data: a mesma compra entra na fatura atual.
+    expect(resumoParaIA(dados({ lancamentos: [{ ...parcela, parcela_total: null }] })).cartoes[0].faturaAtual).toBe(100);
+  });
+
   it('conta arquivada e cartão sem fechamento ficam fora das listas', () => {
     const r = resumoParaIA(dados({
       contas: [

@@ -1,15 +1,14 @@
-// Ferramentas do assistente: definição para o modelo, validação dos argumentos e execução.
-// Tudo é filtrado por usuário e, quando informado, pelo dashboard (antes, excluir/alterar ignorava o
-// dashboard e aceitava valores negativos, datas inválidas e textos sem limite).
+// Ferramentas do assistente: definição para o modelo, leitura e gravação. As regras (o que gravar, os números das
+// consultas) ficam em _shared/assistente.ts; aqui só se lê o banco e se passa pelas regras.
+// Tudo é filtrado por usuário e pelo dashboard já conferido (perfilDoUsuario).
 import {
-  ArgumentoInvalido, categoriaParaGravar, dataDoArgumento, lancamentoDoAssistente, textoDoArgumento, valorDoArgumento,
+  ArgumentoInvalido, categoriaParaGravar, dataDoArgumento, lancamentoDoAssistente, respostaDaConsulta,
+  textoDoArgumento, TIPOS_CONSULTA, type TipoConsulta, valorDoArgumento,
 } from '../_shared/assistente.ts';
 import type { TipoLancamento, TipoPerfil } from '../_shared/categorias.ts';
-import { lancamentosDoPeriodo } from '../_shared/consultas.ts';
-import { contasDoPerfil, ehEstruturaAusente, personalizadasDoPerfil } from '../_shared/consultasIA.ts';
-import { hojeISO } from '../_shared/datas.ts';
-import { arredondarReais, formatarBRL, somarReais } from '../_shared/dinheiro.ts';
-import { semConvertidos } from '../_shared/impostos.ts';
+import { contasDoPerfil, dadosParaIA, ehEstruturaAusente, personalizadasDoPerfil } from '../_shared/consultasIA.ts';
+import { hojeISO, inicioDoMes } from '../_shared/datas.ts';
+import { formatarBRL } from '../_shared/dinheiro.ts';
 import type { SupabaseClient } from '../_shared/supabase.ts';
 import { invalidarContexto } from './contexto.ts';
 import { intervaloDoPeriodo, PERIODOS } from './periodos.ts';
@@ -24,11 +23,9 @@ export interface ResultadoFerramenta {
 }
 
 type Args = Record<string, unknown>;
-type Linha = Record<string, unknown> & { id: number; valor: number; categoria: string; data: string; descricao: string };
 
 // Os valores do formulário de lançamento (cartao = cartão de débito).
 const FORMAS_PAGAMENTO = ['pix', 'dinheiro', 'cartao_credito', 'cartao', 'transferencia', 'boleto'];
-const TIPOS_CONSULTA = ['receitas', 'despesas', 'lucro', 'saldo', 'por_categoria', 'por_periodo', 'impostos', 'metas', 'todas_transacoes'];
 
 const lancamento = (nome: string, rotulo: string, extra: [string, string]) => ({
   type: 'function',
@@ -40,8 +37,8 @@ const lancamento = (nome: string, rotulo: string, extra: [string, string]) => ({
       properties: {
         descricao: { type: 'string', description: 'Descrição curta' },
         valor: { type: 'number', description: 'Valor em reais, positivo' },
-        categoria: { type: 'string', description: 'Categoria' },
-        data: { type: 'string', description: 'Data AAAA-MM-DD. Omita para usar hoje.' },
+        categoria: { type: 'string', description: 'Identificador da categoria do perfil ou nome de uma personalizada' },
+        data: { type: 'string', description: 'Data AAAA-MM-DD. Omita para usar hoje; depois de hoje fica pendente.' },
         conta: { type: 'string', description: 'Nome da conta ou do cartão, como cadastrado. Omita para usar a conta principal.' },
         forma_pagamento: {
           type: 'string', enum: FORMAS_PAGAMENTO, description: 'Forma de pagamento (cartao = débito). Omita para usar a da conta.',
@@ -62,13 +59,20 @@ export const FERRAMENTAS = [
     function: {
       name: 'query_financial_data',
       description:
-        'Consultar dados financeiros do usuário (receitas, despesas, lucro, saldo, impostos, metas). Use SEMPRE que o usuário perguntar sobre valores. Inclui lançamentos feitos na plataforma e pelo WhatsApp.',
+        'Consultar dados financeiros do perfil, com as mesmas regras das telas. Use SEMPRE que o usuário perguntar sobre valores. Inclui lançamentos feitos na plataforma e pelo WhatsApp.',
       parameters: {
         type: 'object',
         properties: {
-          query_type: { type: 'string', enum: TIPOS_CONSULTA, description: "Tipo de consulta. 'todas_transacoes' lista receitas e despesas juntas." },
-          periodo: { type: 'string', enum: [...PERIODOS], description: "Período. 'tudo' = todo o histórico." },
-          categoria: { type: 'string', description: 'Filtrar por categoria (opcional)' },
+          query_type: {
+            type: 'string',
+            enum: [...TIPOS_CONSULTA],
+            description: "'saldo'/'contas': saldo disponível, contas e faturas dos cartões (hoje). 'a_pagar_receber': pendentes por vencimento e os mais próximos. "
+              + "'receitas'/'despesas': pagos e pendentes no período. 'lucro': no pessoal, o resultado pago; no empresarial, o lucro da DRE (competência). "
+              + "'por_categoria': gastos pagos por categoria. 'impostos': despesas da categoria de impostos. 'metas': objetivos. "
+              + "'todas_transacoes'/'por_periodo': lista de receitas e despesas.",
+          },
+          periodo: { type: 'string', enum: [...PERIODOS], description: "Período. 'tudo' = todo o histórico. Padrão: este mês até hoje." },
+          categoria: { type: 'string', description: 'Filtrar por categoria, pelo identificador ou nome (opcional; receitas, despesas, por_categoria e listas)' },
         },
         required: ['query_type'],
         additionalProperties: false,
@@ -181,9 +185,19 @@ function doEscopo(consulta: any, escopo: Escopo): any {
   return consulta.eq('user_id', escopo.userId).eq('dashboard_id', escopo.dashboardId);
 }
 
+const RETIRADA_DO_SOCIO = 'É uma retirada do sócio: exclua pela tela de Lançamentos, que apaga os dois lados.';
+
+/** true se o lançamento é um lado da retirada do sócio. Banco sem a coluna vinculo_id: não há retirada. */
+async function ehRetirada(escopo: Escopo, tabela: 'receitas' | 'despesas', id: number): Promise<boolean> {
+  const { data, error } = await doEscopo(escopo.supabase.from(tabela).select('vinculo_id').eq('id', id), escopo).maybeSingle();
+  if (error && !ehEstruturaAusente(error)) throw new Error(`Erro ao consultar: ${error.message}`);
+  return !!data?.vinculo_id;
+}
+
 async function excluir(escopo: Escopo, args: Args): Promise<ResultadoFerramenta> {
   const tabela = tabelaDoTipo(args.type);
   const id = idTransacao(args.id);
+  if (await ehRetirada(escopo, tabela, id)) return { success: false, error: RETIRADA_DO_SOCIO };
   const { data: apagados, error } = await doEscopo(escopo.supabase.from(tabela).delete().eq('id', id), escopo).select('id');
   if (error) throw new Error(`Erro ao excluir: ${error.message}`);
   const rotulo = tabela === 'receitas' ? 'Receita' : 'Despesa';
@@ -219,98 +233,15 @@ async function alterar(escopo: Escopo, args: Args): Promise<ResultadoFerramenta>
   return { success: true, type: 'transaction_updated', message: `✅ ${rotulo} #${id} atualizada.` };
 }
 
-function somaPorCategoria(linhas: Linha[]): Record<string, number> {
-  const grupos: Record<string, number[]> = {};
-  for (const l of linhas) (grupos[l.categoria ?? 'outros'] ??= []).push(Number(l.valor));
-  return Object.fromEntries(Object.entries(grupos).map(([c, v]) => [c, somarReais(v)]));
-}
-
-const resumo = (l: Linha, tipo?: string) => ({
-  id: l.id, data: l.data, descricao: l.descricao, categoria: l.categoria, valor: Number(l.valor), ...(tipo ? { tipo } : {}),
-});
-
 async function consultar(escopo: Escopo, args: Args): Promise<ResultadoFerramenta> {
-  const tipo = String(args.query_type ?? '');
+  const tipo = String(args.query_type ?? '') as TipoConsulta;
   if (!TIPOS_CONSULTA.includes(tipo)) return { success: false, error: 'Tipo de consulta não suportado' };
-  const { inicio, fim } = intervaloDoPeriodo(typeof args.periodo === 'string' ? args.periodo : undefined);
-  const periodo = `${inicio} a ${fim}`;
-
-  if (tipo === 'impostos') {
-    const { data: linhas, error } = await doEscopo(escopo.supabase.from('impostos').select('*'), escopo)
-      .gte('vencimento', inicio).lte('vencimento', fim).order('vencimento', { ascending: true }).limit(200);
-    if (error) throw new Error(`Erro ao consultar impostos: ${error.message}`);
-    const impostos = semConvertidos((linhas ?? []) as Record<string, unknown>[]);
-    // Percentuais incidem sobre receitas e não somam como valor em reais.
-    const fixos = impostos.filter((i) => (i.valor_tipo ?? 'fixo') !== 'porcentagem');
-    return {
-      success: true,
-      data: {
-        total_pago: somarReais(fixos.filter((i) => i.pago).map((i) => Number(i.valor))),
-        total_pendente: somarReais(fixos.filter((i) => !i.pago).map((i) => Number(i.valor))),
-        count: impostos.length,
-        periodo,
-        impostos: impostos.map((i: Record<string, unknown>) => ({
-          descricao: i.descricao, tipo: i.tipo, valor: Number(i.valor), valor_tipo: i.valor_tipo ?? 'fixo',
-          vencimento: i.vencimento, pago: i.pago,
-        })),
-      },
-    };
-  }
-
-  if (tipo === 'metas') {
-    const { data: linhas, error } = await doEscopo(escopo.supabase.from('metas').select('titulo, valor_meta, valor_atual, progresso, prazo, status'), escopo).limit(50);
-    if (error) throw new Error(`Erro ao consultar metas: ${error.message}`);
-    return {
-      success: true,
-      data: { metas: ((linhas ?? []) as Record<string, unknown>[]).map((m) => ({ ...m, valor_meta: Number(m.valor_meta), valor_atual: Number(m.valor_atual) })) },
-    };
-  }
-
-  const filtro = {
-    userId: escopo.userId,
-    dashboardId: escopo.dashboardId,
-    inicio,
-    fim,
-    categoria: textoDoArgumento(args.categoria, 'a categoria', 60) ?? null,
-  };
-  const colunas = 'id, data, descricao, categoria, valor';
-  const [receitas, despesas] = await Promise.all([
-    lancamentosDoPeriodo<Linha>(escopo.supabase, 'receitas', colunas, filtro),
-    lancamentosDoPeriodo<Linha>(escopo.supabase, 'despesas', colunas, filtro),
-  ]);
-  const totalReceitas = somarReais(receitas.map((r) => r.valor));
-  const totalDespesas = somarReais(despesas.map((d) => d.valor));
-  const totais = { total_receitas: totalReceitas, total_despesas: totalDespesas, lucro: arredondarReais(totalReceitas - totalDespesas), periodo };
-
-  if (['receitas', 'despesas', 'lucro', 'saldo'].includes(tipo)) return { success: true, data: totais };
-  if (tipo === 'por_categoria') {
-    return {
-      success: true,
-      data: { ...totais, receitas_por_categoria: somaPorCategoria(receitas), despesas_por_categoria: somaPorCategoria(despesas) },
-    };
-  }
-  if (tipo === 'todas_transacoes') {
-    return {
-      success: true,
-      data: {
-        ...totais,
-        receitas: receitas.slice(0, 20).map((r) => resumo(r, 'receita')),
-        despesas: despesas.slice(0, 20).map((d) => resumo(d, 'despesa')),
-        num_receitas: receitas.length,
-        num_despesas: despesas.length,
-      },
-    };
-  }
-  return {
-    success: true,
-    data: {
-      ...totais,
-      num_receitas: receitas.length,
-      num_despesas: despesas.length,
-      ultimas_receitas: receitas.slice(0, 10).map((r) => resumo(r)),
-      ultimas_despesas: despesas.slice(0, 10).map((d) => resumo(d)),
-    },
-  };
+  const hoje = hojeISO();
+  const intervalo = intervaloDoPeriodo(typeof args.periodo === 'string' ? args.periodo : undefined, hoje);
+  const dados = await dadosParaIA(escopo.supabase, escopo.userId, escopo.dashboardId, escopo.modo, inicioDoMes(hoje), hoje);
+  const categoria = textoDoArgumento(args.categoria, 'a categoria', 60) ?? null;
+  const data = respostaDaConsulta(tipo, dados, intervalo, categoria);
+  return { success: true, data: dados.parcial ? { ...data, aviso: 'Alguns dados novos ainda não estão disponíveis.' } : data };
 }
 
 /** Executa uma ferramenta. Erros de validação voltam como { success: false } para o modelo explicar. */

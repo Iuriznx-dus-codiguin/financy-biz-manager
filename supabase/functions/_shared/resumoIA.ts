@@ -11,7 +11,12 @@ import { gastosPorCategoria } from './relatorios.ts';
 import { type ContaComCartao, resumoDeContas } from './resumoDeContas.ts';
 
 export interface ContaParaIA extends ContaComCartao { nome: string }
-export interface LancamentoParaIA extends LancamentoDre { descricao?: string | null; parcela_total?: number | null }
+export interface LancamentoParaIA extends LancamentoDre {
+  descricao?: string | null;
+  parcela_total?: number | null;
+  /** Retirada do sócio: liga a despesa da empresa à receita do perfil pessoal. */
+  vinculo_id?: string | null;
+}
 export interface ObjetivoParaIA { titulo: string; valor_meta: number; valor_atual: number; prazo: string }
 
 export interface DadosParaIA {

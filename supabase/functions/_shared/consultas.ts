@@ -33,7 +33,8 @@ export async function lancamentosDoPeriodo<T = Record<string, unknown>>(
     if (filtro.categoria) consulta = consulta.eq('categoria', filtro.categoria);
     const de = pagina * TAMANHO_PAGINA;
     const { data, error } = await consulta.order('data', { ascending: false }).order('id').range(de, de + TAMANHO_PAGINA - 1);
-    if (error) throw new Error(`Erro ao consultar ${tabela}: ${error.message}`);
+    // O código do Postgres vai junto: quem chama pode tolerar coluna ausente (consultasIA.ts).
+    if (error) throw Object.assign(new Error(`Erro ao consultar ${tabela}: ${error.message}`), { code: error.code });
     linhas.push(...((data ?? []) as T[]));
     if (!data || data.length < TAMANHO_PAGINA) break;
   }

@@ -1,9 +1,13 @@
 // Leitura do banco para as functions de IA: o perfil do usuário e os dados que as regras de resumoIA.ts e
 // assistente.ts recebem. Aqui só se lê; nenhuma conta é feita.
 // Tabela ou coluna nova ainda ausente (functions publicadas antes da migração) vira lista vazia com `ausente`.
-import type { CategoriaPersonalizada, TipoPerfil } from './categorias.ts';
+import type { CategoriaPersonalizada, TipoLancamento, TipoPerfil } from './categorias.ts';
+import { lancamentosDoPeriodo } from './consultas.ts';
+import type { DataISO } from './datas.ts';
+import type { TransferenciaRegra } from './financeiro.ts';
 import { ErroHttp, proibido } from './http.ts';
-import type { ContaParaIA } from './resumoIA.ts';
+import type { OrcamentoRegra } from './orcamento.ts';
+import type { ContaParaIA, DadosParaIA, LancamentoParaIA, ObjetivoParaIA } from './resumoIA.ts';
 import type { SupabaseClient } from './supabase.ts';
 
 const ESTRUTURA_AUSENTE = new Set(['42P01', 'PGRST205', '42703', 'PGRST204']);
@@ -68,6 +72,92 @@ export async function personalizadasDoPerfil(
       .eq('user_id', userId).eq('dashboard_id', dashboardId).eq('ativo', true).order('nome'),
     'categorias personalizadas',
   );
+}
+
+/** Todo o histórico: o saldo e as faturas dependem dele (as mesmas pontas que o front usa). */
+const TODO_PERIODO = { inicio: '1900-01-01', fim: '2999-12-31' };
+const COLUNAS_DO_LANCAMENTO = 'id, valor, status, data, data_pagamento, competencia, conta_id, categoria, '
+  + 'categoria_personalizada, descricao, parcela_total, vinculo_id';
+
+async function lancamentosDoPerfil(
+  supabase: SupabaseClient, tipo: TipoLancamento, userId: string, dashboardId: string,
+): Promise<Lido<LancamentoParaIA>> {
+  try {
+    const linhas = await lancamentosDoPeriodo<Linha>(
+      supabase, tipo === 'receita' ? 'receitas' : 'despesas', COLUNAS_DO_LANCAMENTO, { userId, dashboardId, ...TODO_PERIODO },
+    );
+    return {
+      ausente: false,
+      linhas: linhas.map((l) => ({
+        id: Number(l.id),
+        tipo,
+        valor: Number(l.valor),
+        status: l.status === 'pendente' ? 'pendente' : 'paga',
+        data: String(l.data),
+        data_pagamento: textoOuNulo(l.data_pagamento),
+        competencia: textoOuNulo(l.competencia),
+        conta_id: textoOuNulo(l.conta_id),
+        categoria: String(l.categoria ?? ''),
+        categoria_personalizada: textoOuNulo(l.categoria_personalizada),
+        descricao: String(l.descricao ?? ''),
+        parcela_total: numeroOuNulo(l.parcela_total),
+        vinculo_id: textoOuNulo(l.vinculo_id),
+      })),
+    };
+  } catch (erro) {
+    if (ehEstruturaAusente(erro)) return { linhas: [], ausente: true };
+    throw erro;
+  }
+}
+
+const NADA: Lido<never> = { linhas: [], ausente: false };
+
+/**
+ * Tudo o que resumoParaIA e respostaDaConsulta recebem, do perfil: contas, transferências, receitas e despesas de
+ * todo o período, categorias personalizadas e, no pessoal, orçamentos e objetivos. Tabela ou coluna ausente vira
+ * lista vazia com `parcial: true`; outro erro sobe.
+ */
+export async function dadosParaIA(
+  supabase: SupabaseClient, userId: string, dashboardId: string, modo: TipoPerfil, mes: DataISO, hoje: DataISO,
+): Promise<DadosParaIA> {
+  const pessoal = modo === 'personal';
+  const doPerfil = (tabela: string, colunas: string) =>
+    supabase.from(tabela).select(colunas).eq('user_id', userId).eq('dashboard_id', dashboardId);
+  const [contas, transferencias, receitas, despesas, personalizadas, orcamentos, objetivos] = await Promise.all([
+    contasDoPerfil(supabase, userId, dashboardId),
+    lerOpcional<Linha>(doPerfil('transferencias', 'conta_origem_id, conta_destino_id, valor, data'), 'transferências'),
+    lancamentosDoPerfil(supabase, 'receita', userId, dashboardId),
+    lancamentosDoPerfil(supabase, 'despesa', userId, dashboardId),
+    personalizadasDoPerfil(supabase, userId, dashboardId),
+    pessoal ? lerOpcional<Linha>(doPerfil('orcamentos', 'categoria, categoria_personalizada, valor_mensal'), 'orçamentos') : NADA,
+    pessoal ? lerOpcional<Linha>(doPerfil('metas', 'titulo, valor_meta, valor_atual, prazo'), 'objetivos') : NADA,
+  ]);
+  return {
+    modo,
+    hoje,
+    mes,
+    contas: contas.linhas,
+    transferencias: transferencias.linhas.map((t): TransferenciaRegra => ({
+      conta_origem_id: String(t.conta_origem_id),
+      conta_destino_id: String(t.conta_destino_id),
+      valor: Number(t.valor),
+      data: String(t.data),
+    })),
+    lancamentos: [...receitas.linhas, ...despesas.linhas],
+    personalizadas: personalizadas.linhas,
+    orcamentos: orcamentos.linhas.map((o): OrcamentoRegra => ({
+      categoria: String(o.categoria),
+      categoria_personalizada: String(o.categoria_personalizada ?? ''),
+      valor_mensal: Number(o.valor_mensal),
+    })),
+    objetivos: objetivos.linhas.map((o): ObjetivoParaIA => ({
+      titulo: String(o.titulo ?? ''),
+      valor_meta: Number(o.valor_meta),
+      valor_atual: Number(o.valor_atual ?? 0),
+      prazo: String(o.prazo),
+    })),
+    parcial: [contas, transferencias, receitas, despesas, personalizadas, orcamentos, objetivos].some((l) => l.ausente),
+  };
 }
 
 /**
