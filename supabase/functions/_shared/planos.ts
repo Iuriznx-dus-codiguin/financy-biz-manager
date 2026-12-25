@@ -213,6 +213,11 @@ export const FAMILIAS: readonly FamiliaPlano[] = DEFINICOES.map((d) => ({
   id: d.id, tipo: d.tipo, titulo: d.nome, descricao: d.descricao, selo: d.selo, destaque: d.destaque, itens: itensDaFamilia(d),
 }));
 
+/** Títulos das famílias à venda cuja definição inclui o recurso, na ordem do catálogo. */
+export function familiasComRecurso(recurso: Recurso): string[] {
+  return DEFINICOES.filter((d) => d.recursos.includes(recurso)).map((d) => d.nome);
+}
+
 const POR_ID = new Map(PLANOS.map((p) => [p.id, p]));
 const POR_CHAVE_CAKTO = new Map(PLANOS.map((p) => [p.chaveCakto, p]));
 const POR_NOME_COMPLETO = new Map(PLANOS.map((p) => [p.nomeCompleto.toLowerCase(), p]));
@@ -269,11 +274,6 @@ export function planoPorNomeAproximado(texto: string | null | undefined): Plano 
     ? 'quarterly'
     : tem('anual', 'annual', 'yearly', 'ano', 'anuais') ? 'yearly' : 'monthly';
   return planoDaFamilia(familia, periodo);
-}
-
-/** Nomes comerciais (sem período) dos planos à venda que liberam o recurso, na ordem do catálogo. */
-export function planosComRecurso(recurso: Recurso): string[] {
-  return Array.from(new Set(PLANOS_A_VENDA.filter((p) => p.recursos.includes(recurso)).map((p) => p.nome)));
 }
 
 /** "A, B e C" */

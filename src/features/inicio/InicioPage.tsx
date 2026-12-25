@@ -1,6 +1,6 @@
 // Início (spec §7 e §8.1). Pessoal: lançamento rápido, 3 números, orçamento, próximas contas, cartões, objetivos e
 // alertas. Empresarial: caixa, a receber e a pagar, lucro da DRE (competência), fluxo projetado, vencimentos,
-// impostos, DRE do mês, alertas e cartões.
+// impostos, DRE do mês, alertas e cartões. Nos dois, o resumo do mês com IA fecha a tela.
 import { useMemo } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,7 @@ import { formatarPercentual } from '@/features/dre/apresentacao';
 import { useDre } from '@/features/dre/useDre';
 import { faturasAbertas } from '@/features/financeiro/resumo';
 import { useResumoFinanceiro, type UsoDoResumoFinanceiro } from '@/features/financeiro/useResumoFinanceiro';
+import { ResumoDoMes } from '@/features/ia/ResumoDoMes';
 import { LancamentoRapido } from '@/features/lancamentos/LancamentoRapido';
 import { useOnboarding } from '@/features/onboarding/useOnboarding';
 import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
@@ -209,6 +210,8 @@ export default function InicioPage() {
           </div>
         </>
       )}
+
+      {!carregando && !erro && <ResumoDoMes />}
     </div>
   );
 }

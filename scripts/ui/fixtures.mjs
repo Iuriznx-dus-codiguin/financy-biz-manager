@@ -103,11 +103,14 @@ const PARAMETROS_FISCAIS = [
  * Contas, lançamentos e transferências pertencem ao perfil escolhido, então cada um mostra os mesmos dados no seu modo.
  * CAPTURAS_REGIME=mei|simples|presumido|nenhum troca o regime do perfil fiscal (padrão: simples, Anexo III) e, quando
  * informado, acrescenta o que aciona os avisos da tela de Impostos.
+ * CAPTURAS_PLANO=<plan_id> troca o plano da assinatura (padrão: empresa_pro_monthly, que tem IA avançada).
  */
 export function criarFixtures(hoje, perfil = 'business') {
   const empresarial = perfil !== 'personal';
   const regime = process.env.CAPTURAS_REGIME || 'simples';
   const PERFIL_ATUAL = empresarial ? PERFIL_EMPRESA : PERFIL_PESSOAL;
+  const plano = process.env.CAPTURAS_PLANO || 'empresa_pro_monthly';
+  const nomeDoPlano = { pessoal: 'Pessoal', pessoal_plus: 'Pessoal Plus', empresa: 'Empresa', empresa_pro: 'Empresa Pro' }[plano.replace(/_[a-z]+$/, '')] ?? plano;
   const agora = '2026-01-02T12:00:00Z';
   const inicio = dia(hoje, -120);
   const mesAnterior = primeiroDoMes(hoje, -1);
@@ -286,8 +289,8 @@ export function criarFixtures(hoje, perfil = 'business') {
       { id: PERFIL_EMPRESA, user_id: USUARIO_ID, name: 'Ateliê Exemplo', type: 'business', is_default: empresarial, created_at: '2026-01-02T12:00:01Z', updated_at: agora },
     ],
     user_subscriptions: [{
-      id: 'bbbbbbbb-0000-4000-8000-000000000001', user_id: USUARIO_ID, email: usuario.email, plan_id: 'empresa_pro_monthly', plan_name: 'Empresa Pro',
-      subscription_type: 'business', status: 'active', billing_period: 'monthly', amount: 119.9, currency: 'BRL', features: {}, metadata: {},
+      id: 'bbbbbbbb-0000-4000-8000-000000000001', user_id: USUARIO_ID, email: usuario.email, plan_id: plano, plan_name: nomeDoPlano,
+      subscription_type: plano.startsWith('pessoal') ? 'personal' : 'business', status: 'active', billing_period: 'monthly', amount: 119.9, currency: 'BRL', features: {}, metadata: {},
       started_at: agora, renewed_at: agora, expires_at: dia(hoje, 25), cancelled_at: null, payment_method: 'credit_card',
       cakto_customer_id: null, cakto_subscription_id: null, created_at: agora, updated_at: agora,
     }],
@@ -315,5 +318,20 @@ export function criarFixtures(hoje, perfil = 'business') {
 
   const rpcs = { ensure_user_has_subscription: null, processar_transacoes_recorrentes_usuario: null, pagar_fatura: 'dddddddd-0000-4000-8000-000000000001', registrar_aporte: '0a000000-0000-4000-8000-000000000099', registrar_retirada: '77777777-0000-4000-8000-000000000009', excluir_retirada: 2,
     get_user_profile_data: [{ email: usuario.email, telefone: '5511999990000' }] };
-  return { tabelas, rpcs };
+  const funcoes = {
+    'ai-financial-insights': {
+      fromCache: false,
+      metrics: {},
+      insights: empresarial ? [
+        { tipo: 'sucesso', titulo: 'Mês no azul', descricao: 'A DRE do mês fecha com lucro. A margem está dentro do resumo.', acao: 'Reserve parte do lucro para o caixa.' },
+        { tipo: 'alerta', titulo: 'Conta vencida', descricao: 'Há valor vencido a pagar.', acao: 'Quite a conta de luz.' },
+        { tipo: 'dica', titulo: 'Acompanhe recebimentos', descricao: 'Há valor a receber nos próximos 30 dias.', acao: 'Confirme o prazo com o cliente.' },
+      ] : [
+        { tipo: 'sucesso', titulo: 'Sobrou no mês', descricao: 'As entradas pagas superam os gastos pagos.', acao: 'Guarde parte no seu objetivo.' },
+        { tipo: 'alerta', titulo: 'Fatura aberta', descricao: 'Há fatura de cartão em aberto.', acao: 'Separe o valor antes do vencimento.' },
+        { tipo: 'info', titulo: 'Orçamento do mês', descricao: 'Acompanhe as categorias em atenção.', acao: 'Revise os gastos da semana.' },
+      ],
+    },
+  };
+  return { tabelas, rpcs, funcoes };
 }

@@ -108,7 +108,7 @@ As colunas reais estão em `src/integrations/supabase/types.ts` (snapshot gerado
 | Frente | Onde | Dados |
 |---|---|---|
 | Assistente in-app | `ai-agent` ← `FinancyAIChat` (rota `/agentes-ia`) | Contexto em `ai_context_cache` (10 min), sessões em `ai_chat_sessions`/`ai_chat_messages` (gravadas pelo front), ferramentas que criam/editam/excluem lançamentos com service role, limite de 50 msgs/dia em `rate_limits`. |
-| Insights da IA (sem tela hoje; o "Resumo do mês" da fase 4 deve reutilizar) | `ai-financial-insights` ← `InteligenciaFinanceiraIA` | Cache de 6 h em `query_cache`. |
+| Resumo do mês com IA (cartão no fim do Início; só com `ia_avancada`) | `ai-financial-insights` ← `ResumoDoMes` | Cache de 6 h em `query_cache`. |
 | Suporte | `support-agent` ← `SupportChat` (`/suporte` e botão flutuante) | `support_conversations`/`support_messages`, catálogo `error_catalog`, `error_occurrences`, escalonamento em `support_escalations` e RPC `request_human_support`; painel `/admin/suporte`. |
 | WhatsApp | n8n (fora do repositório) | Lê `validacao_n8n` e provavelmente grava lançamentos/`ai_recognized_transactions`. **Workflows não fornecidos — pendente.** |
 | Legado (sem chamador) | `ai-financial-agent`, `ai-support-agent`, `ai-tax-agent` (OpenAI) | `ai_conversations`, `ai_recognized_transactions`. |
@@ -232,7 +232,7 @@ e toda RPC/function sem chamador no front (`get_user_main_dashboard`, `renew_sub
 |---|---|---|---|
 | `cakto-webhook` | false | Cakto | secret/HMAC |
 | `ai-agent` | false | `FinancyAIChat` | `getUser(token)` |
-| `ai-financial-insights` | false | `InteligenciaFinanceiraIA` | `getUser(token)` |
+| `ai-financial-insights` | false | `ResumoDoMes` | `getUser(token)` |
 | `support-agent` | padrão (true) | `useSupportChat` | `getUser(token)` |
 | `novo-usuario-webhook` | false | `useOnboarding` | ⚠ nenhuma (`userId` do corpo) |
 | `process-recurring-transactions` | false | cron, botão Atualizar | `CRON_SECRET_TOKEN` |

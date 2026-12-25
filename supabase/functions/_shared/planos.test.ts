@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  economiaDoPeriodo, FAMILIAS, listaEmPortugues, nomeComercial, PERIODOS, planoDaFamilia, planoPorId, PLANOS,
-  PLANOS_A_VENDA, planoPorNomeAproximado, planoPorNomeCompleto, planosComRecurso, resumoDosPlanos,
+  economiaDoPeriodo, familiasComRecurso, FAMILIAS, listaEmPortugues, nomeComercial, PERIODOS, planoDaFamilia, planoPorId, PLANOS,
+  PLANOS_A_VENDA, planoPorNomeAproximado, planoPorNomeCompleto, resumoDosPlanos,
 } from './planos';
 
 const preco = (id: string) => planoPorId(id)!.preco;
@@ -43,8 +43,8 @@ describe('catálogo novo', () => {
     expect(recursos('pessoal_plus_monthly')).toEqual(['ia_avancada']);
     expect(recursos('empresa_monthly')).toEqual([]);
     expect(recursos('empresa_pro_monthly')).toEqual(['ia_avancada', 'exportacao_contador']);
-    expect(planosComRecurso('ia_avancada')).toEqual(['Pessoal Plus', 'Empresa Pro']);
-    expect(planosComRecurso('exportacao_contador')).toEqual(['Empresa Pro']);
+    expect(familiasComRecurso('ia_avancada')).toEqual(['Pessoal Plus', 'Empresa Pro']);
+    expect(familiasComRecurso('exportacao_contador')).toEqual(['Empresa Pro']);
   });
 
   it('nenhum plano novo é legado; sem link de checkout até o dono enviar', () => {

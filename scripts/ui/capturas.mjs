@@ -5,6 +5,8 @@
 // Opcional: CAPTURAS_PERFIL=personal|business escolhe o perfil atual das fixtures (padrão: business); o arquivo ganha o sufixo -<perfil>.
 // Opcional: CAPTURAS_ONBOARDING=1|2|3 responde sem onboarding_data e abre o onboarding nesse passo (rascunho preenchido, do tipo
 // de CAPTURAS_PERFIL); o arquivo ganha o sufixo -passo<n>.
+// Opcional: CAPTURAS_PLANO=<plan_id> troca o plano da assinatura falsa (padrão: empresa_pro_monthly, com IA avançada); ex.:
+// pessoal_monthly ou empresa_monthly fotografam o que o plano sem o recurso vê. O nome do arquivo não muda: use outro CAPTURAS_DIR.
 // Saída: $CAPTURAS_DIR (padrão /tmp/financy-capturas)/<rota>-<claro|escuro>-<desktop|celular>.png
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -38,7 +40,7 @@ if (!existsSync(join(raiz, 'dist/index.html'))) {
 mkdirSync(saida, { recursive: true });
 
 const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-const { tabelas, rpcs } = criarFixtures(hoje, perfilDados);
+const { tabelas, rpcs, funcoes } = criarFixtures(hoje, perfilDados);
 if (passoDoOnboarding) tabelas.onboarding_data = [];
 const rascunho = passoDoOnboarding ? JSON.stringify(rascunhoDoOnboarding(passoDoOnboarding, perfilDados)) : null;
 const naoSimuladas = new Set();
@@ -75,7 +77,7 @@ async function simularSupabase(contexto) {
       if (caminho.endsWith('/token')) return json(route, sessaoFalsa());
       return json(route, {});
     }
-    if (caminho.startsWith('/functions/v1/')) return json(route, {});
+    if (caminho.startsWith('/functions/v1/')) return json(route, funcoes[caminho.slice('/functions/v1/'.length)] ?? {});
     if (caminho.startsWith('/rest/v1/rpc/')) {
       const nome = caminho.slice('/rest/v1/rpc/'.length);
       if (!(nome in rpcs)) naoSimuladas.add(`rpc ${nome}`);
