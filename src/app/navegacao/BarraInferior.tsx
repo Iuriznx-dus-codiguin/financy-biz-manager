@@ -39,6 +39,8 @@ export function BarraInferior({ modo, disabled = false, setActiveSection, aoLanc
         type="button"
         className={cn(CELULA, ativo ? 'font-semibold text-green-700 dark:text-green-400' : 'text-muted-foreground hover:text-foreground')}
         aria-current={ativo ? 'page' : undefined}
+        // Com rótulo curto na tela, o leitor de tela ouve o nome completo do menu.
+        aria-label={ROTULO_CURTO[menu.id] ? rotuloDoMenu(menu, modo) : undefined}
         disabled={!liberado}
         onClick={() => { if (getRouteForSection(menu.id) !== location.pathname) setActiveSection(menu.id); }}
       >
