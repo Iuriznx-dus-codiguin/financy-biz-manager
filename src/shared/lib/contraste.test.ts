@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { razaoDeContraste, tokensDoCss } from './contraste';
+import { misturar, razaoDeContraste, tokensDoCss } from './contraste';
 
 const css = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
 const claro = tokensDoCss(css, 'claro');
@@ -25,6 +25,13 @@ describe('contraste do tema', () => {
       ['destructive', 'background'],
       ['muted-foreground', 'background'],
     ])).toEqual([]);
+  });
+
+  it('texto sobre fundo tingido (10%) passa 4,5 no tema claro', () => {
+    for (const nome of ['primary', 'destructive']) {
+      const tingido = misturar(claro[nome], claro.background, 0.1);
+      expect(razaoDeContraste(claro[nome], tingido), nome).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('pares do tema escuro passam 4,5', () => {
