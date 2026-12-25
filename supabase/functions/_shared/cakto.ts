@@ -129,6 +129,11 @@ export function efeitoDoCancelamento(
   return { status: pago ? 'active' : 'cancelled', cancelled_at };
 }
 
+/** D-18: o evento é de outra assinatura quando os dois lados têm ids e nenhum coincide. */
+export function eventoDeOutraAssinatura(idsDoEvento: string[], idsAtuais: string[]): boolean {
+  return idsDoEvento.length > 0 && idsAtuais.length > 0 && !idsDoEvento.some((id) => idsAtuais.includes(id));
+}
+
 export function categoryFor(event: NormalizedCaktoPayload): Category {
   if (isApprovedEvent(event)) return 'approved';
   if (isCancellationEvent(event)) return 'cancellation';

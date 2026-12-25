@@ -10,6 +10,7 @@ import {
   PENDING_PAYMENT_EVENTS,
   categoryFor,
   efeitoDoCancelamento,
+  eventoDeOutraAssinatura,
   identifyPlan,
   isApprovedEvent,
   isCancellationEvent,
@@ -361,12 +362,14 @@ async function processSubscriptionStop(supabase: SupabaseClient, event: Normaliz
     return jsonResponse({ success: true, ignored: true, code: 'subscription_not_found', message: 'Assinatura não encontrada' });
   }
 
-  // Evento de uma assinatura diferente da atual (ex.: cancelamento antigo depois de uma nova compra).
-  // Mantido o comportamento anterior (cancela a atual) até confirmar o payload real da Cakto — D-18.
-  const idsDoEvento = [event.subscriptionId, event.transactionId].filter(Boolean);
-  const idsAtuais = [atual.cakto_subscription_id, atual.metadata?.transaction_id, atual.metadata?.subscription_id].filter(Boolean);
-  if (idsDoEvento.length > 0 && idsAtuais.length > 0 && !idsDoEvento.some((id) => idsAtuais.includes(id))) {
+  // Evento de uma assinatura diferente da atual (ex.: cancelamento antigo depois de uma nova compra): não altera
+  // nada (D-18). Sem ids no evento, vale a assinatura encontrada pelo e-mail.
+  const comoIds = (valores: unknown[]) => valores.filter((v): v is string => typeof v === 'string' && v !== '');
+  const idsDoEvento = comoIds([event.subscriptionId, event.transactionId]);
+  const idsAtuais = comoIds([atual.cakto_subscription_id, atual.metadata?.transaction_id, atual.metadata?.subscription_id]);
+  if (eventoDeOutraAssinatura(idsDoEvento, idsAtuais)) {
     log('warn', 'cakto.cancelamento_de_outra_assinatura', { evento: idsDoEvento, atual: idsAtuais });
+    return jsonResponse({ success: true, ignored: true, code: 'other_subscription', message: 'Evento de outra assinatura' });
   }
 
   // D-11: o cancelamento simples mantém o acesso até o fim do período pago; estorno e chargeback cortam na hora.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoryFor, efeitoDoCancelamento, identifyPlan, isRefundEvent, normalizePayload, redactPayload, tierFromPlan, valorPago } from './cakto';
+import { categoryFor, efeitoDoCancelamento, eventoDeOutraAssinatura, identifyPlan, isRefundEvent, normalizePayload, redactPayload, tierFromPlan, valorPago } from './cakto';
 
 const evento = (dados: Record<string, unknown>, event = 'purchase_approved') => normalizePayload({ event, data: dados });
 
@@ -169,5 +169,15 @@ describe('cakto: efeito do cancelamento (D-11)', () => {
       expect(efeitoDoCancelamento(evento({}, 'subscription_canceled'), expiraEm, agora))
         .toEqual({ status: 'cancelled', cancelled_at: '2026-09-27T12:00:00.000Z' });
     }
+  });
+});
+
+describe('cakto: evento de outra assinatura (D-18)', () => {
+  it('só quando os dois lados têm ids e nenhum coincide', () => {
+    expect(eventoDeOutraAssinatura([], [])).toBe(false);
+    expect(eventoDeOutraAssinatura([], ['sub-1'])).toBe(false);
+    expect(eventoDeOutraAssinatura(['sub-1'], [])).toBe(false);
+    expect(eventoDeOutraAssinatura(['sub-2', 'tx-9'], ['sub-1', 'tx-9'])).toBe(false);
+    expect(eventoDeOutraAssinatura(['sub-2', 'tx-9'], ['sub-1', 'tx-1'])).toBe(true);
   });
 });
