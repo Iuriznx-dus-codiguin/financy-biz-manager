@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { hojeISO, somarDias } from '@/shared/lib/datas';
 import { argsDaRetirada, proLaboreJaNaFolha, validarRetirada, type FormRetirada } from './retirada';
 
 const form: FormRetirada = {
@@ -15,8 +16,15 @@ describe('validarRetirada', () => {
     expect(validarRetirada({ ...form, data: '2026-02-30' }).data).toBeTruthy();
   });
 
+  it('recusa data depois de hoje e aceita a de hoje', () => {
+    expect(validarRetirada({ ...form, data: '2026-12-25' }, '2026-12-24').data)
+      .toBe('A data da retirada não pode ser depois de hoje.');
+    expect(validarRetirada({ ...form, data: '2026-12-24' }, '2026-12-24')).toEqual({});
+    expect(validarRetirada({ ...form, data: somarDias(hojeISO(), 1) }).data).toBeTruthy();
+  });
+
   it('aceita "1.234,56" com data', () => {
-    expect(validarRetirada(form)).toEqual({});
+    expect(validarRetirada(form, '2026-12-31')).toEqual({});
   });
 });
 

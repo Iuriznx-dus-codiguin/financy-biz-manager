@@ -533,6 +533,13 @@ BEGIN
   IF p_data IS NULL THEN
     RAISE EXCEPTION 'Informe a data da retirada.' USING ERRCODE = 'invalid_parameter_value';
   END IF;
+  IF NOT isfinite(p_data) THEN
+    RAISE EXCEPTION 'Informe uma data válida.' USING ERRCODE = 'invalid_parameter_value';
+  END IF;
+  -- A retirada já sai como paga: não existe pagamento no futuro.
+  IF p_data > public.hoje_brasil() THEN
+    RAISE EXCEPTION 'A data da retirada não pode ser depois de hoje.' USING ERRCODE = 'invalid_parameter_value';
+  END IF;
 
   -- O fornecedor é o sócio: a distribuição de lucros por pessoa usa esse nome.
   INSERT INTO public.despesas (user_id, dashboard_id, conta_id, data, data_pagamento, valor, categoria, descricao,

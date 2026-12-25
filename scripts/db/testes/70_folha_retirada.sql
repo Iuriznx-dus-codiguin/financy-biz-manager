@@ -364,6 +364,28 @@ BEGIN
   END LOOP;
 END $$;
 
+-- retirada com data não finita ou depois de hoje (hoje de São Paulo)
+DO $$
+DECLARE
+  r record;
+  v_msg text;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES
+    ('infinity'::date, 'Informe uma data válida.'),
+    ('-infinity'::date, 'Informe uma data válida.'),
+    (public.hoje_brasil() + 1, 'A data da retirada não pode ser depois de hoje.')
+  ) AS t(data, mensagem) LOOP
+    BEGIN
+      PERFORM public.registrar_retirada('cccccccc-1111-0000-0000-000000000003', 'pro_labore', 10, r.data);
+      v_msg := 'aceitou';
+    EXCEPTION WHEN invalid_parameter_value THEN v_msg := SQLERRM;
+    END;
+    IF v_msg <> r.mensagem THEN
+      RAISE EXCEPTION 'FALHA: retirada com data %: %', r.data, v_msg;
+    END IF;
+  END LOOP;
+END $$;
+
 -- A não apaga a retirada de C
 RESET ROLE; SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', false);

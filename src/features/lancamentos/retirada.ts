@@ -1,6 +1,6 @@
 // Retirada do sócio: validação do formulário e argumentos da RPC registrar_retirada. Funções puras (retirada.test.ts).
 import type { MembroFolha } from '@/features/cadastros/modelo';
-import { ehDataISO } from '@/shared/lib/datas';
+import { ehDataISO, hojeISO } from '@/shared/lib/datas';
 import { interpretarValor } from '@/shared/lib/dinheiro';
 import type { RpcsNovas } from '@/shared/lib/rpcNovas';
 
@@ -14,11 +14,12 @@ export interface FormRetirada {
   socio: string;
 }
 
-export function validarRetirada(f: FormRetirada): Partial<Record<'valor' | 'data', string>> {
+export function validarRetirada(f: FormRetirada, hoje = hojeISO()): Partial<Record<'valor' | 'data', string>> {
   const erros: Partial<Record<'valor' | 'data', string>> = {};
   const valor = interpretarValor(f.valor);
   if (valor === null || valor <= 0) erros.valor = 'Informe um valor maior que zero, como 1.500,00.';
   if (!ehDataISO(f.data)) erros.data = 'Informe a data da retirada.';
+  else if (f.data > hoje) erros.data = 'A data da retirada não pode ser depois de hoje.';
   return erros;
 }
 
