@@ -1,9 +1,14 @@
 // Ferramentas do assistente: definição para o modelo, validação dos argumentos e execução.
 // Tudo é filtrado por usuário e, quando informado, pelo dashboard (antes, excluir/alterar ignorava o
 // dashboard e aceitava valores negativos, datas inválidas e textos sem limite).
+import {
+  ArgumentoInvalido, categoriaParaGravar, dataDoArgumento, lancamentoDoAssistente, textoDoArgumento, valorDoArgumento,
+} from '../_shared/assistente.ts';
+import type { TipoLancamento, TipoPerfil } from '../_shared/categorias.ts';
 import { lancamentosDoPeriodo } from '../_shared/consultas.ts';
-import { ehDataISO, hojeISO } from '../_shared/datas.ts';
-import { arredondarReais, formatarBRL, interpretarValor, somarReais } from '../_shared/dinheiro.ts';
+import { contasDoPerfil, ehEstruturaAusente, personalizadasDoPerfil } from '../_shared/consultasIA.ts';
+import { hojeISO } from '../_shared/datas.ts';
+import { arredondarReais, formatarBRL, somarReais } from '../_shared/dinheiro.ts';
 import { semConvertidos } from '../_shared/impostos.ts';
 import type { SupabaseClient } from '../_shared/supabase.ts';
 import { invalidarContexto } from './contexto.ts';
@@ -21,7 +26,8 @@ export interface ResultadoFerramenta {
 type Args = Record<string, unknown>;
 type Linha = Record<string, unknown> & { id: number; valor: number; categoria: string; data: string; descricao: string };
 
-const FORMAS_PAGAMENTO = 'Dinheiro, Cartão de Crédito, Cartão de Débito, Pix, Boleto, Transferência';
+// Os valores do formulário de lançamento (cartao = cartão de débito).
+const FORMAS_PAGAMENTO = ['pix', 'dinheiro', 'cartao_credito', 'cartao', 'transferencia', 'boleto'];
 const TIPOS_CONSULTA = ['receitas', 'despesas', 'lucro', 'saldo', 'por_categoria', 'por_periodo', 'impostos', 'metas', 'todas_transacoes'];
 
 const lancamento = (nome: string, rotulo: string, extra: [string, string]) => ({
@@ -36,7 +42,10 @@ const lancamento = (nome: string, rotulo: string, extra: [string, string]) => ({
         valor: { type: 'number', description: 'Valor em reais, positivo' },
         categoria: { type: 'string', description: 'Categoria' },
         data: { type: 'string', description: 'Data AAAA-MM-DD. Omita para usar hoje.' },
-        forma_pagamento: { type: 'string', description: `Forma de pagamento: ${FORMAS_PAGAMENTO}` },
+        conta: { type: 'string', description: 'Nome da conta ou do cartão, como cadastrado. Omita para usar a conta principal.' },
+        forma_pagamento: {
+          type: 'string', enum: FORMAS_PAGAMENTO, description: 'Forma de pagamento (cartao = débito). Omita para usar a da conta.',
+        },
         [extra[0]]: { type: 'string', description: extra[1] },
       },
       required: ['descricao', 'valor', 'categoria'],
@@ -108,34 +117,6 @@ export const NOMES_FERRAMENTAS = new Set(FERRAMENTAS.map((f) => f.function.name)
 
 // ---------------------------------------------------------------- validação
 
-class ArgumentoInvalido extends Error {}
-
-function texto(valor: unknown, campo: string, maximo: number, obrigatorio = false): string | undefined {
-  if (valor === undefined || valor === null || valor === '') {
-    if (obrigatorio) throw new ArgumentoInvalido(`Informe ${campo}.`);
-    return undefined;
-  }
-  if (typeof valor !== 'string' && typeof valor !== 'number') throw new ArgumentoInvalido(`${campo} inválido.`);
-  const limpo = String(valor).trim().slice(0, maximo);
-  if (!limpo && obrigatorio) throw new ArgumentoInvalido(`Informe ${campo}.`);
-  return limpo || undefined;
-}
-
-function valorPositivo(valor: unknown, obrigatorio = true): number | undefined {
-  if ((valor === undefined || valor === null || valor === '') && !obrigatorio) return undefined;
-  const numero = interpretarValor(valor);
-  if (numero === null || numero <= 0 || numero > 1_000_000_000) {
-    throw new ArgumentoInvalido('O valor precisa ser um número positivo.');
-  }
-  return arredondarReais(numero);
-}
-
-function data(valor: unknown, padrao?: string): string | undefined {
-  if (valor === undefined || valor === null || valor === '') return padrao;
-  if (!ehDataISO(valor)) throw new ArgumentoInvalido('Data inválida. Use o formato AAAA-MM-DD.');
-  return valor;
-}
-
 function idTransacao(valor: unknown): number {
   const id = Number(valor);
   if (!Number.isSafeInteger(id) || id <= 0) throw new ArgumentoInvalido('ID de transação inválido.');
@@ -150,29 +131,41 @@ function tabelaDoTipo(tipo: unknown): 'receitas' | 'despesas' {
 
 // ---------------------------------------------------------------- execução
 
-interface Escopo {
+/** Perfil já conferido (perfilDoUsuario): o dashboard é sempre do usuário e o modo vem do banco. */
+export interface Escopo {
   supabase: SupabaseClient;
   userId: string;
-  dashboardId: string | null;
+  dashboardId: string;
+  modo: TipoPerfil;
 }
 
 async function registrar(escopo: Escopo, tabela: 'receitas' | 'despesas', args: Args): Promise<ResultadoFerramenta> {
   const despesa = tabela === 'despesas';
-  const registro: Record<string, unknown> = {
-    user_id: escopo.userId,
-    descricao: texto(args.descricao, 'a descrição', 200, true),
-    valor: valorPositivo(args.valor),
-    categoria: texto(args.categoria, 'a categoria', 60) ?? 'outros',
-    data: data(args.data, hojeISO()),
-    forma_pagamento: texto(args.forma_pagamento, 'a forma de pagamento', 40) ?? 'Pix',
-    status: 'paga',
-  };
-  if (escopo.dashboardId) registro.dashboard_id = escopo.dashboardId;
-  const contraparte = texto(despesa ? args.fornecedor : args.cliente, despesa ? 'o fornecedor' : 'o cliente', 120);
-  if (contraparte) registro[despesa ? 'fornecedor' : 'cliente'] = contraparte;
+  const [contas, personalizadas] = await Promise.all([
+    contasDoPerfil(escopo.supabase, escopo.userId, escopo.dashboardId),
+    personalizadasDoPerfil(escopo.supabase, escopo.userId, escopo.dashboardId),
+  ]);
+  const pedido = lancamentoDoAssistente(args, {
+    modo: escopo.modo,
+    tipo: despesa ? 'despesa' : 'receita',
+    hoje: hojeISO(),
+    userId: escopo.userId,
+    dashboardId: escopo.dashboardId,
+    contas: contas.linhas,
+    personalizadas: personalizadas.linhas,
+  });
+  // Conta não achada: o modelo pergunta qual usar, com as contas do perfil.
+  if (pedido.ok === false) return { success: false, error: pedido.erro };
+  const registro = pedido.linha;
 
-  const { data: criado, error } = await escopo.supabase.from(tabela).insert(registro).select('id').single();
-  if (error) throw new Error(`Erro ao registrar ${despesa ? 'despesa' : 'receita'}: ${error.message}`);
+  const inserir = (linha: Record<string, unknown>) => escopo.supabase.from(tabela).insert(linha).select('id').single();
+  let { data: criado, error } = await inserir(registro);
+  if (error && ehEstruturaAusente(error)) {
+    // Banco ainda sem as colunas de 2026-12-17 (origem, conta_id): grava como antes, na conta principal.
+    const { origem: _origem, conta_id: _conta, ...basico } = registro;
+    ({ data: criado, error } = await inserir(basico));
+  }
+  if (error || !criado) throw new Error(`Erro ao registrar ${despesa ? 'despesa' : 'receita'}: ${error?.message ?? 'sem retorno'}`);
   await invalidarContexto(escopo.supabase, escopo.userId, escopo.dashboardId);
   return {
     success: true,
@@ -185,8 +178,7 @@ async function registrar(escopo: Escopo, tabela: 'receitas' | 'despesas', args: 
 // Filtro de dono e dashboard. `any` evita a instanciação profunda dos tipos do supabase-js (TS2589).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function doEscopo(consulta: any, escopo: Escopo): any {
-  const doUsuario = consulta.eq('user_id', escopo.userId);
-  return escopo.dashboardId ? doUsuario.eq('dashboard_id', escopo.dashboardId) : doUsuario;
+  return consulta.eq('user_id', escopo.userId).eq('dashboard_id', escopo.dashboardId);
 }
 
 async function excluir(escopo: Escopo, args: Args): Promise<ResultadoFerramenta> {
@@ -204,13 +196,18 @@ async function alterar(escopo: Escopo, args: Args): Promise<ResultadoFerramenta>
   const tabela = tabelaDoTipo(args.type);
   const id = idTransacao(args.id);
   const campos: Record<string, unknown> = {};
-  const descricao = texto(args.descricao, 'a descrição', 200);
-  const valor = valorPositivo(args.valor, false);
-  const categoria = texto(args.categoria, 'a categoria', 60);
-  const novaData = data(args.data);
+  const descricao = textoDoArgumento(args.descricao, 'a descrição', 200);
+  const valor = valorDoArgumento(args.valor, false);
+  const categoria = textoDoArgumento(args.categoria, 'a categoria', 60);
+  const novaData = dataDoArgumento(args.data);
   if (descricao) campos.descricao = descricao;
   if (valor !== undefined) campos.valor = valor;
-  if (categoria) campos.categoria = categoria;
+  if (categoria) {
+    // A mesma regra do registro: fora do catálogo do perfil (e das personalizadas) vira outros.
+    const tipo: TipoLancamento = tabela === 'receitas' ? 'receita' : 'despesa';
+    const { linhas } = await personalizadasDoPerfil(escopo.supabase, escopo.userId, escopo.dashboardId);
+    Object.assign(campos, categoriaParaGravar(categoria, escopo.modo, tipo, linhas));
+  }
   if (novaData) campos.data = novaData;
   if (!Object.keys(campos).length) return { success: false, error: 'Nenhum campo para atualizar.' };
 
@@ -274,7 +271,7 @@ async function consultar(escopo: Escopo, args: Args): Promise<ResultadoFerrament
     dashboardId: escopo.dashboardId,
     inicio,
     fim,
-    categoria: texto(args.categoria, 'a categoria', 60) ?? null,
+    categoria: textoDoArgumento(args.categoria, 'a categoria', 60) ?? null,
   };
   const colunas = 'id, data, descricao, categoria, valor';
   const [receitas, despesas] = await Promise.all([

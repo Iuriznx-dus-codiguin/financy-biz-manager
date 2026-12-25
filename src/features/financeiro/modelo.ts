@@ -131,12 +131,8 @@ export function paraFormulario(l: Lancamento): Partial<NovoLancamento> & { id: n
   };
 }
 
-/** Cartão → cartão de crédito, dinheiro → dinheiro, o resto (ou sem conta) → pix. */
-export function formaPagamentoPadrao(conta: Pick<ContaFinanceira, 'tipo'> | null): string {
-  if (conta?.tipo === 'cartao_credito') return 'cartao_credito';
-  if (conta?.tipo === 'dinheiro') return 'dinheiro';
-  return 'pix';
-}
+/** Cartão → cartão de crédito, dinheiro → dinheiro, o resto (ou sem conta) → pix. A mesma regra do assistente. */
+export { formaPagamentoPadrao } from '../../../supabase/functions/_shared/assistente.ts';
 
 /**
  * Situação gravada numa conta: no cartão é sempre paga (spec §5.3 — a compra já aconteceu e entra na fatura pela
