@@ -2,6 +2,7 @@
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { formatarPercentual } from '@/features/dre/apresentacao';
+import { formatarTolerancia } from '@/shared/lib/alertas';
 import { formatarBRL } from '@/shared/lib/dinheiro';
 import { valorDoParametro, type FaixaTetoMei } from '@/shared/lib/fiscal';
 import { SeloEstimativa } from '../SeloEstimativa';
@@ -16,7 +17,7 @@ export function TetoMei({ resumo }: { resumo: ResumoFiscal }) {
     ok: 'Dentro do teto.',
     atencao: 'Atenção: perto do teto',
     excedido: 'Passou do teto: o desenquadramento vale a partir de janeiro',
-    retroativo: `Passou mais de ${Math.round(tolerancia * 100)}%: o desenquadramento é retroativo ao início do ano`,
+    retroativo: `Passou mais de ${formatarTolerancia(tolerancia)}: o desenquadramento é retroativo ao início do ano`,
   };
   const passou = teto?.faixa === 'excedido' || teto?.faixa === 'retroativo';
   const Icone = teto?.faixa === 'ok' ? CheckCircle2 : AlertTriangle;

@@ -3,7 +3,7 @@
 // Pura e testada em alertas.test.ts; o front a reexporta em src/shared/lib/alertas.ts.
 // Fase 3 (empresarial): saldo projetado, teto do MEI e Fator R.
 import { faturaDaReferencia } from './cartao.ts';
-import { paraCentavos, deCentavos, formatarBRL, formatarNumeroBR } from './dinheiro.ts';
+import { paraCentavos, deCentavos, formatarBRL, formatarNumeroBR, formatarPercentual } from './dinheiro.ts';
 import { type DataISO, diferencaEmDias, formatarDataBR, inicioDoMes, somarDias, somarMeses } from './datas.ts';
 import type { LancamentoRegra } from './financeiro.ts';
 import type { FaixaTetoMei } from './fiscal.ts';
@@ -169,11 +169,15 @@ export interface ContextoEmpresarial {
   fatorR: { fator: number | null; meta: number; faltaPorMes: number } | null;
 }
 
+/** Tolerância (fração) do teto do MEI em percentual, com 1 casa e sem ",0": mesmo texto na tela e no alerta. */
+export function formatarTolerancia(tolerancia: number): string {
+  return formatarPercentual(tolerancia).replace(',0%', '%');
+}
+
 const TITULO_DO_TETO: Record<Exclude<FaixaTetoMei, 'ok'>, (tolerancia: number) => string> = {
   atencao: () => 'Faturamento perto do teto do MEI',
   excedido: () => 'Teto do MEI ultrapassado',
-  retroativo: (tolerancia) =>
-    `Teto do MEI ultrapassado em mais de ${(tolerancia * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`,
+  retroativo: (tolerancia) => `Teto do MEI ultrapassado em mais de ${formatarTolerancia(tolerancia)}`,
 };
 
 /** Percentual de uma fração, truncado: 27,99% não aparece como 28,0% num aviso de "abaixo de 28%". */

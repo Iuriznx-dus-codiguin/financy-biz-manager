@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertasBasicos, alertasDeOrcamento, alertasEmpresariais, type ContextoEmpresarial } from './alertas';
+import { alertasBasicos, alertasDeOrcamento, alertasEmpresariais, type ContextoEmpresarial, formatarTolerancia } from './alertas';
 import { formatarBRL } from './dinheiro';
 import type { LancamentoRegra } from './financeiro';
 import { type ItemOrcamento, resumoDoOrcamento } from './orcamento';
@@ -189,6 +189,11 @@ describe('alertasEmpresariais', () => {
     expect(titulo('ok')).toBeUndefined();
     expect(titulo('excedido')).toBe('Teto do MEI ultrapassado');
     expect(titulo('retroativo')).toBe('Teto do MEI ultrapassado em mais de 20%');
+  });
+
+  it('tolerância com uma casa e sem ,0', () => {
+    expect(formatarTolerancia(0.2)).toBe('20%');
+    expect(formatarTolerancia(0.255)).toBe('25,5%');
   });
 
   it('o percentual do título retroativo vem da tolerância do parâmetro', () => {
