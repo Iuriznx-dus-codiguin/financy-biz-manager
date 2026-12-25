@@ -111,3 +111,18 @@ export const isSectionAllowedWhenBlocked = (section: string): boolean =>
 
 export const isBusinessOnlySection = (section: string): boolean =>
   (BUSINESS_ONLY_SECTIONS as readonly string[]).includes(section);
+
+/** Endereços antigos que continuam valendo; o App.tsx monta uma rota de redirecionamento para cada um. */
+export const REDIRECIONAMENTOS: readonly { de: string; para: string }[] = [
+  // Receitas e Despesas viraram a lista única já filtrada.
+  { de: '/receitas', para: '/lancamentos?tipo=receita' },
+  { de: '/despesas', para: '/lancamentos?tipo=despesa' },
+  // Equipe virou a folha em Cadastros e o Fechamento de Caixa virou o Fluxo de caixa.
+  { de: '/equipe', para: '/cadastros?aba=folha' },
+  { de: '/fechamento', para: '/fluxo-caixa' },
+  // As categorias ficam em Configurações.
+  { de: '/categorias', para: '/configuracoes#categorias' },
+];
+
+/** No empresarial, o lugar dos relatórios é a DRE; no pessoal, /relatorios abre os gráficos (null). */
+export const destinoDeRelatorios = (modo: Modo): string | null => (modo === 'business' ? '/dre' : null);

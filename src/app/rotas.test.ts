@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BARRA_INFERIOR, BUSINESS_ONLY_SECTIONS, MENU_CONTA, MENU_ITEMS, MENU_POR_MODO, SECTION_TO_ROUTE,
-  isBusinessOnlySection, isSectionAllowedWhenBlocked, itensDaBarra, itensDaConta, itensDoMenu, rotuloDoMenu,
+  destinoDeRelatorios, isBusinessOnlySection, isSectionAllowedWhenBlocked, REDIRECIONAMENTOS, itensDaBarra, itensDaConta, itensDoMenu, rotuloDoMenu,
 } from './rotas';
 
 const ids = (itens: { id: string }[]) => itens.map((i) => i.id);
@@ -138,5 +138,22 @@ describe('menu empresarial', () => {
     expect(Object.values(SECTION_TO_ROUTE)).not.toContain('/equipe');
     expect(MENU_ITEMS.map((i) => i.id)).not.toContain('fechamento');
     expect(MENU_ITEMS.map((i) => i.id)).not.toContain('equipe');
+  });
+});
+
+describe('redirecionamentos das telas que saíram', () => {
+  it('cobrem os cinco endereços antigos', () => {
+    expect(REDIRECIONAMENTOS).toEqual([
+      { de: '/receitas', para: '/lancamentos?tipo=receita' },
+      { de: '/despesas', para: '/lancamentos?tipo=despesa' },
+      { de: '/equipe', para: '/cadastros?aba=folha' },
+      { de: '/fechamento', para: '/fluxo-caixa' },
+      { de: '/categorias', para: '/configuracoes#categorias' },
+    ]);
+  });
+
+  it('Relatórios vira DRE no empresarial e continua no pessoal', () => {
+    expect(destinoDeRelatorios('business')).toBe('/dre');
+    expect(destinoDeRelatorios('personal')).toBeNull();
   });
 });
