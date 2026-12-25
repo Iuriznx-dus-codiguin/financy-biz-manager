@@ -205,7 +205,7 @@ function itensDaFamilia(d: DefinicaoFamilia): { nome: string; valor: string }[] 
     { nome: 'Assistente de IA', valor: 'incluído (uso justo)' },
   );
   if (d.recursos.includes('ia_avancada')) itens.push({ nome: 'IA avançada', valor: 'resumo do mês e insights' });
-  if (d.recursos.includes('exportacao_contador')) itens.push({ nome: 'Exportação para o contador', valor: 'pacote do mês num arquivo só' });
+  if (d.recursos.includes('exportacao_contador')) itens.push({ nome: 'Exportação para o contador', valor: 'planilha do mês + PDF da DRE' });
   return itens;
 }
 

@@ -204,7 +204,7 @@ const Assinatura: React.FC = () => {
                         <Check className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
                         <div>
                           <p className="font-medium">Exportação para o contador</p>
-                          <p className="text-sm text-muted-foreground">Pacote do mês num arquivo só</p>
+                          <p className="text-sm text-muted-foreground">Planilha do mês + PDF da DRE</p>
                         </div>
                       </div>
                     )}
