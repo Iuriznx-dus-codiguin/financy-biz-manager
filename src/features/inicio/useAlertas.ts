@@ -12,7 +12,7 @@ import { alertasBasicos, alertasDeOrcamento, alertasEmpresariais } from '@/share
 import { nomeDaCategoria } from '@/shared/lib/categorias';
 import { inicioDoMes } from '@/shared/lib/datas';
 import { resumoDoOrcamento } from '@/shared/lib/orcamento';
-import { contextoEmpresarial } from './empresarial';
+import { contextoEmpresarial, fiscalParaAlertas } from './empresarial';
 import { estadoDosAlertas, type EstadoDosAlertas } from './estadoDosAlertas';
 
 export function useAlertas(): EstadoDosAlertas & { carregando: boolean } {
@@ -40,14 +40,16 @@ export function useAlertas(): EstadoDosAlertas & { carregando: boolean } {
   const { teto, fatorR, erro: erroFiscal, carregando: carregandoFiscal } = useResumoFiscal(empresarial);
   const empresariais = useMemo(() => {
     if (!empresarial) return [];
-    // Leitura fiscal com falha: teto e Fator R sairiam de dados incompletos, então não alertam.
-    return alertasEmpresariais(contextoEmpresarial(projecao, erroFiscal ? { teto: null, fatorR: null } : { teto, fatorR }));
-  }, [empresarial, projecao, erroFiscal, teto, fatorR]);
+    const fiscal = fiscalParaAlertas({ teto, fatorR, erro: erroFiscal, carregando: carregandoFiscal });
+    return alertasEmpresariais(contextoEmpresarial(projecao, fiscal));
+  }, [empresarial, projecao, erroFiscal, carregandoFiscal, teto, fatorR]);
 
   const estado = estadoDosAlertas({ basicos, orcamento: doOrcamento, erroResumo: erro, erroOrcamento: orcamentosQ.error });
+  const alertas = [...estado.alertas, ...empresariais];
   return {
     ...estado,
-    alertas: [...estado.alertas, ...empresariais],
-    carregando: carregando || orcamentosQ.isLoading || (empresarial && carregandoFiscal),
+    alertas,
+    // Os alertas já conhecidos aparecem sem esperar o fiscal; só sem nenhum é que ainda não dá para dizer "nenhum".
+    carregando: carregando || orcamentosQ.isLoading || (empresarial && carregandoFiscal && alertas.length === 0),
   };
 }

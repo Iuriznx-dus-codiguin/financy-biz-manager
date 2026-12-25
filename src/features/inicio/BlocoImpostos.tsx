@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatarPercentual } from '@/features/dre/apresentacao';
-import { PARAMETRO_INDISPONIVEL, proximaGuia } from '@/features/impostos/apresentacao';
+import { detalheDoSimples, PARAMETRO_INDISPONIVEL, proximaGuia } from '@/features/impostos/apresentacao';
 import { SeloEstimativa } from '@/features/impostos/SeloEstimativa';
 import { useResumoFiscal, type ResumoFiscal } from '@/features/impostos/useResumoFiscal';
 import { nomeDoMes } from '@/features/orcamento/apresentacao';
@@ -24,6 +24,11 @@ function DasETeto({ resumo, perfil }: { resumo: ResumoFiscal; perfil: PerfilFisc
   const mei = perfil.regime === 'mei';
   // Sem o parâmetro da competência o valor some; sem receita no mês (Simples) ele só não existe ainda.
   const semParametro = !!guia && !valorDoParametro(parametros, mei ? 'das_mei' : 'simples_anexos', guia.competencia);
+  const semValor = !!guia && proximoDas?.valor === null;
+  const simples = semValor && !mei ? detalheDoSimples({ ...resumo, perfil }, guia.competencia) : null;
+  const acimaDoLimite = !!simples && !simples.aliquota;
+  // Sem valor, o que sobra de fiscal é o vencimento, que vem do calendário.
+  const calendario = semValor ? valorDoParametro(parametros, 'calendario_fiscal', resumo.hoje) : null;
   const das = guia && proximoDas
     ? `DAS de ${nomeDoMes(guia.competencia, false)} ${proximoDas.valor === null ? '(valor —)' : `~${formatarBRL(proximoDas.valor)}`} vence ${formatarDataBR(proximoDas.vencimento).slice(0, 5)}`
     : null;
@@ -36,10 +41,15 @@ function DasETeto({ resumo, perfil }: { resumo: ResumoFiscal; perfil: PerfilFisc
         {mei && teto && `Teto do MEI ${formatarPercentual(teto.percentual)}`}
       </p>
       {(!das || semParametro || (mei && !teto)) && <p className="text-sm font-medium">{PARAMETRO_INDISPONIVEL}</p>}
+      {acimaDoLimite && (
+        <p className="text-sm font-medium text-red-600 dark:text-red-400">Receita acima do limite do Simples Nacional.</p>
+      )}
       {mei && !perfil.atividade_mei && (
         <p className="text-sm text-muted-foreground">Informe a atividade no perfil fiscal para estimar o valor do DAS-MEI.</p>
       )}
       {proximoDas?.usado && <SeloEstimativa usado={proximoDas.usado} />}
+      {calendario && <SeloEstimativa usado={calendario.usado} />}
+      {acimaDoLimite && <SeloEstimativa usado={simples.usado} />}
       {teto && <SeloEstimativa usado={teto.usado} />}
       {linkDeImpostos('Ver impostos')}
     </>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LancamentoRegra } from '@/shared/lib/financeiro';
 import type { Projecao } from '@/shared/lib/fluxoCaixa';
 import { somarDias } from '@/shared/lib/datas';
-import { contextoEmpresarial, resumoDeVencimentos } from './empresarial';
+import { contextoEmpresarial, fiscalParaAlertas, resumoDeVencimentos } from './empresarial';
 
 const HOJE = '2026-12-25';
 const pendente = (tipo: 'receita' | 'despesa', valor: number, emDias: number): LancamentoRegra => ({
@@ -55,5 +55,26 @@ describe('contextoEmpresarial', () => {
   it('sem nada para calcular, o contexto fica vazio', () => {
     expect(contextoEmpresarial(null, { teto: null, fatorR: null }))
       .toEqual({ projecao30: null, tetoMei: null, fatorR: null });
+  });
+});
+
+describe('fiscalParaAlertas', () => {
+  const usado = { vigencia_inicio: '2018-01-01', fonte: 'LC 123/2006', provisorio: false };
+  const fatorR = {
+    folha12: 1000, rbt12: 10000, fator: 0.1, meta: 0.28, atingido: false, faltaNoPeriodo: 1800, faltaPorMes: 150, usado,
+  };
+  const teto = { faturamento: 70000, limite: 81000, percentual: 0.86, faixa: 'atencao' as const, usado };
+
+  it('com a leitura fiscal completa, o teto e o Fator R chegam aos alertas', () => {
+    const contexto = contextoEmpresarial(null, fiscalParaAlertas({ teto, fatorR, erro: null, carregando: false }));
+    expect(contexto.fatorR).toEqual({ fator: 0.1, meta: 0.28, faltaPorMes: 150 });
+    expect(contexto.tetoMei).toEqual({ percentual: 0.86, faixa: 'atencao' });
+  });
+
+  it.each([
+    ['com erro', { erro: new Error('500'), carregando: false }],
+    ['ainda carregando', { erro: null, carregando: true }],
+  ])('%s, descarta o fiscal: sairia de dados incompletos', (_, estado) => {
+    expect(fiscalParaAlertas({ teto, fatorR, ...estado })).toEqual({ teto: null, fatorR: null });
   });
 });

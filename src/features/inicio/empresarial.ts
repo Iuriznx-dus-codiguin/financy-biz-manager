@@ -25,6 +25,16 @@ export function resumoDeVencimentos(pendentes: LancamentoRegra[], hoje: string):
   };
 }
 
+/**
+ * Teto e Fator R só alertam com a leitura fiscal completa: enquanto carrega (as categorias podem não ter chegado)
+ * ou depois de uma falha, sairiam de dados incompletos.
+ */
+export function fiscalParaAlertas(
+  { teto, fatorR, erro, carregando }: Pick<ResumoFiscal, 'teto' | 'fatorR' | 'erro' | 'carregando'>,
+): Pick<ResumoFiscal, 'teto' | 'fatorR'> {
+  return erro || carregando ? { teto: null, fatorR: null } : { teto, fatorR };
+}
+
 /** Sem projeção, teto ou Fator R (dados ou parâmetros indisponíveis), o alerta correspondente não aparece. */
 export function contextoEmpresarial(
   projecao30: Projecao | null, fiscal: Pick<ResumoFiscal, 'teto' | 'fatorR'>,

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/features/auth/useAuth';
+import { alterarListaNoCache } from '@/features/categorias/cacheDeCategorias';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import type { GrupoDre } from '@/shared/lib/categorias';
 import { ehColunaAusente, ehTabelaAusente, mensagemDeErro } from '@/shared/lib/erros';
@@ -98,9 +99,8 @@ export const useCategoriasPersonalizadas = (ativo = true) => {
   // fica vazia em vez de carregar para sempre.
   const loading = ativo && (user && dashboardId ? consulta.isLoading : carregandoPerfis);
   const erro = consulta.error;
-  const alterarLista = (alterar: (lista: CategoriaPersonalizada[]) => CategoriaPersonalizada[]) => {
-    queryClient.setQueryData<CategoriaPersonalizada[]>(chave, (lista) => alterar(lista ?? []));
-  };
+  const alterarLista = (alterar: (lista: CategoriaPersonalizada[]) => CategoriaPersonalizada[]) =>
+    alterarListaNoCache(queryClient, chave, alterar);
 
   const adicionarCategoria = async (categoria: Omit<CategoriaPersonalizada, 'id' | 'user_id' | 'created_at' | 'updated_at'> & { ativo?: boolean }) => {
     if (!user) return;
@@ -119,7 +119,8 @@ export const useCategoriasPersonalizadas = (ativo = true) => {
         dashboard_id: data.dashboard_id || undefined,
         grupo_dre: (data as CategoriaPersonalizadaFromDB).grupo_dre as GrupoDre | null | undefined,
       };
-      alterarLista(prev => [...prev, novaCategoria]);
+      // Espera a releitura: o formulário de lançamento só grava categoria que está na lista.
+      await alterarLista(prev => [...prev, novaCategoria]);
       toast({
         title: "Sucesso",
         description: "Categoria criada com sucesso!",
@@ -154,7 +155,7 @@ export const useCategoriasPersonalizadas = (ativo = true) => {
         dashboard_id: data.dashboard_id || undefined,
         grupo_dre: (data as CategoriaPersonalizadaFromDB).grupo_dre as GrupoDre | null | undefined,
       };
-      alterarLista(prev => prev.map(cat => cat.id === id ? categoriaAtualizada : cat));
+      void alterarLista(prev => prev.map(cat => cat.id === id ? categoriaAtualizada : cat));
       toast({
         title: "Sucesso",
         description: "Categoria atualizada com sucesso!",
@@ -227,7 +228,7 @@ export const useCategoriasPersonalizadas = (ativo = true) => {
 
       if (error) throw error;
 
-      alterarLista(prev => prev.filter(cat => cat.id !== id));
+      void alterarLista(prev => prev.filter(cat => cat.id !== id));
       toast({
         title: "Sucesso",
         description: "Categoria removida com sucesso!",
