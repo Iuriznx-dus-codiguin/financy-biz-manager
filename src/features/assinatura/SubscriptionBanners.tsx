@@ -53,14 +53,19 @@ export const SubscriptionBanners: React.FC = () => {
   if (ativa) {
     const ate = acessoAte ? dataPorExtenso.format(acessoAte) : '';
     let texto: string | null = null;
+    let temBotao = true;
     if (cancelamentoAgendado) {
       texto = `Assinatura cancelada. Seu acesso continua até ${ate}.`;
     } else if (emCarencia) {
       texto = `Não recebemos a renovação. Seu acesso continua até ${ate}.`;
+    } else if (daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3) {
+      // A renovação é automática: sem botão de pagamento, para não pagar em dobro (D-17).
+      texto = `Sua assinatura renova em ${daysRemaining} ${daysRemaining === 1 ? 'dia' : 'dias'}.`;
+      temBotao = false;
     }
     if (!texto || fechado === texto) return null;
     const aviso = texto;
-    return <AvisoComAcesso texto={aviso} aoVer={handleNavigateToSubscription} aoFechar={() => setFechado(aviso)} />;
+    return <AvisoComAcesso texto={aviso} aoVer={temBotao ? handleNavigateToSubscription : undefined} aoFechar={() => setFechado(aviso)} />;
   }
 
   // Sem assinatura, cancelada ou em atraso contam como "assine"; expirada, como "renove".
