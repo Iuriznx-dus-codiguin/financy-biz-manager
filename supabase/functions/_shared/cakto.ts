@@ -223,6 +223,7 @@ const ALIASES: Record<string, string> = {
   business_enterprise_annual: 'empresarial_enterprise_anual',
   // Planos novos: "annual" no lugar de "yearly" (pessoal_plus_annual é alias do plano antigo)
   pessoal_annual: 'pessoal_anual',
+  pessoal_mais_annual: 'pessoal_mais_anual',
   empresa_annual: 'empresa_anual',
   empresa_pro_annual: 'empresa_pro_anual',
 };

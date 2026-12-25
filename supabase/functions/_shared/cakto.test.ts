@@ -11,6 +11,14 @@ describe('cakto: identificação do plano', () => {
     expect(identifyPlan(evento({ metadata: { plan_id: 'personal_plus_annual' } }))?.plan_id).toBe('personal_plus_yearly');
   });
 
+  it('"annual" no lugar de "anual" é o mesmo Pessoal Plus', () => {
+    // Nome do produto com outro período: a chave dos metadados precisa valer, sem cair no palpite pelo nome.
+    const id = (plan_id: string) =>
+      identifyPlan(evento({ metadata: { plan_id }, product: { name: 'Pessoal Plus - Mensal' } }))?.plan_id;
+    expect(id('pessoal_mais_anual')).toBe('pessoal_plus_yearly');
+    expect(id('pessoal_mais_annual')).toBe('pessoal_plus_yearly');
+  });
+
   it('nome "Financy Empresa Pro - Trimestral" é trimestral de 90 dias', () => {
     expect(identifyPlan(evento({ product: { name: 'Financy Empresa Pro - Trimestral' } }))).toMatchObject({
       plan_id: 'empresa_pro_quarterly', billing_period: 'quarterly', duration_days: 90, subscription_type: 'business',
