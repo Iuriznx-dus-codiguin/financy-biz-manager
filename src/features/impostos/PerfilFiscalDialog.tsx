@@ -7,22 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import type { AnexoSimples, AtividadeMei, PerfilFiscal, Regime } from '@/shared/lib/fiscal';
+import { ANEXOS, ATIVIDADES, REGIMES, UFS } from './opcoesFiscais';
 import { useSalvarPerfilFiscal } from './usePerfilFiscal';
-
-const REGIMES: [Regime, string][] = [
-  ['mei', 'MEI'], ['simples', 'Simples Nacional'], ['presumido', 'Lucro Presumido'], ['real', 'Lucro Real'],
-];
-const ANEXOS: [AnexoSimples, string][] = [
-  ['I', 'Anexo I — comércio'],
-  ['II', 'Anexo II — indústria'],
-  ['III', 'Anexo III — serviços em geral'],
-  ['IV', 'Anexo IV — obras, limpeza, vigilância, advocacia'],
-  ['V', 'Anexo V — serviços intelectuais e técnicos'],
-];
-const ATIVIDADES: [AtividadeMei, string][] = [
-  ['comercio_industria', 'Comércio ou indústria'], ['servicos', 'Serviços'], ['ambos', 'Comércio e serviços'],
-];
-const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
 
 interface PerfilFiscalDialogProps {
   aberto: boolean;

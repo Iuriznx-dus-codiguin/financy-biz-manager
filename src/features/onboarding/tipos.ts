@@ -1,7 +1,8 @@
 // Onboarding em 3 passos: tipos e regras puras (tipos de perfil oferecidos, validação e corpo de concluir_onboarding).
 import type { Plano } from '@/features/assinatura/regras';
-import { somarMeses, type DataISO } from '@/shared/lib/datas';
+import { ehDataISO, somarMeses, type DataISO } from '@/shared/lib/datas';
 import { interpretarValor } from '@/shared/lib/dinheiro';
+import type { AnexoSimples, AtividadeMei, Regime } from '@/shared/lib/fiscal';
 import type { CorpoDoOnboarding } from '@/shared/lib/rpcNovas';
 
 /** Linha de onboarding_data lida pelo app (as faixas e a origem só existem em cadastros antigos). */
@@ -41,6 +42,8 @@ export interface RespostasDoOnboarding {
   temCartao: boolean;
   cartao: { nome: string; limite: string; diaFechamento: string; diaVencimento: string };
   objetivo: { titulo: string; valor: string; prazo: PrazoDoObjetivo };
+  /** Só a empresa responde; regime vazio ("Ainda não sei") não grava nada. */
+  perfilFiscal: { regime: Regime | ''; anexo: AnexoSimples | ''; atividade: AtividadeMei | ''; uf: string; inicio: string };
 }
 
 export const RESPOSTAS_INICIAIS: RespostasDoOnboarding = {
@@ -53,11 +56,13 @@ export const RESPOSTAS_INICIAIS: RespostasDoOnboarding = {
   temCartao: false,
   cartao: { nome: '', limite: '', diaFechamento: '', diaVencimento: '' },
   objetivo: { titulo: '', valor: '', prazo: '1-ano' },
+  perfilFiscal: { regime: '', anexo: '', atividade: '', uf: '', inicio: '' },
 };
 
 export type CampoDoOnboarding =
   | 'tipo' | 'nome' | 'termos'
   | 'saldo' | 'cartaoNome' | 'cartaoLimite' | 'diaFechamento' | 'diaVencimento'
+  | 'anexo' | 'atividade' | 'inicio'
   | 'objetivoTitulo' | 'objetivoValor';
 
 export type ErrosDoPasso = Partial<Record<CampoDoOnboarding, string>>;
@@ -102,6 +107,12 @@ export function errosDoPasso(passo: number, r: RespostasDoOnboarding): ErrosDoPa
       }
       if (!diaValido(r.cartao.diaFechamento)) erros.diaFechamento = 'Informe um dia de 1 a 31.';
       if (!diaValido(r.cartao.diaVencimento)) erros.diaVencimento = 'Informe um dia de 1 a 31.';
+    }
+    const { regime, anexo, atividade, inicio } = r.perfilFiscal;
+    if (r.tipo === 'business' && regime) {
+      if (regime === 'simples' && !anexo) erros.anexo = 'Escolha o anexo do Simples.';
+      if (regime === 'mei' && !atividade) erros.atividade = 'Escolha a atividade do MEI.';
+      if (inicio && !ehDataISO(inicio)) erros.inicio = 'Informe uma data válida.';
     }
   }
   if (passo === 3) {
@@ -153,6 +164,16 @@ export function dadosParaRpc(
       limite: interpretarValor(r.cartao.limite) ?? 0,
       dia_fechamento: Number(r.cartao.diaFechamento),
       dia_vencimento: Number(r.cartao.diaVencimento),
+    };
+  }
+  const { regime, anexo, atividade, uf, inicio } = r.perfilFiscal;
+  if (empresa && regime) {
+    corpo.perfil_fiscal = {
+      regime,
+      anexo_simples: regime === 'simples' ? anexo || null : null,
+      atividade_mei: regime === 'mei' ? atividade || null : null,
+      uf: uf || null,
+      inicio_atividade: inicio || null,
     };
   }
   const titulo = r.objetivo.titulo.trim();

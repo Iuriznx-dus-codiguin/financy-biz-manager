@@ -33,6 +33,7 @@ const AjudaPage = carregarPagina(() => import("@/features/suporte/AjudaPage"));
 const SuportePage = carregarPagina(() => import("@/features/suporte/SuportePage"));
 const AuditoriaWebhooksPage = carregarPagina(() => import("@/features/admin/AuditoriaWebhooksPage"));
 const AdminSuportePage = carregarPagina(() => import("@/features/suporte/AdminSuportePage"));
+const ParametrosFiscaisPage = carregarPagina(() => import("@/features/admin/ParametrosFiscaisPage"));
 
 /**
  * Redireciona "/" para "/dashboard" preservando o hash da URL.
@@ -85,6 +86,7 @@ const App = () => (
 
               <Route path="/auditoria/webhooks-cakto" element={<AdminGuard><AuditoriaWebhooksPage /></AdminGuard>} />
               <Route path="/admin/suporte" element={<AdminGuard><AdminSuportePage /></AdminGuard>} />
+              <Route path="/admin/parametros-fiscais" element={<AdminGuard><ParametrosFiscaisPage /></AdminGuard>} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

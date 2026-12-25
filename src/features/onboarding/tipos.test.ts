@@ -111,3 +111,38 @@ describe('primeiraFalha', () => {
     expect(primeiraFalha(passosDoTipo('business'), empresa, true)).toBeNull();
   });
 });
+
+describe('perfil fiscal da empresa', () => {
+  const fiscal = RESPOSTAS_INICIAIS.perfilFiscal;
+  const empresa: RespostasDoOnboarding = { ...pessoal, tipo: 'business', nomeEmpresa: 'Oficina' };
+  const simples = { ...fiscal, regime: 'simples' as const, anexo: 'III' as const, uf: 'SP', inicio: '2024-03-01' };
+
+  it('Simples com anexo III vai no corpo, sem atividade', () => {
+    expect(corpo({ ...empresa, perfilFiscal: simples }).perfil_fiscal).toEqual({
+      regime: 'simples', anexo_simples: 'III', atividade_mei: null, uf: 'SP', inicio_atividade: '2024-03-01',
+    });
+  });
+  it('MEI leva a atividade e descarta um anexo que sobrou; UF e início em branco vão nulos', () => {
+    const r = corpo({ ...empresa, perfilFiscal: { ...fiscal, regime: 'mei', anexo: 'I', atividade: 'servicos' } });
+    expect(r.perfil_fiscal).toEqual({
+      regime: 'mei', anexo_simples: null, atividade_mei: 'servicos', uf: null, inicio_atividade: null,
+    });
+  });
+  it('"Ainda não sei" não envia a chave', () => {
+    expect(corpo({ ...empresa, perfilFiscal: { ...fiscal, uf: 'SP' } })).not.toHaveProperty('perfil_fiscal');
+  });
+  it('pessoal não envia a chave, mesmo que o rascunho tenha um regime', () => {
+    expect(corpo({ ...pessoal, perfilFiscal: simples })).not.toHaveProperty('perfil_fiscal');
+    expect(errosDoPasso(2, { ...pessoal, perfilFiscal: { ...simples, anexo: '' } })).toEqual({});
+  });
+  it('Simples sem anexo e MEI sem atividade são recusados', () => {
+    expect(errosDoPasso(2, { ...empresa, perfilFiscal: { ...simples, anexo: '' } }))
+      .toEqual({ anexo: 'Escolha o anexo do Simples.' });
+    expect(errosDoPasso(2, { ...empresa, perfilFiscal: { ...fiscal, regime: 'mei' } }))
+      .toEqual({ atividade: 'Escolha a atividade do MEI.' });
+  });
+  it('início que não é uma data é recusado', () => {
+    expect(errosDoPasso(2, { ...empresa, perfilFiscal: { ...simples, inicio: '20266-01-01' } })).toHaveProperty('inicio');
+    expect(errosDoPasso(2, { ...empresa, perfilFiscal: simples })).toEqual({});
+  });
+});

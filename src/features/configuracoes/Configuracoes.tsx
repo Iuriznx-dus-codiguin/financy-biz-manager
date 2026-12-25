@@ -1135,6 +1135,9 @@ const Configuracoes = () => {
               <Button asChild variant="outline" size="sm">
                 <Link to="/admin/suporte">Atendimento humano (suporte)</Link>
               </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link to="/admin/parametros-fiscais">Parâmetros fiscais</Link>
+              </Button>
             </div>
 
           </CardContent>

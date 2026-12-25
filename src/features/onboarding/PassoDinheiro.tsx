@@ -1,8 +1,9 @@
-// Passo 2, "Seu dinheiro hoje": saldo da conta principal e cartão de crédito (opcional).
+// Passo 2, "Seu dinheiro hoje": saldo da conta principal, cartão de crédito e, na empresa, perfil fiscal (opcionais).
 import { Wallet } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Campo, TituloDoPasso } from './comuns';
+import { PerfilFiscalCampos } from './PerfilFiscalCampos';
 import type { ErrosDoPasso, RespostasDoOnboarding } from './tipos';
 
 interface Props {
@@ -84,6 +85,8 @@ export function PassoDinheiro({ respostas, mudar, erros }: Props) {
             </div>
           </fieldset>
         )}
+
+        {respostas.tipo === 'business' && <PerfilFiscalCampos respostas={respostas} mudar={mudar} erros={erros} />}
       </div>
     </div>
   );

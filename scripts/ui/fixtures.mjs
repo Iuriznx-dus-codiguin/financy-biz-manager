@@ -55,6 +55,7 @@ export function rascunhoDoOnboarding(passo, perfil) {
       tipo: perfil, nomePreferido: 'Ana', nomeEmpresa: 'Ateliê Exemplo', whatsapp: '', aceitouTermos: true, saldo: '2.500,00',
       temCartao: true, cartao: { nome: 'Cartão Roxinho', limite: '6.000,00', diaFechamento: '10', diaVencimento: '17' },
       objetivo: { titulo: 'Reserva de emergência', valor: '6.000,00', prazo: '1-ano' },
+      perfilFiscal: { regime: 'simples', anexo: 'III', atividade: '', uf: 'SP', inicio: '2024-03-01' },
     },
   };
 }
@@ -301,7 +302,8 @@ export function criarFixtures(hoje, perfil = 'business') {
       { id: 'c0000000-0000-4000-8000-000000000002', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome: 'Papelaria Central', tipo: 'fornecedor', documento: '12.345.678/0001-90', email: null, telefone: null },
       { id: 'c0000000-0000-4000-8000-000000000003', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, nome: 'Studio Aurora', tipo: 'ambos', documento: null, email: null, telefone: '5511977770000' },
     ] : [],
-    user_roles: [],
+    // CAPTURAS_ADMIN=1 dá o papel de admin, para fotografar as telas administrativas.
+    user_roles: process.env.CAPTURAS_ADMIN ? [{ user_id: USUARIO_ID, role: 'admin' }] : [],
     onboarding_data: [{
       id: 'cccccccc-0000-4000-8000-000000000001', user_id: USUARIO_ID, user_type: empresarial ? 'business' : 'personal', nome_preferido: 'Ana', revenue_range: null,
       salary_range: null, saldo_conta: 0, saldo_carteira: 0, receita_extra: 0, dividas_atuais: 0, how_did_you_know: 'indicacao',
@@ -311,6 +313,7 @@ export function criarFixtures(hoje, perfil = 'business') {
     contas_financeiras, transferencias, transacoes_externas, receitas, despesas, categorias_personalizadas, orcamentos,
   };
 
-  const rpcs = { ensure_user_has_subscription: null, processar_transacoes_recorrentes_usuario: null, pagar_fatura: 'dddddddd-0000-4000-8000-000000000001', registrar_aporte: '0a000000-0000-4000-8000-000000000099', registrar_retirada: '77777777-0000-4000-8000-000000000009', excluir_retirada: 2 };
+  const rpcs = { ensure_user_has_subscription: null, processar_transacoes_recorrentes_usuario: null, pagar_fatura: 'dddddddd-0000-4000-8000-000000000001', registrar_aporte: '0a000000-0000-4000-8000-000000000099', registrar_retirada: '77777777-0000-4000-8000-000000000009', excluir_retirada: 2,
+    get_user_profile_data: [{ email: usuario.email, telefone: '5511999990000' }] };
   return { tabelas, rpcs };
 }
