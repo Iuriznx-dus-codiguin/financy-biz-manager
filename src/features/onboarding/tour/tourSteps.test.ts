@@ -144,7 +144,7 @@ describe('textos do tour', () => {
     const nota = (tipoDoPlano?: 'personal' | 'business') =>
       getTourSteps('general', false, { modo: 'business', hasAdvancedIA: false, tipoDoPlano }).find((s) => s.id === 'g-ia')!.content;
     const [plus, pro] = familiasComRecurso('ia_avancada');
-    expect(nota('business')).toContain(`faz parte dos planos ${pro}.`);
+    expect(nota('business')).toContain(`faz parte do plano ${pro}.`);
     expect(nota('business')).not.toContain(plus);
     expect(nota('personal')).toContain(`${plus} e ${pro}`);
     expect(nota()).toContain(`${plus} e ${pro}`);

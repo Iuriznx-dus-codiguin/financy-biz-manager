@@ -1,6 +1,6 @@
 import { BARRA_INFERIOR, MENU_ITEMS, MENU_POR_MODO, rotuloDoMenu, type Modo } from '@/app/rotas';
 import type { TipoPlano } from '@/features/assinatura/regras';
-import { planosComRecurso } from '@/features/ia/resumoDoMes';
+import { planosComRecurso, planosQueIncluem } from '@/features/ia/resumoDoMes';
 
 export type TourPosition = 'top' | 'bottom' | 'left' | 'right' | 'center';
 
@@ -249,7 +249,7 @@ export interface TourContext {
 
 function applyContext(steps: TourStep[], ctx?: TourContext): TourStep[] {
   if (ctx?.hasAdvancedIA !== false) return steps;
-  const nota = `O resumo do mês com IA faz parte dos planos ${planosComRecurso('ia_avancada', ctx.tipoDoPlano).join(' e ')}.`;
+  const nota = `O resumo do mês com IA faz parte ${planosQueIncluem('ia_avancada', ctx.tipoDoPlano)}.`;
   return steps.map((s) => (s.id === 'g-ia' || s.id === 'gm-ia'
     ? { ...s, badge: 'Upgrade', content: `${s.content} ${nota}` }
     : s));

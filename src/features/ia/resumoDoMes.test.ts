@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mesDoResumo, planosComRecurso, situacaoDoErro } from './resumoDoMes';
+import { mesDoResumo, planosComRecurso, planosQueIncluem, situacaoDoErro } from './resumoDoMes';
 
 describe('mesDoResumo', () => {
   it('dá o dia 1 do mês atual ou do anterior, virando o ano', () => {
@@ -22,5 +22,12 @@ describe('planosComRecurso', () => {
   it('lista os nomes das famílias do catálogo', () => {
     expect(planosComRecurso('ia_avancada')).toEqual(['Pessoal Plus', 'Empresa Pro']);
     expect(planosComRecurso('ia_avancada', 'business')).toEqual(['Empresa Pro']);
+  });
+});
+
+describe('planosQueIncluem', () => {
+  it('usa o singular quando só um plano inclui o recurso', () => {
+    expect(planosQueIncluem('ia_avancada', 'business')).toBe('do plano Empresa Pro');
+    expect(planosQueIncluem('ia_avancada')).toBe('dos planos Pessoal Plus e Empresa Pro');
   });
 });

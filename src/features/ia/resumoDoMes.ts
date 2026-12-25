@@ -1,5 +1,5 @@
 // Regras do cartão "Resumo do mês" (ResumoDoMes.tsx). Testado em resumoDoMes.test.ts.
-import { familiasComRecurso, type Recurso, type TipoPlano } from '@/features/assinatura/regras';
+import { familiasComRecurso, listaEmPortugues, type Recurso, type TipoPlano } from '@/features/assinatura/regras';
 import { inicioDoMes, somarMeses } from '@/shared/lib/datas';
 
 export type OpcaoDeMes = 'atual' | 'anterior';
@@ -26,4 +26,10 @@ export function situacaoDoErro(codigo: string | undefined): 'bloqueado' | 'limit
 /** Nomes das famílias de plano que incluem o recurso, conforme o tipo da assinatura atual. */
 export function planosComRecurso(recurso: Recurso, tipo?: TipoPlano): string[] {
   return familiasComRecurso(recurso, tipo);
+}
+
+/** "do plano X" ou "dos planos X e Y", para completar "faz parte …". */
+export function planosQueIncluem(recurso: Recurso, tipo?: TipoPlano): string {
+  const nomes = planosComRecurso(recurso, tipo);
+  return `${nomes.length === 1 ? 'do plano' : 'dos planos'} ${listaEmPortugues(nomes)}`;
 }

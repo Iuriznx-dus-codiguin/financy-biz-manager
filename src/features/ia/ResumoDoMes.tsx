@@ -9,12 +9,11 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { supabase } from '@/integrations/supabase/client';
-import { listaEmPortugues } from '@/features/assinatura/regras';
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { hojeISO } from '@/shared/lib/datas';
 import { erroDaFunction } from '@/shared/lib/erros';
-import { type Insight, mesDoResumo, type OpcaoDeMes, planosComRecurso, situacaoDoErro } from './resumoDoMes';
+import { type Insight, mesDoResumo, type OpcaoDeMes, planosQueIncluem, situacaoDoErro } from './resumoDoMes';
 
 const TIPOS: Record<Insight['tipo'], { rotulo: string; Icone: LucideIcon; cor: string }> = {
   alerta: { rotulo: 'Atenção', Icone: AlertTriangle, cor: 'text-red-600 dark:text-red-400' },
@@ -33,7 +32,7 @@ function SemRecurso() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        O resumo do mês com IA faz parte dos planos {listaEmPortugues(planosComRecurso('ia_avancada', plano?.tipo))}.
+        O resumo do mês com IA faz parte {planosQueIncluem('ia_avancada', plano?.tipo)}.
       </p>
       <Button asChild variant="outline" className="h-11 sm:h-10">
         <Link to="/assinatura">Ver planos</Link>
