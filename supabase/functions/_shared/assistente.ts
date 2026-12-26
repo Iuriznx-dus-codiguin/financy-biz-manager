@@ -114,6 +114,19 @@ export function contaPeloNome(
   return { ok: false, erro: `Não achei a conta "${nome.trim()}". Contas deste perfil: ${nomes}.` };
 }
 
+/**
+ * Gasto "no cartão" sem o nome do cartão (M2-2): com um só cartão de crédito ativo, é ele; senão o erro com os cartões
+ * do perfil, para o modelo perguntar. Gravar sem conta poria a compra na conta principal, paga, reduzindo o saldo.
+ */
+export function cartaoSemNome(
+  contas: ContaDoRegistro[],
+): { ok: true; id: string; tipo: TipoConta } | { ok: false; erro: string } {
+  const cartoes = contas.filter((c) => !c.arquivada && c.tipo === 'cartao_credito');
+  if (cartoes.length === 1) return { ok: true, id: cartoes[0].id, tipo: cartoes[0].tipo };
+  if (!cartoes.length) return { ok: false, erro: 'Em qual cartão? Não há cartão de crédito cadastrado neste perfil.' };
+  return { ok: false, erro: `Em qual cartão? Cartões deste perfil: ${cartoes.map((c) => c.nome).join(', ')}.` };
+}
+
 export interface ContextoDoRegistro {
   modo: TipoPerfil;
   tipo: TipoLancamento;
@@ -126,7 +139,9 @@ export interface ContextoDoRegistro {
 
 /**
  * Linha de receita ou despesa pedida ao assistente, com origem `assistente`. Sem conta, `conta_id` não vai e o
- * gatilho do banco usa a principal. No cartão é sempre paga (spec §5.3); fora dele, data depois de hoje é pendente.
+ * gatilho do banco usa a principal — menos no gasto com forma `cartao_credito`, que vai para o único cartão ativo ou
+ * volta com a pergunta "Em qual cartão?" (`cartaoSemNome`). No cartão é sempre paga (spec §5.3); fora dele, data
+ * depois de hoje é pendente.
  */
 export function lancamentoDoAssistente(
   args: Record<string, unknown>, ctx: ContextoDoRegistro,
@@ -137,12 +152,18 @@ export function lancamentoDoAssistente(
     const valor = valorDoArgumento(args.valor);
     const data = dataDoArgumento(args.data, ctx.hoje) as DataISO;
     const nomeDaConta = textoDoArgumento(args.conta, 'a conta', 120);
+    const forma = textoDoArgumento(args.forma_pagamento, 'a forma de pagamento', 40);
     let conta: { id: string; tipo: TipoConta } | null = null;
     if (nomeDaConta) {
       const achada = contaPeloNome(nomeDaConta, ctx.contas);
       // `=== false`: o tsconfig do front (strict desligado) não estreita a união com `!achada.ok`.
       if (achada.ok === false) return achada;
       conta = achada;
+    } else if (despesa && forma === 'cartao_credito' && ctx.contas.length) {
+      // Sem nenhuma conta lida (banco ainda sem contas_financeiras), grava como antes.
+      const cartao = cartaoSemNome(ctx.contas);
+      if (cartao.ok === false) return cartao;
+      conta = cartao;
     }
     const pendente = conta?.tipo !== 'cartao_credito' && data > ctx.hoje;
     const linha: Record<string, unknown> = {
@@ -153,7 +174,7 @@ export function lancamentoDoAssistente(
       ...categoriaParaGravar(textoDoArgumento(args.categoria, 'a categoria', 60), ctx.modo, ctx.tipo, ctx.personalizadas),
       data,
       status: pendente ? 'pendente' : 'paga',
-      forma_pagamento: textoDoArgumento(args.forma_pagamento, 'a forma de pagamento', 40) ?? formaPagamentoPadrao(conta),
+      forma_pagamento: forma ?? formaPagamentoPadrao(conta),
       origem: 'assistente',
     };
     if (conta) linha.conta_id = conta.id;

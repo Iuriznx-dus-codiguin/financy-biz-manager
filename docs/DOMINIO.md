@@ -149,7 +149,7 @@ regras de `_shared` e guarda cache de 6 h. Sem o recurso, o cartão mostra os pl
 
 ### 4.5 Assistente e suporte
 - `ai-agent`: consulta e lança pelas regras de `_shared` (os mesmos números do Início e da DRE). Conta desconhecida:
-  pergunta qual; categoria fora do catálogo vira `outros`; data futura fora do cartão nasce pendente; não exclui
+  pergunta qual; gasto "no cartão" sem dizer qual vai para o único cartão ativo ou pergunta "Em qual cartão?"; categoria fora do catálogo vira `outros`; data futura fora do cartão nasce pendente; não exclui
   retirada do sócio.
 - `support-agent` e Central de Ajuda descrevem o produto a partir de `_shared/produto.ts` e das perguntas por modo;
   escalam para atendimento humano.

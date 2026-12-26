@@ -157,7 +157,7 @@ async function registrar(escopo: Escopo, tabela: 'receitas' | 'despesas', args: 
     contas: contas.linhas,
     personalizadas: personalizadas.linhas,
   });
-  // Conta não achada: o modelo pergunta qual usar, com as contas do perfil.
+  // Conta não achada (ou gasto no cartão sem dizer qual, com mais de um cartão): o modelo pergunta qual usar.
   if (pedido.ok === false) return { success: false, error: pedido.erro };
   const registro = pedido.linha;
 

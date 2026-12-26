@@ -138,6 +138,54 @@ describe('lancamentoDoAssistente', () => {
       .toEqual({ ok: false, erro: 'Data inválida. Use o formato AAAA-MM-DD.' });
   });
 
+  describe('"no cartão" sem nomear o cartão (M2-2)', () => {
+    const gastoNoCartao = { descricao: 'Lanche', valor: 50, forma_pagamento: 'cartao_credito', data: somarDias(HOJE, 2) };
+
+    it('com um só cartão ativo, usa esse cartão: compra paga, na fatura dele', () => {
+      const r = lancamentoDoAssistente(gastoNoCartao, ctx());
+      expect(r.ok && r.linha).toMatchObject({ conta_id: 'nu', status: 'paga', forma_pagamento: 'cartao_credito' });
+      // cartão arquivado não conta
+      const comArquivado = [...contas, { id: 'velho', nome: 'Cartão antigo', tipo: 'cartao_credito' as const, arquivada: true }];
+      const arq = lancamentoDoAssistente(gastoNoCartao, ctx({ contas: comArquivado }));
+      expect(arq.ok && arq.linha).toMatchObject({ conta_id: 'nu', status: 'paga' });
+    });
+
+    it('com mais de um cartão, pergunta qual', () => {
+      const doisCartoes = [...contas, { id: 'in', nome: 'Inter Black', tipo: 'cartao_credito' as const }];
+      expect(lancamentoDoAssistente(gastoNoCartao, ctx({ contas: doisCartoes })))
+        .toEqual({ ok: false, erro: 'Em qual cartão? Cartões deste perfil: Nubank, Inter Black.' });
+    });
+
+    it('sem cartão cadastrado, não grava na conta principal: pergunta', () => {
+      const semCartao = contas.filter((c) => c.tipo !== 'cartao_credito');
+      expect(lancamentoDoAssistente(gastoNoCartao, ctx({ contas: semCartao })))
+        .toEqual({ ok: false, erro: 'Em qual cartão? Não há cartão de crédito cadastrado neste perfil.' });
+    });
+
+    it('sem nenhuma conta lida (banco ainda sem contas), grava como antes', () => {
+      const r = lancamentoDoAssistente({ descricao: 'Lanche', valor: 50, forma_pagamento: 'cartao_credito' }, ctx({ contas: [] }));
+      expect(r.ok && r.linha).toMatchObject({ forma_pagamento: 'cartao_credito', status: 'paga' });
+      expect(r.ok && r.linha).not.toHaveProperty('conta_id');
+    });
+
+    it('receita "no cartão" (o cliente pagou com cartão) continua na conta, sem cartão', () => {
+      const r = lancamentoDoAssistente(
+        { descricao: 'Venda', valor: 80, forma_pagamento: 'cartao_credito' }, ctx({ modo: 'business', tipo: 'receita' }),
+      );
+      expect(r.ok && r.linha).toMatchObject({ forma_pagamento: 'cartao_credito', status: 'paga' });
+      expect(r.ok && r.linha).not.toHaveProperty('conta_id');
+    });
+
+    it('cartão nomeado e débito (cartao) seguem como antes', () => {
+      const doisCartoes = [...contas, { id: 'in', nome: 'Inter Black', tipo: 'cartao_credito' as const }];
+      const nomeado = lancamentoDoAssistente({ ...gastoNoCartao, conta: 'Inter Black' }, ctx({ contas: doisCartoes }));
+      expect(nomeado.ok && nomeado.linha).toMatchObject({ conta_id: 'in', status: 'paga' });
+      const debito = lancamentoDoAssistente({ descricao: 'Padaria', valor: 12, forma_pagamento: 'cartao' }, ctx());
+      expect(debito.ok && debito.linha).toMatchObject({ forma_pagamento: 'cartao', status: 'paga' });
+      expect(debito.ok && debito.linha).not.toHaveProperty('conta_id');
+    });
+  });
+
   it('receita leva o cliente, forma informada e categoria do perfil; valor arredondado', () => {
     const r = lancamentoDoAssistente(
       { descricao: 'Projeto', valor: '1.234,567', cliente: 'ACME', forma_pagamento: 'boleto', categoria: 'Serviços' },
