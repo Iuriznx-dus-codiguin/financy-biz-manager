@@ -317,6 +317,8 @@ do aviso do telefone, `new_status`, textos do DOMINIO e do guia) não aparecem a
 | M14-4/M14-6 | Compra ou renovação sobre `past_due` ainda dentro do período conta a partir de hoje (perde os dias restantes; raro). | `cakto-webhook` (`novaExpiracao`) |
 | M14-7/MF-6 | D-18 pode ignorar o estorno de uma cobrança antiga quando a Cakto não manda `subscription.id` (sobretudo depois de uma renovação). Conferir com o payload real. | `_shared/cakto.ts` |
 | M14-12 | `user_has_feature` e `get_user_subscription_limits` ainda ignoram a carência (se o n8n as chama, discordam por até 3 dias). | `20260927120000` |
+| MF-7 | Um cancelamento depois de um estorno regrava `refunded` como `cancelled`, e uma renovação recusada sobre linha `refunded` vira `pending_payment` (só o rótulo; sem efeito no acesso). | `cakto-webhook`, `statusAposRecusa` |
+| MF-8 | O Resumo do mês aceita qualquer mês `AAAA-MM-01` pela API, enquanto a tela oferece só o atual e o anterior (custo limitado pelo cache e pelo limite diário). | `ai-financial-insights` (`mesDoPedido`) |
 | **Banco e deploy** | | |
 | M10-1/M10-3 | Comentário fora de ordem no gatilho de contato; sem teste de erro no UPDATE que muda contato/perfil. | `20261224120100_contatos.sql` |
 | M10-2 | Conta da folha movida à mão para uma data futura da série faz o gerador pular o salário daquela data. | `20261224120200_folha_e_retirada.sql` |
