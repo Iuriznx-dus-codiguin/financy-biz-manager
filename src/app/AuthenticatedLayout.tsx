@@ -138,7 +138,15 @@ export const AuthenticatedLayout = () => {
             setActiveSection={handleSectionChange}
             disabled={isBlocked}
           />
-          <div className="flex-1 flex flex-col min-w-0">
+          {/* No Assistente, a coluna tem a altura da tela e a reserva da barra inferior (fixa, abaixo de md): o chat
+              rola por dentro e o campo fica acima da barra, com ou sem aviso de assinatura no topo. */}
+          <div
+            className={
+              activeSection === 'agentes-ia'
+                ? 'flex h-dvh min-w-0 flex-1 flex-col overflow-hidden pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0'
+                : 'flex-1 flex flex-col min-w-0'
+            }
+          >
             <div className="lg:hidden">
               <MobileSidebar
                 activeSection={activeSection}
@@ -152,7 +160,7 @@ export const AuthenticatedLayout = () => {
             {/* Sem acesso: avisos de bloqueio. Com acesso: renovação próxima, carência e cancelamento agendado. */}
             <SubscriptionBanners />
             {activeSection === 'agentes-ia' ? (
-              <main className="flex flex-1 flex-col overflow-hidden h-[calc(100dvh-4.6rem-3.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4.6rem)] lg:h-screen">
+              <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 {sino}
                 <div className="min-h-0 flex-1">
                   <Suspense fallback={<CarregandoPagina />}>

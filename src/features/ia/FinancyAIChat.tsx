@@ -445,7 +445,8 @@ export const FinancyAIChat = () => {
         </div>
 
         {/* Messages Area */}
-        <ScrollArea className="flex-1" ref={scrollRef}>
+        {/* min-h-0: a lista encolhe e rola por dentro, sem empurrar o campo para baixo da barra inferior. */}
+        <ScrollArea className="min-h-0 flex-1" ref={scrollRef}>
           <div className="max-w-3xl mx-auto px-4 py-6">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-6">
@@ -527,7 +528,7 @@ export const FinancyAIChat = () => {
         </ScrollArea>
 
         {/* Input Area */}
-        <div className="border-t border-border/50 bg-background">
+        <div className="shrink-0 border-t border-border/50 bg-background">
           <div className="max-w-3xl mx-auto px-4 py-3">
             <div className="relative flex items-end gap-2 rounded-2xl border border-border bg-muted/30 px-3 py-2 focus-within:ring-2 focus-within:ring-ring focus-within:border-transparent transition-all">
               <textarea

@@ -306,6 +306,9 @@ export function criarFixtures(hoje, perfil = 'business') {
       cakto_customer_id: null, cakto_subscription_id: null, created_at: agora, updated_at: agora, ...situacao,
     }],
     subscribers: [],
+    // Assistente de IA: sem conversas anteriores (abre na saudação).
+    ai_chat_sessions: [],
+    ai_chat_messages: [],
     perfil_fiscal: empresarial && regime !== 'nenhum' ? [{
       id: 'f1000000-0000-4000-8000-000000000001', user_id: USUARIO_ID, dashboard_id: PERFIL_EMPRESA, regime,
       anexo_simples: regime === 'simples' ? 'III' : null, atividade_mei: regime === 'mei' ? 'servicos' : null, uf: 'SP', inicio_atividade: '2024-03-01',
