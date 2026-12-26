@@ -54,6 +54,14 @@ describe('conteúdo da Central de Ajuda', () => {
     }
   });
 
+  it('explica o cancelamento e a carência nos dois modos (D-11, D-12)', () => {
+    for (const modo of MODOS) {
+      const pergunta = perguntasDoModo(modo).find((p) => /cancelar/i.test(p.pergunta));
+      expect(pergunta?.resposta).toContain('o acesso continua até o fim do período já pago');
+      expect(pergunta?.resposta).toContain('mais 3 dias de carência');
+    }
+  });
+
   it('os guias usam só caracteres que a fonte do PDF desenha (Latin-1)', () => {
     for (const modo of MODOS) {
       for (const guia of guiasDoModo(modo)) {

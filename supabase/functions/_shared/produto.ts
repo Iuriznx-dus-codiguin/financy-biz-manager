@@ -1,5 +1,6 @@
 // O que cada tela faz hoje, por modo. Fonte única para os textos que explicam o produto (suporte, Central de Ajuda e
 // tour). Os ids são os de src/app/rotas.ts; o teste confere a ordem e os nomes contra os menus. Regras puras.
+import { DIAS_DE_CARENCIA } from './assinatura.ts';
 import { formatarBRL } from './dinheiro.ts';
 import { familiasComRecurso, listaEmPortugues, resumoDosPlanos } from './planos.ts';
 
@@ -143,6 +144,8 @@ Não existe plano gratuito nem teste grátis. Sem assinatura ativa o usuário ac
 Planos:
 ${resumoDosPlanos(formatarBRL)}
 A assinatura é feita pela página Assinatura (checkout seguro da Cakto); o acesso é liberado assim que o pagamento é confirmado.
+Cancelamento: o acesso continua até o fim do período já pago (estorno e chargeback encerram o acesso na hora).
+Renovação: se a cobrança não chegar no vencimento, o acesso continua por mais ${DIAS_DE_CARENCIA} dias de carência, com um aviso na tela. Se a renovação foi recusada, atualize a forma de pagamento na Cakto, pelo link do e-mail da compra.
 Atendimento humano: pelo WhatsApp, das 8h às 18h, ou pelo encaminhamento deste chat.
 Não invente funcionalidades, preços ou prazos que não estejam neste texto.
 `;

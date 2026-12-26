@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MENU_CONTA, MENU_ITEMS, MENU_POR_MODO, type Modo, rotuloDoMenu } from '../../../src/app/rotas.ts';
+import { DIAS_DE_CARENCIA } from './assinatura.ts';
 import { FAMILIAS } from './planos.ts';
 import { SECOES_DO_PRODUTO, secoesDoModo, visaoGeralDoProduto } from './produto.ts';
 
@@ -56,5 +57,12 @@ describe('descrição do produto', () => {
     expect(texto).toContain('apenas Assinatura, Configurações, Ajuda e Suporte');
     expect(texto).toContain('Atendimento humano');
     expect(texto).toContain('Não invente funcionalidades, preços ou prazos que não estejam neste texto.');
+  });
+
+  it('visão geral explica o cancelamento (D-11), a carência (D-12) e a renovação recusada', () => {
+    const texto = visaoGeralDoProduto();
+    expect(texto).toContain('o acesso continua até o fim do período já pago');
+    expect(texto).toContain(`mais ${DIAS_DE_CARENCIA} dias de carência`);
+    expect(texto).toContain('atualize a forma de pagamento na Cakto, pelo link do e-mail da compra');
   });
 });

@@ -1,6 +1,7 @@
 // Perguntas e guias da Central de Ajuda, por modo. Cada texto cita só telas e botões do menu daquele modo
 // (conferido em conteudoAjuda.test.ts). Os guias vão para PDF: usar só caracteres Latin-1.
 import type { Modo } from '@/app/rotas';
+import { DIAS_DE_CARENCIA } from '@/features/assinatura/regras';
 
 export interface Pergunta {
   pergunta: string;
@@ -54,6 +55,13 @@ const ASSINATURA: Pergunta = {
     + 'Sem assinatura ativa, ficam liberados Assinatura, Configurações, Central de Ajuda e Suporte.',
 };
 
+const CANCELAMENTO: Pergunta = {
+  pergunta: 'O que acontece se eu cancelar ou a renovação atrasar?',
+  resposta: 'Ao cancelar, o acesso continua até o fim do período já pago. '
+    + `Se a cobrança da renovação não chegar no vencimento, o acesso continua por mais ${DIAS_DE_CARENCIA} dias de carência, com um aviso na tela. `
+    + 'Se a renovação foi recusada, atualize a forma de pagamento na Cakto, pelo link do e-mail da compra.',
+};
+
 const CELULAR: Pergunta = {
   pergunta: 'Posso usar o Financy no celular?',
   resposta: 'Sim, pelo navegador do celular ou tablet. A barra de baixo tem o "+ Lançar" e o botão "Mais", com o menu completo.',
@@ -82,6 +90,7 @@ const PERGUNTAS: Record<Modo, Pergunta[]> = {
     CATEGORIAS,
     trocarDe('perfil'),
     ASSINATURA,
+    CANCELAMENTO,
     CELULAR,
   ],
   business: [
@@ -111,6 +120,7 @@ const PERGUNTAS: Record<Modo, Pergunta[]> = {
     CATEGORIAS,
     trocarDe('empresa'),
     ASSINATURA,
+    CANCELAMENTO,
     CELULAR,
   ],
 };
