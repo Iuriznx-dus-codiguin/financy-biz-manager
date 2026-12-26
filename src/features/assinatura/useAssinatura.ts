@@ -10,6 +10,8 @@ import { logger } from '@/shared/lib/logger';
 import {
   acessoAte,
   assinaturaAtiva,
+  type AvisoDaAssinatura,
+  avisoDaAssinatura,
   emCarencia,
   ehDesenvolvedor,
   limiteDeDashboards,
@@ -70,6 +72,8 @@ export interface EstadoAssinatura {
   cancelamentoAgendado: boolean;
   /** Quando o acesso termina (com a carência, se não houver cancelamento); null = sem data. */
   acessoAte: Date | null;
+  /** Aviso do banner e de /assinatura, e se os planos aparecem (R-F4-16). */
+  aviso: AvisoDaAssinatura;
   pagamentoPendente: boolean;
   /** Total de perfis/empresas permitidos (-1 = sem limite, 0 = sem assinatura ativa). */
   limiteDashboards: number;
@@ -117,6 +121,7 @@ export function useAssinatura(): EstadoAssinatura {
       emCarencia: !desenvolvedor && emCarencia(linha, agora),
       cancelamentoAgendado: !desenvolvedor && ativa && !!linha?.cancelled_at && !!linha.expires_at,
       acessoAte: desenvolvedor ? null : acessoAte(linha),
+      aviso: avisoDaAssinatura(linha, assinante, agora),
       pagamentoPendente: situacao === 'pagamento_pendente',
       limiteDashboards: limiteDeDashboards(linha, assinante, agora),
       limitesPerfis,

@@ -38,7 +38,7 @@ import { useOnboarding } from '@/features/onboarding/useOnboarding';
 import { supabase } from '@/integrations/supabase/client';
 import { Link } from 'react-router-dom';
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
-import { NOMES_DOS_RECURSOS, type Recurso } from '@/features/assinatura/regras';
+import { NOMES_DOS_RECURSOS, type Recurso, type TipoDeAviso } from '@/features/assinatura/regras';
 import { useIsAdmin } from '@/features/admin/useIsAdmin';
 import { CategoriasSecao } from '@/features/categorias/Categorias';
 import { ehFuncaoAusente, mensagemDeErro, textoDoErro } from '@/shared/lib/erros';
@@ -88,7 +88,7 @@ const Configuracoes = () => {
   const { user, signOut } = useAuth();
   const {
     assinatura, ativa, desenvolvedor, situacao, nomePlano, diasParaExpirar, limiteDashboards, limitesPerfis,
-    carregando: subscriptionLoading, temRecurso, emCarencia, cancelamentoAgendado, acessoAte,
+    carregando: subscriptionLoading, temRecurso, aviso, acessoAte,
   } = useAssinatura();
   const { isAdmin } = useIsAdmin();
   const { formatCurrency } = useCurrency();
@@ -165,10 +165,16 @@ const Configuracoes = () => {
     if (desenvolvedor) return { status: 'Desenvolvedor', variant: 'default', endDate: 'N/A' };
 
     const endDate = formatSubscriptionEnd(assinatura?.expires_at ?? null);
-    // Carência ou cancelamento agendado: a data que importa é a do fim do acesso.
-    if (cancelamentoAgendado || emCarencia) {
+    // Carência, renovação recusada ou cancelamento agendado: a data que importa é a do fim do acesso.
+    const pendencias: Partial<Record<TipoDeAviso, string>> = {
+      cancelamento_agendado: 'cancelada',
+      aguardando_renovacao: 'aguardando a renovação',
+      renovacao_recusada: 'renovação recusada',
+    };
+    const pendencia = pendencias[aviso.tipo];
+    if (pendencia) {
       return {
-        status: `${nomePlano ?? 'Plano ativo'} (${cancelamentoAgendado ? 'cancelada' : 'renovação não recebida'})`,
+        status: `${nomePlano ?? 'Plano ativo'} (${pendencia})`,
         variant: 'secondary',
         endDate: formatSubscriptionEnd(acessoAte?.toISOString() ?? null),
       };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  acessoAte, assinaturaAtiva, destinatariosDoLembrete, emCarencia, limiteDeDashboards, limitesDePerfis, planoDaAssinatura, podeCriarDashboard, podeCriarPerfil,
-  recusaMantemAcesso, recursoLiberado, situacaoAssinatura, statusAposRecusa, temRecurso,
+  acessoAte, assinaturaAtiva, avisoDaAssinatura, destinatariosDoLembrete, emCarencia, limiteDeDashboards, limitesDePerfis, planoDaAssinatura, podeCriarDashboard, podeCriarPerfil,
+  recusaMantemAcesso, recursoLiberado, situacaoAssinatura, statusAposRecusa, temRecurso, textoDoAviso,
 } from './assinatura';
 import { PLANOS, PLANOS_A_VENDA, planoPorId } from './planos';
 
@@ -291,5 +291,62 @@ describe('destinatários do lembrete diário (D-13)', () => {
     const assinantes = [{ user_id: 'dev', subscription_tier: 'developer', subscribed: true }];
     expect(destinatariosDoLembrete(perfis, assinaturas, assinantes, agora).map((p) => p.id))
       .toEqual(['ativo', 'carencia', 'cancelada-no-prazo', 'dev', 'dev-pelo-registro']);
+  });
+});
+
+describe('aviso da assinatura: quem vê os planos (R-F4-16)', () => {
+  const linha = (status: string, expires_at: string, cancelled_at: string | null = null) =>
+    ativa('pessoal_plus_monthly', { status, expires_at, cancelled_at });
+  const ontem = '2026-09-26T12:00:00Z';
+  const daqui10Dias = '2026-10-07T12:00:00Z';
+
+  it('active em carência: aguardando a renovação, sem planos (a Cakto pode só estar atrasada)', () => {
+    const aviso = avisoDaAssinatura(linha('active', ontem), null, agora);
+    expect(aviso).toEqual({ tipo: 'aguardando_renovacao', planos: false, acessoAte: new Date('2026-09-29T12:00:00Z'), dias: null });
+  });
+  it('past_due antes e durante a carência: atualizar o pagamento na Cakto, sem planos', () => {
+    expect(avisoDaAssinatura(linha('past_due', daqui10Dias), null, agora))
+      .toEqual({ tipo: 'renovacao_recusada', planos: false, acessoAte: new Date('2026-10-10T12:00:00Z'), dias: null });
+    expect(avisoDaAssinatura(linha('past_due', ontem), null, agora))
+      .toEqual({ tipo: 'renovacao_recusada', planos: false, acessoAte: new Date('2026-09-29T12:00:00Z'), dias: null });
+  });
+  it('cancelamento agendado: mostra os planos e o fim do acesso', () => {
+    expect(avisoDaAssinatura(linha('active', daqui10Dias, '2026-09-20T00:00:00Z'), null, agora))
+      .toEqual({ tipo: 'cancelamento_agendado', planos: true, acessoAte: new Date(daqui10Dias), dias: null });
+  });
+  it('sem acesso: mostra os planos', () => {
+    for (const sem of [
+      linha('active', '2026-09-20T12:00:00Z'),
+      linha('past_due', '2026-09-20T12:00:00Z'),
+      linha('active', ontem, '2026-09-20T00:00:00Z'),
+      { status: 'pending_payment', subscription_type: 'pending', expires_at: null },
+      null,
+    ]) {
+      expect(avisoDaAssinatura(sem, null, agora)).toEqual({ tipo: 'sem_acesso', planos: true, acessoAte: null, dias: null });
+    }
+  });
+  it('a até 3 dias do vencimento: renova em N dias, sem planos; antes disso, nenhum aviso', () => {
+    expect(avisoDaAssinatura(linha('active', '2026-09-29T12:00:00Z'), null, agora))
+      .toEqual({ tipo: 'renova_em', planos: false, acessoAte: null, dias: 2 });
+    expect(avisoDaAssinatura(linha('active', daqui10Dias), null, agora))
+      .toEqual({ tipo: 'nenhum', planos: false, acessoAte: null, dias: null });
+  });
+  it('desenvolvedor não vê aviso', () => {
+    expect(avisoDaAssinatura({ status: 'active', subscription_type: 'developer', expires_at: null }, null, agora).tipo).toBe('nenhum');
+    expect(avisoDaAssinatura(null, { subscription_tier: 'developer', subscribed: true }, agora).tipo).toBe('nenhum');
+  });
+  it('textos: neutro em carência, Cakto na recusa, fim do acesso no cancelamento', () => {
+    const data = '29 de setembro de 2026';
+    expect(textoDoAviso(avisoDaAssinatura(linha('active', ontem), null, agora), data))
+      .toBe('Aguardando a confirmação da renovação. Seu acesso continua até 29 de setembro de 2026.');
+    expect(textoDoAviso(avisoDaAssinatura(linha('past_due', ontem), null, agora), data))
+      .toBe('Não recebemos a renovação. Seu acesso continua até 29 de setembro de 2026. '
+        + 'Atualize a forma de pagamento na Cakto, pelo link do e-mail da compra.');
+    expect(textoDoAviso(avisoDaAssinatura(linha('active', daqui10Dias, '2026-09-20T00:00:00Z'), null, agora), data))
+      .toBe('Assinatura cancelada. Seu acesso continua até 29 de setembro de 2026.');
+    expect(textoDoAviso(avisoDaAssinatura(linha('active', '2026-09-28T12:00:00Z'), null, agora), data))
+      .toBe('Sua assinatura renova em 1 dia.');
+    expect(textoDoAviso(avisoDaAssinatura(linha('active', daqui10Dias), null, agora), data)).toBeNull();
+    expect(textoDoAviso(avisoDaAssinatura(null, null, agora), data)).toBeNull();
   });
 });

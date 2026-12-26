@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { X, Crown, AlertTriangle, CreditCard, CalendarClock } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
+import { textoDoAviso } from '@/features/assinatura/regras';
 import { Button } from '@/components/ui/button';
 
 // Intl em vez de date-fns: o aviso está no shell, e date-fns engordaria o chunk principal.
@@ -37,9 +38,7 @@ const AvisoComAcesso: React.FC<{ texto: string; aoVer?: () => void; aoFechar: ()
 );
 
 export const SubscriptionBanners: React.FC = () => {
-  const {
-    assinatura, situacao, carregando, ativa, emCarencia, cancelamentoAgendado, acessoAte, diasParaExpirar: daysRemaining,
-  } = useAssinatura();
+  const { situacao, carregando, ativa, aviso: avisoAtual, diasParaExpirar: daysRemaining } = useAssinatura();
   // Guarda qual aviso foi fechado: fechar o de renovação não esconde o que vier depois.
   const [fechado, setFechado] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -51,21 +50,17 @@ export const SubscriptionBanners: React.FC = () => {
   };
 
   if (ativa) {
-    const ate = acessoAte ? dataPorExtenso.format(acessoAte) : '';
-    let texto: string | null = null;
-    let temBotao = true;
-    if (cancelamentoAgendado) {
-      texto = `Assinatura cancelada. Seu acesso continua até ${ate}.`;
-    } else if (emCarencia) {
-      texto = `Não recebemos a renovação. Seu acesso continua até ${ate}.`;
-    } else if (assinatura?.status !== 'past_due' && daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3) {
-      // A renovação é automática: sem botão de pagamento, para não pagar em dobro (D-17).
-      texto = `Sua assinatura renova em ${daysRemaining} ${daysRemaining === 1 ? 'dia' : 'dias'}.`;
-      temBotao = false;
-    }
+    const texto = textoDoAviso(avisoAtual, avisoAtual.acessoAte ? dataPorExtenso.format(avisoAtual.acessoAte) : '');
     if (!texto || fechado === texto) return null;
-    const aviso = texto;
-    return <AvisoComAcesso texto={aviso} aoVer={temBotao ? handleNavigateToSubscription : undefined} aoFechar={() => setFechado(aviso)} />;
+    // "Ver assinatura" só quando lá há o que fazer (os planos, no cancelamento agendado). Renovação próxima, carência e
+    // renovação recusada ficam sem botão: uma nova compra abriria uma segunda assinatura na Cakto (D-17, R-F4-16).
+    return (
+      <AvisoComAcesso
+        texto={texto}
+        aoVer={avisoAtual.planos ? handleNavigateToSubscription : undefined}
+        aoFechar={() => setFechado(texto)}
+      />
+    );
   }
 
   // Sem assinatura, cancelada ou em atraso contam como "assine"; expirada, como "renove".

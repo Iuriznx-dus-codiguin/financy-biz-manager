@@ -7,8 +7,9 @@
 // de CAPTURAS_PERFIL); o arquivo ganha o sufixo -passo<n>.
 // Opcional: CAPTURAS_PLANO=<plan_id> troca o plano da assinatura falsa (padrão: empresa_pro_monthly, com IA avançada); ex.:
 // pessoal_monthly ou empresa_monthly fotografam o que o plano sem o recurso vê. O nome do arquivo não muda: use outro CAPTURAS_DIR.
-// Opcional: CAPTURAS_ASSINATURA=carencia|cancelada|renovando fotografa os avisos de assinatura (vencida ontem, cancelada com
-// acesso por mais 12 dias, ou a 2 dias de renovar). O nome do arquivo não muda: use outro CAPTURAS_DIR.
+// Opcional: CAPTURAS_ASSINATURA=carencia|cancelada|renovando|recusada|recusada-carencia fotografa os avisos de assinatura
+// (vencida ontem, cancelada com acesso por mais 12 dias, a 2 dias de renovar, renovação recusada a 5 dias do vencimento
+// ou recusada e vencida ontem). O nome do arquivo não muda: use outro CAPTURAS_DIR.
 // Saída: $CAPTURAS_DIR (padrão /tmp/financy-capturas)/<rota>-<claro|escuro>-<desktop|celular>.png
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';

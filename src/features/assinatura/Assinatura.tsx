@@ -23,13 +23,14 @@ import {
   Zap,
   
   ArrowRight,
+  CalendarClock,
   CheckCircle2
 } from 'lucide-react';
 import { useAuth } from '@/features/auth/useAuth';
 
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
 import {
-  economiaDoPeriodo, FAMILIAS, type FamiliaId, PERIODOS, type PeriodoPlano, planoDaFamilia, PLANOS_A_VENDA,
+  economiaDoPeriodo, FAMILIAS, type FamiliaId, PERIODOS, type PeriodoPlano, planoDaFamilia, PLANOS_A_VENDA, textoDoAviso,
 } from '@/features/assinatura/regras';
 import { formatarBRL } from '@/shared/lib/dinheiro';
 import { format } from 'date-fns';
@@ -42,7 +43,7 @@ const Assinatura: React.FC = () => {
   const { user } = useAuth();
   const {
     assinatura: subscription, carregando: loading, ativa, plano, nomePlano, situacao, limiteDashboards, limitesPerfis,
-    podeCriarEmpresa, temRecurso, emCarencia, cancelamentoAgendado, acessoAte,
+    podeCriarEmpresa, temRecurso, cancelamentoAgendado, acessoAte, aviso,
   } = useAssinatura();
   // Sem escolha do usuário, começa no tipo do plano atual (quem regulariza não cai no tipo errado).
   const planType = tipoEscolhido ?? plano?.tipo ?? 'personal';
@@ -244,6 +245,12 @@ const Assinatura: React.FC = () => {
     </>
   );
 
+  // Carência (aguardando a renovação) ou renovação recusada: aviso no lugar dos planos.
+  const renovacaoPendente = aviso.tipo === 'aguardando_renovacao' || aviso.tipo === 'renovacao_recusada';
+  const textoDaRenovacao = renovacaoPendente && aviso.acessoAte
+    ? textoDoAviso(aviso, format(aviso.acessoAte, "dd 'de' MMMM 'de' yyyy", { locale: ptBR }))
+    : null;
+
   // Se usuário tem plano ativo (antes só aparecia para tipos 'premium'/'enterprise', que o webhook nunca grava)
   if (ativa && subscription) {
     return (
@@ -279,7 +286,7 @@ const Assinatura: React.FC = () => {
               {subscription.expires_at && (
                 <div className="space-y-2">
                   <p className="text-sm text-muted-foreground">
-                    {cancelamentoAgendado ? `Acesso até` : emCarencia ? 'Vencimento' : 'Próxima Renovação'}
+                    {cancelamentoAgendado ? `Acesso até` : renovacaoPendente ? 'Vencimento' : 'Próxima Renovação'}
                   </p>
                   <div className="flex items-center gap-2">
                     <Calendar className="h-5 w-5 text-primary" />
@@ -294,7 +301,7 @@ const Assinatura: React.FC = () => {
                   <p className="text-xs text-muted-foreground">
                     {cancelamentoAgendado
                       ? 'Assinatura cancelada'
-                      : emCarencia || subscription.status === 'past_due' ? 'Renovação ainda não recebida' : 'Renovação automática'}
+                      : renovacaoPendente ? 'Renovação ainda não recebida' : 'Renovação automática'}
                   </p>
                 </div>
               )}
@@ -363,25 +370,31 @@ const Assinatura: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* Carência ou cancelamento agendado: o checkout volta a aparecer (o D-17 só o esconde de quem renova sozinho). */}
-        {(emCarencia || cancelamentoAgendado) && (
+        {/* Carência ou renovação recusada: só o aviso, sem checkout — uma nova compra abriria uma segunda assinatura
+            na Cakto, cobrando junto com a atual (R-F4-16). */}
+        {textoDaRenovacao && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-lg border border-l-4 border-l-orange-500 bg-card p-4 text-card-foreground shadow-sm"
+          >
+            <CalendarClock aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-orange-600 dark:text-orange-400" />
+            <p className="text-sm font-medium">{textoDaRenovacao}</p>
+          </div>
+        )}
+
+        {/* Cancelamento agendado: o checkout volta a aparecer; a nova compra estende do fim do período atual. */}
+        {aviso.planos && (
           <section aria-labelledby="titulo-planos" className="space-y-6">
             <div className="space-y-2 text-center">
-              <h2 id="titulo-planos" className="text-2xl font-bold text-foreground">
-                {cancelamentoAgendado ? 'Assine novamente' : 'Regularize sua assinatura'}
-              </h2>
-              <p className="text-muted-foreground">
-                {cancelamentoAgendado
-                  ? 'Escolha um plano para continuar depois dessa data.'
-                  : 'A renovação não chegou. Escolha um plano para não perder o acesso.'}
-              </p>
+              <h2 id="titulo-planos" className="text-2xl font-bold text-foreground">Assine novamente</h2>
+              <p className="text-muted-foreground">Escolha um plano para continuar depois dessa data.</p>
             </div>
             <div className="space-y-4 text-center">{seletores}</div>
             {cartoes}
           </section>
         )}
 
-        {!emCarencia && !cancelamentoAgendado && !podeCriarEmpresa && (
+        {!renovacaoPendente && !cancelamentoAgendado && !podeCriarEmpresa && (
           <Card className="border-2 border-blue-500/20 bg-gradient-to-br from-blue-50/50 via-purple-50/50 to-blue-50/50 dark:from-blue-950/20 dark:via-purple-950/20 dark:to-blue-950/20">
             <CardHeader>
               <div className="flex items-center gap-3">

@@ -72,6 +72,71 @@ export function emCarencia(linha: LinhaAssinatura | null, agora: Date = new Date
   return assinaturaAtiva(linha, null, agora) && agora.getTime() >= new Date(linha.expires_at).getTime();
 }
 
+/** Até quantos dias antes do vencimento aparece "Sua assinatura renova em N dias" (D-17). */
+export const DIAS_DO_AVISO_DE_RENOVACAO = 3;
+
+export type TipoDeAviso =
+  | 'nenhum'
+  | 'renova_em'
+  | 'aguardando_renovacao'
+  | 'renovacao_recusada'
+  | 'cancelamento_agendado'
+  | 'sem_acesso';
+
+/** Aviso de assinatura do banner e de /assinatura. */
+export interface AvisoDaAssinatura {
+  tipo: TipoDeAviso;
+  /** Mostrar os planos com checkout (nova compra). */
+  planos: boolean;
+  /** Fim do acesso (com a carência, se houver), nos avisos que o citam. */
+  acessoAte: Date | null;
+  /** Dias até o vencimento, no aviso de renovação próxima. */
+  dias: number | null;
+}
+
+/**
+ * Qual aviso mostrar e se os planos aparecem (R-F4-16). Só o cancelamento agendado e quem está sem acesso veem os
+ * planos: em carência com `active`, o vencimento é calculado pela function e a cobrança da Cakto pode só estar
+ * atrasada, e uma nova compra abriria uma segunda assinatura cobrando junto. Renovação recusada (`past_due`), antes ou
+ * durante a carência, pede a atualização da forma de pagamento na Cakto (D-22).
+ */
+export function avisoDaAssinatura(
+  linha: LinhaAssinatura | null,
+  assinante?: LinhaAssinante | null,
+  agora: Date = new Date(),
+): AvisoDaAssinatura {
+  const aviso = (tipo: TipoDeAviso, extra: Partial<AvisoDaAssinatura> = {}): AvisoDaAssinatura => ({
+    tipo, planos: tipo === 'cancelamento_agendado' || tipo === 'sem_acesso', acessoAte: null, dias: null, ...extra,
+  });
+  if (ehDesenvolvedor(linha, assinante)) return aviso('nenhum');
+  if (!linha || !assinaturaAtiva(linha, assinante, agora)) return aviso('sem_acesso');
+  if (linha.cancelled_at && linha.expires_at) return aviso('cancelamento_agendado', { acessoAte: acessoAte(linha) });
+  if (linha.status === 'past_due') return aviso('renovacao_recusada', { acessoAte: acessoAte(linha) });
+  if (emCarencia(linha, agora)) return aviso('aguardando_renovacao', { acessoAte: acessoAte(linha) });
+  if (linha.expires_at) {
+    const dias = Math.ceil((new Date(linha.expires_at).getTime() - agora.getTime()) / 86_400_000);
+    if (dias >= 0 && dias <= DIAS_DO_AVISO_DE_RENOVACAO) return aviso('renova_em', { dias });
+  }
+  return aviso('nenhum');
+}
+
+/** Texto do aviso para quem tem acesso; `data` é o fim do acesso já formatado. `null` = sem aviso. */
+export function textoDoAviso(aviso: AvisoDaAssinatura, data: string): string | null {
+  switch (aviso.tipo) {
+    case 'cancelamento_agendado':
+      return `Assinatura cancelada. Seu acesso continua até ${data}.`;
+    case 'renovacao_recusada':
+      return `Não recebemos a renovação. Seu acesso continua até ${data}. `
+        + 'Atualize a forma de pagamento na Cakto, pelo link do e-mail da compra.';
+    case 'aguardando_renovacao':
+      return `Aguardando a confirmação da renovação. Seu acesso continua até ${data}.`;
+    case 'renova_em':
+      return `Sua assinatura renova em ${aviso.dias} ${aviso.dias === 1 ? 'dia' : 'dias'}.`;
+    default:
+      return null;
+  }
+}
+
 /**
  * Compra recusada (ex.: troca de plano com cartão recusado) não altera a assinatura de quem ainda tem acesso,
  * inclusive em carência. A renovação recusada segue o próprio caminho (`past_due`).

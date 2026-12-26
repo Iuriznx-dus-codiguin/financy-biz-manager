@@ -104,7 +104,8 @@ const PARAMETROS_FISCAIS = [
  * CAPTURAS_REGIME=mei|simples|presumido|nenhum troca o regime do perfil fiscal (padrão: simples, Anexo III) e, quando
  * informado, acrescenta o que aciona os avisos da tela de Impostos.
  * CAPTURAS_PLANO=<plan_id> troca o plano da assinatura (padrão: empresa_pro_monthly, que tem IA avançada).
- * CAPTURAS_ASSINATURA=carencia|cancelada|renovando muda o vencimento da assinatura (padrão: vence em 25 dias).
+ * CAPTURAS_ASSINATURA=carencia|cancelada|renovando|recusada|recusada-carencia muda o vencimento (padrão: vence em 25
+ * dias) e, nas duas últimas, o status para past_due (renovação recusada).
  */
 export function criarFixtures(hoje, perfil = 'business') {
   const empresarial = perfil !== 'personal';
@@ -113,11 +114,14 @@ export function criarFixtures(hoje, perfil = 'business') {
   const plano = process.env.CAPTURAS_PLANO || 'empresa_pro_monthly';
   const nomeDoPlano = { pessoal: 'Pessoal', pessoal_plus: 'Pessoal Plus', empresa: 'Empresa', empresa_pro: 'Empresa Pro' }[plano.replace(/_[a-z]+$/, '')] ?? plano;
   const agora = '2026-01-02T12:00:00Z';
-  // Vencida ontem (carência), cancelada com 12 dias pagos pela frente ou a 2 dias de renovar.
+  // Vencida ontem (carência), cancelada com 12 dias pagos pela frente, a 2 dias de renovar, renovação recusada a 5
+  // dias do vencimento ou recusada e vencida ontem (carência).
   const situacao = {
     carencia: { expires_at: dia(hoje, -1) },
     cancelada: { expires_at: dia(hoje, 12), cancelled_at: agora },
     renovando: { expires_at: dia(hoje, 2) },
+    recusada: { status: 'past_due', expires_at: dia(hoje, 5) },
+    'recusada-carencia': { status: 'past_due', expires_at: dia(hoje, -1) },
   }[process.env.CAPTURAS_ASSINATURA];
   const inicio = dia(hoje, -120);
   const mesAnterior = primeiroDoMes(hoje, -1);
