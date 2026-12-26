@@ -172,6 +172,7 @@ Deploy único no fim da fase 4: **pendente**. Nada desta reestruturação está 
 | D-19 | Checagem antecipada de telefone duplicado no onboarding (A-48). | Manter só a constraint (a RPC já devolve a mensagem); uma RPC de disponibilidade permitiria enumerar telefones. | **Recusado:** ficou só a constraint, sem RPC de disponibilidade. |
 | D-20 | Periodicidades já suportadas pelo banco (quinzenal, bimestral, trimestral, semestral) não aparecem nos formulários. | Expor no formulário de impostos e lançamentos (baixo risco; o banco e as regras já tratam). | **Implementado** (fase 1). |
 | D-21 | Pró-labore pela Folha e pela Retirada do sócio não têm ligação: quem usa as duas lança a despesa duas vezes. A retirada de pró-labore deve quitar a conta da folha do mês, ou dar baixa na conta da folha deve criar a entrada no perfil pessoal? | A retirada de pró-labore quita a pendência da folha do mesmo mês quando existir (risco baixo, sem perda de dado). Hoje: aviso na tela da retirada. | **Pendente.** |
+| D-22 | `past_due` em carência: oferecer nova compra ou só pedir a atualização do cartão na Cakto? | Só pedir a atualização na Cakto enquanto houver acesso: uma nova compra abre uma segunda assinatura, que cobra junto com a atual se a renovação ainda passar. | **Pendente.** Hoje: só atualizar (aviso no banner e em `/assinatura`, sem planos); os planos aparecem quando o acesso acaba. |
 
 ## 8. Deploy (pendente; resumo do spec §14)
 

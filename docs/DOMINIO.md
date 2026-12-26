@@ -98,8 +98,8 @@ em `src/shared/lib/tabelasNovas.ts` e `src/shared/lib/rpcNovas.ts`.
   `active`, `past_due`, `cancelled`, `refunded`, `expired`), `expires_at`, `billing_period` (`monthly`, `quarterly`,
   `yearly`), `features`, `cancelled_at`, `cakto_subscription_id`, `metadata`. Todo usuário novo nasce `pending_payment`.
 - **Acesso** (`acessoAte`): com `status = 'active'` (ou `past_due`), vale até `expires_at` + 3 dias de carência; com `cancelled_at`
-  (cancelamento agendado), só até `expires_at`. Sem `expires_at`, não vence. `subscription_type =
-  'pending'` (nunca pagou) não dá acesso nem carência.
+  (cancelamento agendado), só até `expires_at`. Sem `expires_at`, `active` não vence e `past_due` não dá acesso.
+  `subscription_type = 'pending'` (nunca pagou) não dá acesso nem carência.
 - **`payment_notifications`**: idempotência do pagamento e aviso "pagamento confirmado".
 - `scheduled_webhooks` (avisos de renovação) e `cakto_webhook_logs` (auditoria). `subscribers` só é lida para o tier
   `developer`; `customer_subscriptions`, `usuarios_assinatura` e `free_trial_history` são legadas.
@@ -155,10 +155,14 @@ regras de `_shared` e guarda cache de 6 h. Sem o recurso, o cartão mostra os pl
   escalam para atendimento humano.
 
 ### 4.6 Renovação, falha e cancelamento
+O tipo do evento decide o caminho (`rotaDoEvento`); o `status` do payload só vale quando o tipo é desconhecido (um
+`subscription_canceled` com status `paid` é cancelamento; `subscription_created` não ativa).
 `purchase_approved`/`subscription_renewed` reativam e limpam `cancelled_at`; `subscription_renewal_refused` →
-`past_due` (só a partir de `active`/`past_due`; mantém o acesso até o fim
-da carência; depois, "pagamento em atraso"); `purchase_refused`, `pix_gerado` e `boleto_gerado` →
-`pending_payment` (sem sobrescrever plano ativo).
+`past_due` (só a partir de `active`/`past_due`, senão `pending_payment`; mantém o acesso até o fim da carência; depois,
+"pagamento em atraso"). `purchase_refused` não muda nada para quem ainda tem acesso, inclusive em carência ou com
+cancelamento agendado (R-F4-13, a resposta traz o status mantido em `new_status`); sem acesso, → `pending_payment`.
+`pix_gerado`, `boleto_gerado`, `picpay_gerado` e `openfinance_nubank_gerado` só gravam `pending_payment` quando não há
+assinatura ou ela já está `pending_payment`/`inactive`.
 
 Cancelamento e expiração:
 - **Cancelamento simples (D-11):** com período pago em aberto, a linha continua `active` com `cancelled_at` e o acesso
@@ -166,8 +170,15 @@ Cancelamento e expiração:
 - **Estorno e chargeback:** `refunded` e `expires_at` = agora (corta na hora).
 - **Outra assinatura (D-18):** se o evento traz ids e nenhum é o da assinatura atual, nada muda (resposta
   `ignored`, `code: other_subscription`, aviso no log). Sem ids, vale a assinatura encontrada pelo e-mail.
-- **Carência (D-12):** vencida sem cancelamento (inclusive renovação recusada), o acesso continua por 3 dias com o
-  aviso "Não recebemos a renovação". Em carência ou com cancelamento agendado, `/assinatura` mostra os planos.
+  Cancelamento e recusa gravam o id do evento em `metadata.last_event_transaction_id`: `metadata.transaction_id`
+  continua o do pagamento aprovado, e o estorno posterior desse pedido ainda é reconhecido.
+- **Carência (D-12):** vencida sem cancelamento (inclusive renovação recusada), o acesso continua por 3 dias.
+- **Avisos (`avisoDaAssinatura`, R-F4-16):** em carência com `active`, "Aguardando a confirmação da renovação. Seu
+  acesso continua até …", sem planos (o vencimento é calculado pela function e a cobrança da Cakto pode só estar
+  atrasada; uma nova compra abriria uma segunda assinatura). Com `past_due`, antes ou durante a carência, "Não
+  recebemos a renovação. Seu acesso continua até … Atualize a forma de pagamento na Cakto, pelo link do e-mail da
+  compra.", também sem planos (D-22). Os planos aparecem só no cancelamento agendado e para quem está sem acesso.
+  Os avisos ficam no banner e em `/assinatura`.
 - **Aviso de renovação (D-17):** a até 3 dias do vencimento, "Sua assinatura renova em N dias.", sem botão de pagamento.
 
 ### 4.7 Lembrete e avisos (n8n)
@@ -217,8 +228,9 @@ Catálogo único em `supabase/functions/_shared/planos.ts`.
 - URL: `https://hbyozfmpsgbxofcetdez.supabase.co/functions/v1/cakto-webhook`, `POST`, `verify_jwt = false`.
 - Autenticação: header `x-webhook-signature: sha256=<hmac>` do corpo cru **ou** `secret` no corpo, contra
   `CAKTO_WEBHOOK_SECRET`.
-- Corpo `{ event, data }`; o parser (`_shared/cakto.ts`) aceita vários caminhos. O plano é identificado pelo id da
-  oferta, pelo `plan_id` dos metadados ou pelo nome do produto/oferta; sem identificar, responde 422.
+- Corpo `{ event, data }`; o parser (`_shared/cakto.ts`) aceita vários caminhos. O tipo do evento decide o caminho; o
+  `status` só vale para tipo desconhecido. O plano é identificado pelo id da oferta, pelo `plan_id` dos metadados ou
+  pelo nome do produto/oferta; sem identificar, responde 422.
 - Resposta: 200 processado ou ignorado, 202 perfil ainda não existe, 4xx/5xx erro (a Cakto reenvia).
 
 ### 7.2 Functions → n8n

@@ -72,14 +72,57 @@ Cole o arquivo inteiro `docs/sql/pre-deploy.sql` no SQL Editor e rode. Ele só l
 | `9-tabela-com-rls-forcada` | Não siga. Peça ajuda: as funções do banco dependem de a RLS não ser forçada. |
 | `10-extensao-ausente` | **Database → Extensions**: ligue `pg_cron` (se faltar `cron`) e `pg_net` (se faltar `net`). |
 
+**Duas consultas só informativas** (ficam fora do `pre-deploy.sql`: não corrigem nada e o deploy segue com qualquer
+resultado). Rode uma de cada vez e guarde o que aparecer:
+
+```sql
+select event_type, category, count(*)
+from public.cakto_webhook_logs
+where category = 'approved'
+  and event_type not in ('purchase_approved', 'payment_approved', 'order_paid', 'subscription_renewed')
+group by 1, 2;
+```
+
+- **0 linhas:** nada a fazer.
+- **Alguma linha:** são eventos que o webhook antigo tratou como pagamento aprovado só pelo `status` do payload (ex.:
+  um `subscription_canceled` com status `paid`); o código novo segue o tipo do evento. Liste as pessoas com
+  `select created_at, event_type, email_masked, user_id, transaction_id from public.cakto_webhook_logs where category = 'approved' and event_type not in ('purchase_approved', 'payment_approved', 'order_paid', 'subscription_renewed') order by created_at desc;`
+  e confira na Cakto: num cancelamento (`subscription_canceled`, `refund`, `chargeback`…) que a pessoa de fato
+  cancelou, peça ajuda para gravar o cancelamento; num `subscription_created`, se o pagamento foi aprovado.
+
+```sql
+select event_type, count(*) as eventos, count(distinct transaction_id) as ids_distintos
+from public.cakto_webhook_logs
+where category = 'approved' and created_at > now() - interval '60 days'
+group by 1;
+```
+
+- Mostra quantos pagamentos aprovados chegaram por tipo, e com quantos ids diferentes. `eventos` maior que
+  `ids_distintos` é normal (o reenvio da Cakto repete o id).
+- Se aparecerem **dois tipos** (ex.: `purchase_approved` e `subscription_renewed`) com números parecidos, a Cakto pode
+  mandar dois eventos, com ids diferentes, para a mesma cobrança, e cada um estenderia a assinatura. Para conferir:
+  `select user_id, created_at::date as dia, array_agg(distinct event_type) as tipos, count(distinct transaction_id) as ids from public.cakto_webhook_logs where category = 'approved' and created_at > now() - interval '60 days' and user_id is not null group by 1, 2 having count(distinct transaction_id) > 1;`
+  Alguma linha = a mesma pessoa com mais de um pagamento aprovado no mesmo dia. Não corrija agora: anote e avise. A
+  chave que evita processar o mesmo pagamento duas vezes precisaria usar a assinatura (`subscriptionId`) mais o
+  período, e isso é uma decisão para depois.
+
 ## 2. Secrets das functions
 
 Os secrets ficam em **Edge Functions → Secrets** no painel.
 
-1. **Crie o `N8N_WEBHOOK_SECRET`** (novo):
+1. **Crie o `N8N_WEBHOOK_SECRET`** (novo). Gere o valor numa variável e mostre-o uma vez:
 
 ```bash
-supabase secrets set N8N_WEBHOOK_SECRET="$(openssl rand -hex 32)" --project-ref hbyozfmpsgbxofcetdez
+N8N_WEBHOOK_SECRET="$(openssl rand -hex 32)"
+echo "$N8N_WEBHOOK_SECRET"
+```
+
+   Copie o valor **agora** para um gerenciador de senhas: o Supabase não mostra o secret de novo, e o n8n vai precisar
+   dele para validar o cabeçalho `x-financy-secret` (item "n8n" do passo 10). Só depois, no mesmo terminal, grave e apague a variável:
+
+```bash
+supabase secrets set N8N_WEBHOOK_SECRET="$N8N_WEBHOOK_SECRET" --project-ref hbyozfmpsgbxofcetdez
+unset N8N_WEBHOOK_SECRET
 ```
 
 2. **Confira que o `CRON_SECRET_TOKEN` é igual ao segredo do Vault.** No SQL Editor:
@@ -232,7 +275,9 @@ plano novo. Se ainda não tiver os links, pule para o passo 7 e faça este depoi
 | `empresa_pro_trimestral` | Empresa Pro | trimestral | R$ 299,90 |
 | `empresa_pro_anual` | Empresa Pro | anual | R$ 999,90 |
 
-2. Os links entram no campo `checkoutUrl`, em `supabase/functions/_shared/planos.ts`. Cada link no formato
+2. **Se o merge do passo 7 já foi feito**, comece trazendo a `main` atualizada, para o commit dos links ir para ela:
+   `git checkout main && git pull`.
+   Os links entram no campo `checkoutUrl`, em `supabase/functions/_shared/planos.ts`. Cada link no formato
    `https://pay.cakto.com.br/<código>`, **sem** `?...` e sem barra no final. Logo acima da linha
    `const NOVOS: Plano[] = DEFINICOES.flatMap(...)`, acrescente, com os seus links entre as aspas:
 
@@ -288,8 +333,10 @@ supabase functions deploy cakto-webhook --project-ref hbyozfmpsgbxofcetdez
 - [ ] Evento de teste da Cakto (compra): assinatura ativa com o vencimento certo; reenviar o mesmo evento não estende;
   o pagamento **não** vira receita na conta do cliente.
 - [ ] Cancelamento de teste da Cakto: o acesso continua até o vencimento. Nos logs do `cakto-webhook` **não** deve
-  aparecer `cakto.cancelamento_de_outra_assinatura` (se aparecer, os ids não conferem: peça ajuda). Estorno corta na
-  hora.
+  aparecer `cakto.cancelamento_de_outra_assinatura` (se aparecer, os ids não conferem: peça ajuda). No SQL Editor,
+  com o id do usuário de teste (`select id from public.profiles where email = '<e-mail de teste>';`):
+  `select status, cancelled_at, expires_at from public.user_subscriptions where user_id = '<id>';` deve mostrar
+  `status` = `active`, `cancelled_at` preenchido e o mesmo `expires_at` de antes. Estorno corta na hora.
 - [ ] Cron de recorrências: crie uma despesa mensal recorrente com data do mês passado. No dia seguinte (o job roda
   00:01 de Brasília) a nova ocorrência existe e a consulta abaixo mostra `succeeded`:
   `select j.jobname, d.status, d.start_time from cron.job_run_details d join cron.job j using (jobid) order by d.start_time desc limit 10;`
@@ -362,6 +409,13 @@ Só reverta o necessário. Em geral basta voltar o front e as functions; **o ban
 - Cancelamento mantém o acesso até o vencimento (`status` continua `active`, com `cancelled_at`); estorno e
   chargeback cortam na hora; evento de outra assinatura é ignorado.
 - Renovação recusada sobre assinatura já cancelada, estornada ou expirada fica `pending_payment`.
+- Em carência (`active`) o aviso é neutro ("Aguardando a confirmação da renovação") e não oferece planos; com a
+  renovação recusada (`past_due`), antes ou durante a carência, pede a atualização da forma de pagamento na Cakto.
+  Os planos aparecem só no cancelamento agendado e para quem está sem acesso (decisão pendente D-22).
+- O tipo do evento da Cakto decide o caminho; o `status` do payload só vale quando o tipo é desconhecido (antes, um
+  cancelamento com status `paid` virava pagamento aprovado).
+- Cancelamento e recusa gravam o id do evento em `metadata.last_event_transaction_id`; `metadata.transaction_id`
+  continua o do pagamento aprovado.
 - O lembrete diário vai só para assinantes com acesso e telefone.
 
 **Banco**
