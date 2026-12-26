@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { categoryFor, efeitoDoCancelamento, eventoDeOutraAssinatura, identifyPlan, isRefundEvent, normalizePayload, redactPayload, tierFromPlan, valorPago } from './cakto';
+import {
+  categoryFor, efeitoDoCancelamento, eventoDeOutraAssinatura, identifyPlan, idsDaAssinatura, idsDoEvento, isRefundEvent,
+  metadadosDoEvento, normalizePayload, redactPayload, rotaDoEvento, tierFromPlan, valorPago,
+} from './cakto';
 
 const evento = (dados: Record<string, unknown>, event = 'purchase_approved') => normalizePayload({ event, data: dados });
 
@@ -179,5 +182,70 @@ describe('cakto: evento de outra assinatura (D-18)', () => {
     expect(eventoDeOutraAssinatura(['sub-1'], [])).toBe(false);
     expect(eventoDeOutraAssinatura(['sub-2', 'tx-9'], ['sub-1', 'tx-9'])).toBe(false);
     expect(eventoDeOutraAssinatura(['sub-2', 'tx-9'], ['sub-1', 'tx-1'])).toBe(true);
+  });
+});
+
+describe('cakto: rota do evento (o tipo conhecido vence o status)', () => {
+  it('cancelamento com status paid ou active é parada, não aprovação', () => {
+    for (const status of ['paid', 'active', 'approved']) {
+      expect(rotaDoEvento(evento({ status }, 'subscription_canceled'))).toBe('cancellation');
+      expect(rotaDoEvento(evento({ status }, 'refund'))).toBe('cancellation');
+    }
+    // status no topo do payload e na assinatura: vale o tipo
+    expect(rotaDoEvento(evento({ status: 'paid', subscription: { id: 'sub-1', status: 'canceled' } }, 'subscription_cancelled')))
+      .toBe('cancellation');
+  });
+  it('subscription_created com status active fica no funil, sem ativar', () => {
+    expect(rotaDoEvento(evento({ status: 'active' }, 'subscription_created'))).toBe('funnel');
+  });
+  it('recusa e cobrança pendente seguem o tipo, qualquer que seja o status', () => {
+    expect(rotaDoEvento(evento({ status: 'paid' }, 'purchase_refused'))).toBe('failed');
+    expect(rotaDoEvento(evento({ status: 'canceled' }, 'subscription_renewal_refused'))).toBe('failed');
+    expect(rotaDoEvento(evento({ status: 'paid' }, 'pix_gerado'))).toBe('pending');
+    expect(rotaDoEvento(evento({ status: 'paid' }, 'initiate_checkout'))).toBe('funnel');
+  });
+  it('tipo desconhecido (ou ausente) cai no status', () => {
+    expect(rotaDoEvento(evento({ status: 'paid' }, 'evento_novo'))).toBe('approved');
+    expect(rotaDoEvento(normalizePayload({ data: { status: 'paid' } }))).toBe('approved');
+    expect(rotaDoEvento(evento({ status: 'refunded' }, 'evento_novo'))).toBe('cancellation');
+    expect(rotaDoEvento(evento({ status: 'waiting' }, 'evento_novo'))).toBe('unknown');
+  });
+  it('os eventos do contrato continuam no mesmo caminho', () => {
+    expect(rotaDoEvento(evento({}, 'purchase_approved'))).toBe('approved');
+    expect(rotaDoEvento(evento({ status: 'canceled' }, 'subscription_renewed'))).toBe('approved');
+    expect(rotaDoEvento(evento({}, 'chargeback'))).toBe('cancellation');
+    expect(rotaDoEvento(evento({}, 'subscription_expired'))).toBe('cancellation');
+  });
+  it('a categoria do log é a rota', () => {
+    const cancelamentoPago = evento({ status: 'paid' }, 'subscription_canceled');
+    expect(categoryFor(cancelamentoPago)).toBe(rotaDoEvento(cancelamentoPago));
+    expect(categoryFor(evento({ status: 'active' }, 'subscription_created'))).toBe('funnel');
+  });
+});
+
+describe('cakto: metadados de cancelamento e recusa (D-18, M14-7)', () => {
+  // Assinatura gravada pelo pagamento aprovado: pedido tx-1 da assinatura sub-1.
+  const gravada = { cakto_subscription_id: 'sub-1', metadata: { transaction_id: 'tx-1', subscription_id: 'sub-1', offer_id: 'of' } };
+
+  it('o id do evento vai em last_event_transaction_id; transaction_id continua o do pagamento aprovado', () => {
+    const cancelamento = evento({ id: 'tx-cancel', status: 'canceled', subscription: { id: 'sub-1' } }, 'subscription_canceled');
+    expect(metadadosDoEvento(gravada.metadata, cancelamento, { processed_at: 'agora' })).toEqual({
+      transaction_id: 'tx-1', subscription_id: 'sub-1', offer_id: 'of',
+      last_event: 'subscription_canceled', last_event_transaction_id: 'tx-cancel', processed_at: 'agora',
+    });
+    expect(metadadosDoEvento(null, cancelamento)).toEqual({ last_event: 'subscription_canceled', last_event_transaction_id: 'tx-cancel' });
+  });
+  it('estorno do pedido aprovado sem subscription.id, depois de um cancelamento, ainda é da mesma assinatura', () => {
+    const cancelamento = evento({ id: 'tx-cancel', subscription: { id: 'sub-1' } }, 'subscription_canceled');
+    const depois = { ...gravada, metadata: metadadosDoEvento(gravada.metadata, cancelamento) };
+    const estorno = evento({ id: 'tx-1' }, 'refund');
+    expect(idsDoEvento(estorno)).toEqual(['tx-1']);
+    expect(idsDaAssinatura(depois)).toEqual(['sub-1', 'tx-1', 'sub-1']);
+    expect(eventoDeOutraAssinatura(idsDoEvento(estorno), idsDaAssinatura(depois))).toBe(false);
+  });
+  it('evento de outra assinatura continua reconhecido', () => {
+    const antigo = evento({ id: 'tx-0', subscription: { id: 'sub-0' } }, 'subscription_canceled');
+    expect(eventoDeOutraAssinatura(idsDoEvento(antigo), idsDaAssinatura(gravada))).toBe(true);
+    expect(idsDaAssinatura({ cakto_subscription_id: null, metadata: null })).toEqual([]);
   });
 });

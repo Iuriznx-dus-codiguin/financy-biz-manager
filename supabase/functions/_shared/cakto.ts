@@ -95,12 +95,22 @@ export const CATEGORY_LABELS = {
 
 export type Category = keyof typeof CATEGORY_LABELS;
 
-export function isApprovedEvent(event: NormalizedCaktoPayload): boolean {
-  return APPROVED_EVENTS.has(event.eventType) || APPROVED_STATUSES.has(event.status);
-}
-
-export function isCancellationEvent(event: NormalizedCaktoPayload): boolean {
-  return CANCELLATION_EVENTS.has(event.eventType) || CANCELLATION_STATUSES.has(event.status);
+/**
+ * Caminho do evento no webhook (e categoria do log). Um tipo de evento conhecido decide sozinho: o `status` do
+ * payload só vale quando o tipo é desconhecido ou ausente. Antes o status vinha primeiro, e um
+ * `subscription_canceled` com status `paid`/`active` (o do pedido, não o da assinatura) virava aprovação — o
+ * cancelamento se perdia ou o pagamento era estendido; `subscription_created` com status `active` ativava sem pagamento.
+ */
+export function rotaDoEvento(event: NormalizedCaktoPayload): Category {
+  const tipo = event.eventType;
+  if (APPROVED_EVENTS.has(tipo)) return 'approved';
+  if (CANCELLATION_EVENTS.has(tipo)) return 'cancellation';
+  if (PENDING_PAYMENT_EVENTS.has(tipo)) return 'pending';
+  if (FAILED_PAYMENT_EVENTS.has(tipo)) return 'failed';
+  if (FUNNEL_EVENTS.has(tipo) || tipo === 'subscription_created') return 'funnel';
+  if (APPROVED_STATUSES.has(event.status)) return 'approved';
+  if (CANCELLATION_STATUSES.has(event.status)) return 'cancellation';
+  return 'unknown';
 }
 
 /** Estorno e chargeback cortam o acesso como `refunded`; os demais como `cancelled`. */
@@ -134,13 +144,34 @@ export function eventoDeOutraAssinatura(idsDoEvento: string[], idsAtuais: string
   return idsDoEvento.length > 0 && idsAtuais.length > 0 && !idsDoEvento.some((id) => idsAtuais.includes(id));
 }
 
+const comoIds = (valores: unknown[]): string[] => valores.filter((v): v is string => typeof v === 'string' && v !== '');
+
+/** Ids do evento comparados em `eventoDeOutraAssinatura` (sem `subscription.id`, o `subscriptionId` é o do pedido). */
+export function idsDoEvento(event: NormalizedCaktoPayload): string[] {
+  return [...new Set(comoIds([event.subscriptionId, event.transactionId]))];
+}
+
+/** Ids da assinatura gravada pelo pagamento aprovado: a assinatura da Cakto e o pedido aprovado. */
+export function idsDaAssinatura(linha: { cakto_subscription_id?: string | null; metadata?: JsonObject | null }): string[] {
+  return comoIds([linha.cakto_subscription_id, linha.metadata?.transaction_id, linha.metadata?.subscription_id]);
+}
+
+/**
+ * Metadados gravados por um evento que não é pagamento aprovado (cancelamento, recusa). O id dele vai em
+ * `last_event_transaction_id`: `transaction_id` continua sendo o do pagamento aprovado, senão um estorno posterior
+ * desse pedido sem `subscription.id` pareceria de outra assinatura e seria ignorado (D-18, M14-7).
+ */
+export function metadadosDoEvento(
+  atual: JsonObject | null | undefined,
+  event: NormalizedCaktoPayload,
+  extra: JsonObject = {},
+): JsonObject {
+  return { ...(atual ?? {}), last_event: event.eventType, last_event_transaction_id: event.transactionId, ...extra };
+}
+
+/** Categoria gravada no log de auditoria: a mesma rota que o webhook segue. */
 export function categoryFor(event: NormalizedCaktoPayload): Category {
-  if (isApprovedEvent(event)) return 'approved';
-  if (isCancellationEvent(event)) return 'cancellation';
-  if (PENDING_PAYMENT_EVENTS.has(event.eventType)) return 'pending';
-  if (FAILED_PAYMENT_EVENTS.has(event.eventType)) return 'failed';
-  if (FUNNEL_EVENTS.has(event.eventType) || event.eventType === 'subscription_created') return 'funnel';
-  return 'unknown';
+  return rotaDoEvento(event);
 }
 
 // ---------------------------------------------------------------------------------------------

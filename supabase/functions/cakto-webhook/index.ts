@@ -5,18 +5,17 @@ import {
   type JsonObject,
   type NormalizedCaktoPayload,
   type PlanConfig,
-  FAILED_PAYMENT_EVENTS,
-  FUNNEL_EVENTS,
-  PENDING_PAYMENT_EVENTS,
   categoryFor,
   efeitoDoCancelamento,
   eventoDeOutraAssinatura,
   identifyPlan,
-  isApprovedEvent,
-  isCancellationEvent,
+  idsDaAssinatura,
+  idsDoEvento,
   maskEmail,
+  metadadosDoEvento,
   normalizePayload,
   redactPayload,
+  rotaDoEvento,
   tierFromPlan,
   valorPago,
 } from '../_shared/cakto.ts';
@@ -367,11 +366,10 @@ async function processSubscriptionStop(supabase: SupabaseClient, event: Normaliz
 
   // Evento de uma assinatura diferente da atual (ex.: cancelamento antigo depois de uma nova compra): não altera
   // nada (D-18). Sem ids no evento, vale a assinatura encontrada pelo e-mail.
-  const comoIds = (valores: unknown[]) => valores.filter((v): v is string => typeof v === 'string' && v !== '');
-  const idsDoEvento = comoIds([event.subscriptionId, event.transactionId]);
-  const idsAtuais = comoIds([atual.cakto_subscription_id, atual.metadata?.transaction_id, atual.metadata?.subscription_id]);
-  if (eventoDeOutraAssinatura(idsDoEvento, idsAtuais)) {
-    log('warn', 'cakto.cancelamento_de_outra_assinatura', { evento: idsDoEvento, atual: idsAtuais });
+  const doEvento = idsDoEvento(event);
+  const idsAtuais = idsDaAssinatura(atual);
+  if (eventoDeOutraAssinatura(doEvento, idsAtuais)) {
+    log('warn', 'cakto.cancelamento_de_outra_assinatura', { evento: doEvento, atual: idsAtuais });
     return jsonResponse({ success: true, ignored: true, code: 'other_subscription', message: 'Evento de outra assinatura' });
   }
 
@@ -384,7 +382,8 @@ async function processSubscriptionStop(supabase: SupabaseClient, event: Normaliz
     .update({
       ...efeito,
       updated_at: now,
-      metadata: { ...(atual.metadata ?? {}), last_event: event.eventType, status: event.status, transaction_id: event.transactionId, processed_at: now },
+      // transaction_id continua o do pagamento aprovado; o id deste evento vai em last_event_transaction_id (D-18).
+      metadata: metadadosDoEvento(atual.metadata, event, { status: event.status, processed_at: now }),
     })
     .eq('user_id', atual.user_id);
   if (error) {
@@ -446,7 +445,8 @@ async function processFailedPayment(supabase: SupabaseClient, event: NormalizedC
   // quem ainda tem acesso, inclusive em carência (ex.: tentativa de trocar de plano com cartão recusado).
   if (recusaMantemAcesso(event.eventType, current)) {
     log('info', 'cakto.compra_recusada_com_assinatura_ativa', { email: event.email });
-    return jsonResponse({ success: true, message: 'Falha de pagamento registrada', new_status: 'active' });
+    // A linha não muda: devolve o status que ela mantém (ex.: past_due em carência), não 'active'.
+    return jsonResponse({ success: true, message: 'Falha de pagamento registrada', new_status: current?.status ?? 'active' });
   }
   const newStatus = statusAposRecusa(event.eventType, current);
   const { error } = await supabase
@@ -454,7 +454,7 @@ async function processFailedPayment(supabase: SupabaseClient, event: NormalizedC
     .update({
       status: newStatus,
       updated_at: now,
-      metadata: { ...(current?.metadata ?? {}), last_event: event.eventType, transaction_id: event.transactionId, failed_at: now },
+      metadata: metadadosDoEvento(current?.metadata, event, { failed_at: now }),
     })
     .eq('user_id', profile.id);
   if (error) log('warn', 'cakto.falha_nao_registrada', { codigo: error.code });
@@ -512,16 +512,18 @@ Deno.serve(async (req) => {
       product: event.productName || event.offerName || null,
     });
 
+    // O tipo conhecido decide o caminho; o status do payload só vale para tipo desconhecido (rotaDoEvento).
+    const rota = rotaDoEvento(event);
     let handlerResponse: Response;
-    if (isApprovedEvent(event)) {
+    if (rota === 'approved') {
       handlerResponse = await processApprovedPayment(supabase, event);
-    } else if (isCancellationEvent(event)) {
+    } else if (rota === 'cancellation') {
       handlerResponse = await processSubscriptionStop(supabase, event);
-    } else if (PENDING_PAYMENT_EVENTS.has(event.eventType)) {
+    } else if (rota === 'pending') {
       handlerResponse = await processPendingPayment(supabase, event);
-    } else if (FAILED_PAYMENT_EVENTS.has(event.eventType)) {
+    } else if (rota === 'failed') {
       handlerResponse = await processFailedPayment(supabase, event);
-    } else if (FUNNEL_EVENTS.has(event.eventType) || event.eventType === 'subscription_created') {
+    } else if (rota === 'funnel') {
       handlerResponse = jsonResponse({ success: true, message: 'Evento de funil registrado', event: event.eventType });
     } else {
       handlerResponse = jsonResponse({ success: true, ignored: true, message: 'Evento recebido mas não processado', event: event.eventType || event.status || 'unknown' });
