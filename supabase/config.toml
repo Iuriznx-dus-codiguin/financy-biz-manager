@@ -52,6 +52,9 @@ verify_jwt = true
 [functions.support-agent]
 verify_jwt = true
 
+[functions.interpretar-lancamento]
+verify_jwt = true
+
 [db]
 port = 54322
 shadow_port = 54320

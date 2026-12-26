@@ -222,7 +222,10 @@ deploy das functions seguem os pré-requisitos do PR.
   principal do comprador. Para o cliente é uma saída; para a Financy a receita pertence ao caixa da empresa.
 - **Correção:** **D-02** (parar de gravar / gravar como despesa do cliente / manter). Idempotência deixa de depender
   dessa receita. Registros existentes só mudam com aprovação (bloco 15 do SQL).
-- **Status:** **Pendente de decisão** (**D-02**) — comportamento mantido; data em Brasília e idempotência independente da receita (`22f1c67`).
+- **Status:** **Corrigido** na fase 4 (**D-02**) — `ae1b6c8`: o `cakto-webhook` não grava mais a receita; a idempotência
+  é a reivindicação em `payment_notifications` (`supabase/functions/_shared/pagamentoCakto.ts`, testada em
+  `pagamentoCakto.test.ts`). As receitas antigas continuam e ainda contam como pagamento processado. Ainda não publicado
+  (deploy pendente).
 ---
 
 ## Médias
@@ -272,3 +275,53 @@ deploy das functions seguem os pré-requisitos do PR.
 | A-50 | Textos contra a oferta: painel pedia plano "Premium", selo mostrava tier legado, exclusão de dados citava "teste gratuito". | `Dashboard.tsx`, `DashboardPersonalization.tsx`, `Configuracoes.tsx` | Corrigido em `aa64af4` (planos lidos do catálogo). |
 | A-51 | Functions legadas sem chamador (`ai-financial-agent`, `ai-tax-agent`) gravavam lançamentos e consumiam IA sem assinatura; a confirmação duplicava lançamentos. | `ai-financial-agent/index.ts` | Protegidas em `dc806c9`; remoção: **D-03**. |
 | A-52 | Banner "vence em N dias" nunca aparece para assinantes ativos (só é montado para bloqueados). Ligá-lo com "Renovar agora" arrisca pagamento em dobro em assinaturas com renovação automática. | `AuthenticatedLayout.tsx`, `SubscriptionBanners.tsx` | Mantido; **D-17**. |
+
+## Pendências menores da fase 4 (adiadas)
+
+Achados menores das revisões da fase 4 que ficaram para depois do deploy. Nenhum bloqueia o uso; os resolvidos na
+própria fase (cartão sem nome no assistente, campo do Assistente no celular, aviso da carência, scroll do tour, contraste
+do aviso do telefone, `new_status`, textos do DOMINIO e do guia) não aparecem aqui.
+
+| ID | Achado | Onde |
+|---|---|---|
+| **Assistente e IA** | | |
+| M2-1 | O retry para banco antigo derruba `conta_id` junto com `origem`. | `ai-agent/ferramentas.ts` |
+| M2-3 | Uma coluna ausente esvazia a lista inteira de receitas ou despesas da consulta. | `_shared/consultasIA.ts` |
+| M2-4 | O chat recarrega as telas também depois de perguntas só de leitura. | `FinancyAIChat.tsx` |
+| M2-5/M2-6 | Testes sem o escopo usuário/perfil nas consultas e sem os caminhos extras de `ferramentas.ts` (retry, retirada, recategorização). | `consultasIA.test.ts`, `ferramentas.ts` |
+| M2-7 | "A pagar/receber" lista as 10 vencidas mais antigas; com mais de 10, as próximas não aparecem. | `_shared/consultasIA.ts` |
+| M2-8 | Lucro empresarial em período curto devolve meses inteiros de competência sem avisar o modelo. | descrição da ferramenta |
+| M2-9 | `este_ano` e `tudo` terminam hoje, enquanto `este_mes` vai ao fim do mês. | `_shared/assistente.ts` |
+| M3-1/M3-3 | Ordem 403 → dados → cache → limite sem teste executado; checagem 402 repetida. | `ai-financial-insights`, `_shared/acesso.ts` |
+| M3-4 | 403 em tempo de execução tira o foco e não é anunciado ao leitor de tela. | `ResumoDoMes.tsx` |
+| M3-5 | Sem chamada de ferramenta, a resposta padrão diz "Comece a registrar" mesmo com dados (anterior à fase). | `ai-financial-insights` |
+| **Textos, ajuda e tour** | | |
+| M4-2/M4-3/M4-4 | `CONTA` copiado à mão de `MENU_CONTA`; testes de planos e de telas proibidas frouxos (nome exato, maiúsculas). | `_shared/produto.ts` e testes |
+| M5-4/M5-5 | Descrição e emoji dos guias fora de `conteudoAjuda.ts`; a resposta do WhatsApp não diz o número. | `Ajuda.tsx`, `conteudoAjuda.ts` |
+| M6-1 | Balão do tour cobre a borda do alvo quando abre por cima (altura estimada 220 × ~250 real). | `TourOverlay.tsx` |
+| M6-3/M6-5/M6-6 | Âncoras do shell numa lista fixa no teste; `hasBasicIA`/`hasMultiDashboard` sem uso; tour de seção pode reabrir com usuário nulo (anterior). | `tour/` |
+| M6-7, M8-1, M8-2 | "Empresa Pro", "IA avançada" e "Exportação para o contador" escritos à mão em vez de lidos do catálogo. | `DrePage.tsx`, `produto.ts`, `Assinatura.tsx` |
+| M8-3 | "Excluir uma apaga a outra" mesmo sem lançamento pessoal. | `RetiradaDialog.tsx` |
+| M8-4 | "Dashboard Principal" rotulado pelo `user_type` do perfil, não pelo tipo do painel (anterior). | `DashboardPersonalization.tsx` |
+| MF-1 | "Atualize a forma de pagamento na Cakto, pelo link do e-mail da compra": conferir se o e-mail tem o link; se não, tirar "link". | `_shared/assinatura.ts`, `produto.ts`, `conteudoAjuda.ts` |
+| **Visual e acessibilidade** | | |
+| M7-1..M7-4 | `.dark .text-primary` vence variantes de estado (latente); teste dependente de coluna; `--ring`/`--sidebar-primary` sem teste; `destructive-texto` sobre muted ≈ 3,9 (sem uso). | `index.css`, `contraste.test.ts` |
+| M7-5 (resto) | Ícones `text-success`/`text-green-500` abaixo de 3:1. | vários |
+| M14-8 | O banner repete a seção da própria página em /assinatura. | `SubscriptionBanners.tsx` |
+| MF-3/MF-4 | 1 px da borda da barra sobre o rodapé do chat no celular; 1 px de rolagem horizontal no desktop (região `sr-only` do sino, anterior). | `AuthenticatedLayout.tsx`, `SinoDeAlertas.tsx` |
+| MF-5 | "Ver Planos Empresariais" não faz nada no ramo ativo de /assinatura (anterior; mostrar a grade exige decisão, mesmo risco do D-22). | `Assinatura.tsx` |
+| **Assinatura e Cakto** | | |
+| M9-3..M9-7 | Campos do log `cakto.notificacao_falhou` e código `payment_claim_failed` mudaram; testes extras da reivindicação. | `cakto-webhook` |
+| M14-1 | Avisos de renovação já agendados no n8n ainda chegam a quem cancelou. | n8n (fora do repositório) |
+| M14-3/M14-13 | Webhook, lembrete, banners e `useAssinatura` sem teste além das funções puras; o laço SQL não cobre `refunded` nem developer. | `cakto-webhook`, `20_paywall.sql` |
+| M14-4/M14-6 | Compra ou renovação sobre `past_due` ainda dentro do período conta a partir de hoje (perde os dias restantes; raro). | `cakto-webhook` (`novaExpiracao`) |
+| M14-7/MF-6 | D-18 pode ignorar o estorno de uma cobrança antiga quando a Cakto não manda `subscription.id` (sobretudo depois de uma renovação). Conferir com o payload real. | `_shared/cakto.ts` |
+| M14-12 | `user_has_feature` e `get_user_subscription_limits` ainda ignoram a carência (se o n8n as chama, discordam por até 3 dias). | `20260927120000` |
+| MF-7 | Um cancelamento depois de um estorno regrava `refunded` como `cancelled`, e uma renovação recusada sobre linha `refunded` vira `pending_payment` (só o rótulo; sem efeito no acesso). | `cakto-webhook`, `statusAposRecusa` |
+| MF-8 | O Resumo do mês aceita qualquer mês `AAAA-MM-01` pela API, enquanto a tela oferece só o atual e o anterior (custo limitado pelo cache e pelo limite diário). | `ai-financial-insights` (`mesDoPedido`) |
+| **Banco e deploy** | | |
+| M10-1/M10-3 | Comentário fora de ordem no gatilho de contato; sem teste de erro no UPDATE que muda contato/perfil. | `20261224120100_contatos.sql` |
+| M10-2 | Conta da folha movida à mão para uma data futura da série faz o gerador pular o salário daquela data. | `20261224120200_folha_e_retirada.sql` |
+| M14-2 | Rodar os testes SQL depois de reaplicar as migrações falha em `70_folha_*` (os testes pressupõem banco novo). | `scripts/db/testes` |
+| M11-1..M11-4 | `CAPTURAS_PERFIL=personal|business` não roda como escrito; `impostos` listado entre os reexports; infra listada como regra pura; DOMINIO diz que o support-agent usa as perguntas por modo. | `CLAUDE.md`, `ARQUITETURA-ALVO.md`, `DOMINIO.md` |
+| M12-2/M12-4/M12-5/M12-6, MF-2 | Rota alternativa sem `migration repair`; inspeção pedida antes do checkout; restauração do backup sem passo a passo; checagem 11 pode assustar na 1ª rodada; consulta 1 do §1.3 com frase exagerada e lista copiada à mão. | `DEPLOY.md`, `PROMPT-LOVABLE.md` |

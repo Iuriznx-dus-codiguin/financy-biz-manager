@@ -32,7 +32,8 @@ export const SectionTourTrigger: React.FC<SectionTourTriggerProps> = ({
             size="icon"
             aria-label={label}
             onClick={() => startTour(tourId)}
-            className={`h-7 w-7 text-muted-foreground hover:text-primary ${className ?? ''}`}
+            // Celular: toque de 44 px; a margem negativa mantém a altura da linha do título. O ícone segue pequeno.
+            className={`-my-2 h-11 w-11 shrink-0 text-muted-foreground hover:text-primary sm:my-0 sm:h-7 sm:w-7 ${className ?? ''}`}
           >
             <HelpCircle className="h-4 w-4" />
           </Button>

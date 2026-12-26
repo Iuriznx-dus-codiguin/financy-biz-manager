@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/integrations/supabase/client';
-import { useAppContext } from '@/features/financeiro/AppContext';
+import { useAposMutacao } from '@/features/contas/useContas';
 import { useDashboard } from '@/features/dashboards/useDashboard';
+import { SectionTourTrigger } from '@/features/onboarding/tour/SectionTourTrigger';
 import { useUserContext } from '@/features/dashboards/useUserContext';
 import { useAuth } from '@/features/auth/useAuth';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -44,7 +45,7 @@ const MAX_DAILY_MESSAGES = 50;
 
 const WELCOME_SUGGESTIONS_PERSONAL = [
   'Quanto gastei este mês?',
-  'Qual meu saldo atual?',
+  'Quanto sobrou este mês?',
   'Registra um gasto de R$50 com alimentação',
   'Me dê dicas para economizar',
 ];
@@ -53,7 +54,7 @@ const WELCOME_SUGGESTIONS_BUSINESS = [
   'Quanto faturei este mês?',
   'Qual meu lucro líquido?',
   'Registra uma venda de R$500',
-  'Quais impostos estão pendentes?',
+  'Quanto tenho a pagar esta semana?',
 ];
 
 export const FinancyAIChat = () => {
@@ -74,7 +75,7 @@ export const FinancyAIChat = () => {
   const { currentDashboard } = useDashboard();
   const { isPersonalContext, nomePreferido } = useUserContext();
   const { user } = useAuth();
-  const { carregarDados } = useAppContext();
+  const aposMutacao = useAposMutacao();
   const isMobile = useIsMobile();
 
   const suggestions = isPersonalContext ? WELCOME_SUGGESTIONS_PERSONAL : WELCOME_SUGGESTIONS_BUSINESS;
@@ -258,10 +259,8 @@ export const FinancyAIChat = () => {
       if (newMessages.length === 1) {
         setSessions(prev => prev.map(s => s.id === sessionId ? { ...s, title: text.substring(0, 60) } : s));
       }
-      if ((data.tool_results as ChatMessage['toolResults'])?.some((r) => r.success)) {
-        await carregarDados();
-        window.dispatchEvent(new CustomEvent('financial-data-changed'));
-      }
+      // O assistente gravou: lançamentos, contas, contatos e os dados do AppContext são lidos de novo.
+      if ((data.tool_results as ChatMessage['toolResults'])?.some((r) => r.success)) await aposMutacao();
     } catch (error) {
       console.error('AI chat error:', error);
       toast({ title: 'Erro', description: textoDoErro(error, 'Não foi possível enviar a mensagem.'), variant: 'destructive' });
@@ -433,6 +432,7 @@ export const FinancyAIChat = () => {
                   : 'Assistente Financy'}
               </p>
             </div>
+            <SectionTourTrigger tourId="agentes-ia" />
           </div>
           <Button
             variant="ghost"
@@ -445,7 +445,8 @@ export const FinancyAIChat = () => {
         </div>
 
         {/* Messages Area */}
-        <ScrollArea className="flex-1" ref={scrollRef}>
+        {/* min-h-0: a lista encolhe e rola por dentro, sem empurrar o campo para baixo da barra inferior. */}
+        <ScrollArea className="min-h-0 flex-1" ref={scrollRef}>
           <div className="max-w-3xl mx-auto px-4 py-6">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-6">
@@ -527,7 +528,7 @@ export const FinancyAIChat = () => {
         </ScrollArea>
 
         {/* Input Area */}
-        <div className="border-t border-border/50 bg-background">
+        <div className="shrink-0 border-t border-border/50 bg-background">
           <div className="max-w-3xl mx-auto px-4 py-3">
             <div className="relative flex items-end gap-2 rounded-2xl border border-border bg-muted/30 px-3 py-2 focus-within:ring-2 focus-within:ring-ring focus-within:border-transparent transition-all">
               <textarea

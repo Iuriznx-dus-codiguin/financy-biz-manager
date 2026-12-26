@@ -1,6 +1,8 @@
 # Financy — Arquitetura-alvo, plano de migração e decisões
 
 > Complementa [`DOMINIO.md`](./DOMINIO.md) (como é) e [`AUDITORIA.md`](./AUDITORIA.md) (o que está errado).
+> **Estado:** a reestruturação de produto (fases 1 a 4, §5) está implementada no código; o **deploy único está
+> pendente**. O desenho aprovado é o spec `superpowers/specs/2026-12-17-reestruturacao-produto-design.md`.
 > "Do zero" vale para a análise e a arquitetura, **não** para dados de clientes, contratos externos (Cakto, n8n, cron)
 > ou regras de negócio que funcionam.
 
@@ -21,25 +23,21 @@
    `America/Sao_Paulo` (front, functions e SQL).
 8. **Dinheiro em centavos inteiros** para somar e comparar; `numeric(10,2)` no banco; formatação única em BRL.
 
-## 2. Estrutura-alvo
+## 2. Estrutura
 
 ```
 src/
   App.tsx, main.tsx        # entrada (o Lovable espera estes caminhos)
   app/                     # providers, guardas (auth, admin), layout autenticado, menus, rotas, 404, carregamento lazy
   features/
-    admin/                 # papel admin e auditoria de webhooks
-    assinatura/            # hook único (useAssinatura), regras/catálogo, tela de planos, banners, pós-pagamento
+    admin/                 # papel admin, parâmetros fiscais e auditoria de webhooks
+    assinatura/            # hook único (useAssinatura), regras, tela de planos, banners, pós-pagamento
     auth/                  # login e sessão
-    categorias/            # catálogo, categorias personalizadas, seletor
-    configuracoes/         # tela, preferências, tema
-    dashboards/            # provider, seleção, criação (limite do plano), personalização, contexto PF/PJ
-    equipe/ fechamento/ impostos/ metas/ relatorios/
-    financeiro/            # AppContext (dados do dashboard atual) e cálculos agregados
-    ia/                    # assistente in-app e insights
-    lancamentos/           # receitas, despesas, recorrência
-    onboarding/            # fluxo, etapas e tour guiado (onboarding/tour)
-    painel/                # painel básico e avançado
+    inicio/ lancamentos/ contas/ orcamento/ metas/ relatorios/
+    fluxo/ dre/ impostos/ cadastros/
+    categorias/ configuracoes/ dashboards/ onboarding/ (tour em onboarding/tour)
+    financeiro/            # AppContext (dados do perfil atual) e modelo de lançamento
+    ia/                    # assistente e Resumo do mês
     suporte/               # chat, botão flutuante, central de ajuda, atendimento humano
   shared/
     lib/                   # datas, dinheiro, recorrência, impostos (reexportam supabase/functions/_shared), erros,
@@ -56,8 +54,8 @@ supabase/functions/
     auth.ts                # usuário pelo JWT; chamador interno (cron/service role)
     acesso.ts              # exige assinatura ativa, posse do dashboard, limite de uso (falha fechada)
     supabase.ts, logger.ts, ia.ts, n8n.ts, consultas.ts (paginação)
-    datas.ts, dinheiro.ts, recorrencia.ts, impostos.ts, planos.ts, assinatura.ts, cakto.ts
-                           # regras puras, testadas no Vitest e importadas também pelo front
+    consultasIA.ts         # leitura do banco para as functions de IA
+    demais *.ts            # regras puras, testadas no Vitest e reexportadas em src/shared/lib (lista no CLAUDE.md)
 ```
 
 `src/components/ui` permanece onde está porque `components.json` (shadcn) e o editor do Lovable geram componentes
@@ -67,7 +65,7 @@ nesse caminho; mover quebraria a edição futura pelo Lovable.
 
 | Item | Decisão |
 |---|---|
-| Assinatura ativa | `public.tem_assinatura_ativa(uuid)` (`SECURITY DEFINER`, `STABLE`): `status = 'active'` e (`expires_at` futuro ou tier `developer`). Mesma regra de `supabase/functions/_shared/assinatura.ts` (`assinaturaAtiva`). |
+| Assinatura ativa | `public.tem_assinatura_ativa(uuid)` (`SECURITY DEFINER`, `STABLE`): tier `developer`, ou `status` `active`/`past_due` antes do fim do acesso (`expires_at` + 3 dias de carência; só `expires_at` se houver `cancelled_at`). Mesma regra de `supabase/functions/_shared/assinatura.ts` (`assinaturaAtiva`, `acessoAte`). |
 | Paywall no banco | Policies **restritivas** de `INSERT`/`UPDATE` em `receitas`, `despesas`, `impostos`, `metas`, `equipe_membros`, `categorias_personalizadas`. Leitura, exportação e exclusão continuam livres para o dono (LGPD). |
 | RPCs | Guarda `p_user_id = auth.uid()` ou chamador privilegiado (`service_role`, conexão direta, cron) nas usadas pelo front; `EXECUTE` só para `service_role` nas demais. Assinaturas mantidas. |
 | Limite de plano | Trigger em `user_dashboards` usando `features.max_dashboards` gravado pelo webhook. |
@@ -81,31 +79,12 @@ nesse caminho; mover quebraria a edição futura pelo Lovable.
 Tabelas legadas (`customer_subscriptions`, `subscribers`, `usuarios_assinatura`, `free_trial_history`) **não são
 apagadas**: deixam de ser lidas pelo front (exceto `subscribers` para o tier `developer`) e ficam para a decisão D-03.
 
-## 4. Modelo financeiro proposto (decisão D-01)
+## 4. Modelo financeiro (D-01, implementado)
 
-Hoje existem cinco definições de lucro (A-14) e impostos/folha somados por fora do caixa (A-16). Proposta:
-
-1. **Uma base só: lançamentos.** Receitas e despesas com `status` `paga`/`pendente` e data.
-2. **Resultado do período (regime de caixa)** = receitas pagas − despesas pagas com data no período.
-   Pendentes aparecem como **A receber** / **A pagar**, nunca misturados ao resultado (cumpre o texto da tela).
-3. **Impostos e taxas são contas a pagar.** O cadastro gera a obrigação (valor fixo ou percentual sobre as receitas
-   pagas da competência). **Marcar como pago cria uma despesa vinculada** (categoria "Impostos/Taxas", data do pagamento).
-   O imposto entra no resultado **uma única vez**, pela despesa.
-4. **Folha é conta a pagar recorrente.** Cada membro gera obrigações conforme a periodicidade; pagar cria a despesa
-   vinculada (categoria "Salários"). Projeções usam as obrigações; o realizado usa as despesas. Pró-labore segue o mesmo
-   caminho, com categoria própria (e, na feature de contas, transferência PJ→PF).
-5. **Saldo de caixa** = saldo de abertura (onboarding, gravado como lançamento de abertura) + Σ receitas pagas −
-   Σ despesas pagas **até hoje**, independente do filtro de período.
-6. **Fluxo de caixa projetado** = saldo de caixa + a receber − a pagar + recorrências futuras + obrigações de impostos e
-   folha, por dia/semana/mês.
-7. **PJ — DRE simplificada**: receita bruta; (−) impostos sobre receita; (−) despesas operacionais; (−) folha;
-   = resultado operacional; margem.
-8. **Métricas removidas ou reescritas:** "pró-labore recomendado = 11% do lucro" sai (11% é a contribuição do INSS);
-   "capital de giro" passa a ser 3 × média mensal das despesas pagas dos últimos 3 meses.
-
-Migração de dados: nada é apagado. Impostos já marcados como pagos não geram despesa retroativa sem aprovação
-(opção: gerar com data do vencimento e marcação "migrado"). Implementação: módulo puro `features/financeiro/modelo.ts`
-consumido pelo Dashboard, Relatórios, Fechamento e pelos insights de IA.
+Regra única do spec §5, em `supabase/functions/_shared/` (`financeiro.ts`, `cartao.ts`, `resumoDeContas.ts`, `dre.ts`,
+`fluxoCaixa.ts`), usada pelas telas e pela IA. As regras estão em [`DOMINIO.md`](./DOMINIO.md) §5. Em resumo: tudo é
+lançamento ou transferência; resultado por caixa (pagos), DRE por competência, fluxo pela data de pagamento; impostos e
+salários entram uma vez, como despesas; nada é somado por fora; nenhum dado antigo foi apagado.
 
 ## 5. Plano de migração
 
@@ -146,6 +125,17 @@ singular, suporte com os planos reais, textos; relatório final com decisões pe
 
 **Estado:** entregue (`aa64af4`, `dc806c9`); relatório final em `docs/RELATORIO-FINAL.md`.
 
+### Reestruturação de produto (spec §14)
+
+| Fase | Entrega | Estado |
+|---|---|---|
+| 1. Fundação | Regra única, contas e cartões, transferências, lançamentos unificados, lançamento rápido, importação e base de Open Finance, planos novos | Implementada |
+| 2. Modo pessoal | Menu, Início, Orçamento, Objetivos com aportes, Relatórios, categorias | Implementada |
+| 3. Modo empresarial | Início, Fluxo de caixa, DRE, Impostos e perfil fiscal, Cadastros, retirada do sócio | Implementada |
+| 4. Fechamento | IA na regra única, suporte, Ajuda, tour, oferta, contraste AA, D-02, documentação | Implementada |
+
+Deploy único no fim da fase 4: **pendente**. Nada desta reestruturação está em produção.
+
 ## 6. Riscos e mitigação
 
 | Risco | Mitigação |
@@ -159,44 +149,49 @@ singular, suporte com os planos reais, textos; relatório final com decisões pe
 
 ## 7. Decisões pendentes
 
-| ID | Decisão | Recomendação |
-|---|---|---|
-| D-01 | Adotar o modelo financeiro da §4 (muda números exibidos: lucro, saldo, impostos, folha). | Aprovar; implementar em uma entrega própria com migração de dados opcional. |
-| D-02 | Receita "Pagamento de assinatura" gravada no dashboard do comprador (A-19): parar, gravar como despesa do cliente ou manter? E os registros existentes? | Parar de gravar; manter os existentes e oferecer ao cliente um botão para excluí-los. |
-| D-03 | Remover functions sem chamador (`ai-financial-agent`, `ai-support-agent`, `ai-tax-agent`, `validate-developer-key`, `get-main-dashboard`), funções SQL sem uso e tabelas legadas de assinatura, após confirmar o n8n. | Remover (comandos no PR); tabelas só com plano de migração aprovado. |
-| D-04 | Paywall do WhatsApp e RLS de `validacao_n8n` (A-17). | Enviar os workflows; n8n consultar `tem_assinatura_ativa` via service role. |
-| D-05 | Converter para `personal` os dashboards padrão de usuários PF criados como `business` (A-26). | Converter só os sem membros de equipe e sem uso de Fechamento, com aviso. |
-| D-06 | Categorias personalizadas por dashboard (escopo e unicidade por dashboard). | Aprovar; migração copia as atuais para cada dashboard do usuário. |
-| D-07 | Retenção e escopo de `security_audit_logs` (hoje copia cada lançamento inteiro). | Registrar só metadados da operação; reter 180 dias. |
-| D-08 | Regenerar lockfiles: sincronizar `package-lock.json`, atualizar `@supabase/supabase-js`, instalar Vitest como devDependency. | Aprovar (mudança só de ferramental). |
-| D-09 | TypeScript `strict` gradual (por pasta). | Aprovar após a Fase 2. |
-| D-10 | Oferta × realidade: "IA ILIMITADA" × 50 mensagens/dia; "24/7" × WhatsApp 8h–18h; features inexistentes nos tiers. | Ajustar o texto da oferta ou o limite (decisão comercial). |
-| D-11 | Cancelamento (`subscription_canceled`): hoje corta o acesso na hora; manter até `expires_at`? Reembolso/chargeback cortam na hora. | Manter acesso até o fim do período pago em cancelamentos simples. |
-| D-12 | Carência na renovação (atraso do webhook da Cakto bloqueia o cliente). | 3 dias de carência com banner. |
-| D-13 | Lembrete diário: enviar só para assinantes ativos com telefone? | Sim. |
-| D-14 | Recorrência gerada como `paga` (hoje) × `pendente` para contas a pagar. | Configurável por recorrência; padrão `pendente` para despesas futuras. |
-| D-15 | Fuso da plataforma fixo em `America/Sao_Paulo`. | Manter; campo de fuso no perfil só se houver demanda. |
-| D-16 | Uma branch por fase (pedido original) × uma branch com commits por fase (limite do ambiente). | Revisar por commits; separo em branches se preferir. |
-| D-17 | Aviso de vencimento próximo para assinantes ativos (A-52): hoje só bloqueados veem banner; "Renovar agora" pode gerar pagamento em dobro na renovação automática. | Mostrar "sua assinatura renova em N dias" sem botão de pagamento; botão só se a Cakto indicar falha de cobrança. |
-| D-18 | Cancelamento com e-mail cancela a assinatura atual mesmo se o evento for de uma assinatura antiga (A-12). Hoje: mantido e divergência registrada no log. | Enviar exemplos reais de `subscription_canceled`; cancelar só quando `cakto_subscription_id` coincidir. |
-| D-19 | Checagem antecipada de telefone duplicado no onboarding (A-48). | Manter só a constraint (a RPC já devolve a mensagem); uma RPC de disponibilidade permitiria enumerar telefones. |
-| D-20 | Periodicidades já suportadas pelo banco (quinzenal, bimestral, trimestral, semestral) não aparecem nos formulários. | Expor no formulário de impostos e lançamentos (baixo risco; o banco e as regras já tratam). |
+| ID | Decisão | Recomendação | Situação |
+|---|---|---|---|
+| D-01 | Adotar o modelo financeiro da §4 (muda números exibidos: lucro, saldo, impostos, folha). | Aprovar; implementar em uma entrega própria com migração de dados opcional. | **Implementado** (fases 1–3): §4. |
+| D-02 | Receita "Pagamento de assinatura" gravada no dashboard do comprador (A-19): parar, gravar como despesa do cliente ou manter? E os registros existentes? | Parar de gravar. O `cakto-webhook` não grava mais a receita; a idempotência é a reivindicação em `payment_notifications`. As receitas antigas ficam como estão (nenhum dado apagado); o botão para o cliente excluí-las não entrou (não há usuários ativos). | **Implementado** (fase 4), sem o botão de exclusão. |
+| D-03 | Remover functions sem chamador (`ai-financial-agent`, `ai-support-agent`, `ai-tax-agent`, `validate-developer-key`, `get-main-dashboard`), funções SQL sem uso e tabelas legadas de assinatura, após confirmar o n8n. | Remover (comandos no PR); tabelas só com plano de migração aprovado. | **Pendente.** Functions sem chamador continuam no ar. |
+| D-04 | Paywall do WhatsApp e RLS de `validacao_n8n` (A-17). | Enviar os workflows; n8n consultar `tem_assinatura_ativa` via service role. | **Pendente.** O n8n não muda nesta entrega. |
+| D-05 | Converter para `personal` os dashboards padrão de usuários PF criados como `business` (A-26). | Converter só os sem membros de equipe e sem uso de Fechamento, com aviso. | **Pendente.** Nenhuma conversão feita. |
+| D-06 | Categorias personalizadas por dashboard (escopo e unicidade por dashboard). | Aprovar; migração copia as atuais para cada dashboard do usuário. | **Implementado** (fase 2): categorias por perfil. A categoria antiga sem perfil foi para o perfil padrão, sem cópia para os demais. |
+| D-07 | Retenção e escopo de `security_audit_logs` (hoje copia cada lançamento inteiro). | Registrar só metadados da operação; reter 180 dias. | **Pendente.** |
+| D-08 | Regenerar lockfiles: sincronizar `package-lock.json`, atualizar `@supabase/supabase-js`, instalar Vitest como devDependency. | Aprovar (mudança só de ferramental). | **Pendente.** |
+| D-09 | TypeScript `strict` gradual (por pasta). | Aprovar após a Fase 2. | **Pendente.** |
+| D-10 | Oferta × realidade: "IA ILIMITADA" × 50 mensagens/dia; "24/7" × WhatsApp 8h–18h; features inexistentes nos tiers. | Ajustar o texto da oferta ou o limite (decisão comercial). | **Implementado** (fases 1 e 4): planos e textos novos, sem "ilimitado". |
+| D-11 | Cancelamento (`subscription_canceled`): hoje corta o acesso na hora; manter até `expires_at`? Reembolso/chargeback cortam na hora. | Manter acesso até o fim do período pago em cancelamentos simples. | **Implementado** (fase 4): o cancelamento simples fica `active` com `cancelled_at` até `expires_at` (`efeitoDoCancelamento`); estorno e chargeback gravam `refunded` e `expires_at` = agora. |
+| D-12 | Carência na renovação (atraso do webhook da Cakto bloqueia o cliente). | 3 dias de carência com banner. | **Implementado** (fase 4): `acessoAte` soma 3 dias ao vencimento de quem não cancelou (inclusive renovação recusada), igual no front, nas functions e no banco, com aviso na tela. |
+| D-13 | Lembrete diário: enviar só para assinantes ativos com telefone? | Sim. | **Implementado** (fase 4): `daily-transaction-reminder` filtra por `destinatariosDoLembrete` (acesso ativo e telefone); payload inalterado. |
+| D-14 | Recorrência gerada como `paga` (hoje) × `pendente` para contas a pagar. | Configurável por recorrência; padrão `pendente` para despesas futuras. | **Implementado** (fase 1): escolha por recorrência, padrão "a pagar" no formulário. |
+| D-15 | Fuso da plataforma fixo em `America/Sao_Paulo`. | Manter; campo de fuso no perfil só se houver demanda. | **Implementado:** mantido o fuso único. |
+| D-16 | Uma branch por fase (pedido original) × uma branch com commits por fase (limite do ambiente). | Revisar por commits; separo em branches se preferir. | **Implementado:** uma branch, um PR organizado por fase. |
+| D-17 | Aviso de vencimento próximo para assinantes ativos (A-52): hoje só bloqueados veem banner; "Renovar agora" pode gerar pagamento em dobro na renovação automática. | Mostrar "sua assinatura renova em N dias" sem botão de pagamento; botão só se a Cakto indicar falha de cobrança. | **Implementado** (fase 4): a até 3 dias do vencimento, "Sua assinatura renova em N dias." sem botão de pagamento. |
+| D-18 | Cancelamento com e-mail cancela a assinatura atual mesmo se o evento for de uma assinatura antiga (A-12). Hoje: mantido e divergência registrada no log. | Enviar exemplos reais de `subscription_canceled`; cancelar só quando `cakto_subscription_id` coincidir. | **Implementado** (fase 4): evento com ids que não batem com os da assinatura atual é ignorado (`other_subscription`) e registrado no log; sem ids, vale o e-mail. |
+| D-19 | Checagem antecipada de telefone duplicado no onboarding (A-48). | Manter só a constraint (a RPC já devolve a mensagem); uma RPC de disponibilidade permitiria enumerar telefones. | **Recusado:** ficou só a constraint, sem RPC de disponibilidade. |
+| D-20 | Periodicidades já suportadas pelo banco (quinzenal, bimestral, trimestral, semestral) não aparecem nos formulários. | Expor no formulário de impostos e lançamentos (baixo risco; o banco e as regras já tratam). | **Implementado** (fase 1). |
+| D-21 | Pró-labore pela Folha e pela Retirada do sócio não têm ligação: quem usa as duas lança a despesa duas vezes. A retirada de pró-labore deve quitar a conta da folha do mês, ou dar baixa na conta da folha deve criar a entrada no perfil pessoal? | A retirada de pró-labore quita a pendência da folha do mesmo mês quando existir (risco baixo, sem perda de dado). Hoje: aviso na tela da retirada. | **Pendente.** |
+| D-22 | `past_due` em carência: oferecer nova compra ou só pedir a atualização do cartão na Cakto? | Só pedir a atualização na Cakto enquanto houver acesso: uma nova compra abre uma segunda assinatura, que cobra junto com a atual se a renovação ainda passar. | **Pendente.** Hoje: só atualizar (aviso no banner e em `/assinatura`, sem planos); os planos aparecem quando o acesso acaba. |
 
-## 8. Pré-requisitos de deploy (resumo; detalhes no PR)
+## 8. Deploy (pendente; resumo do spec §14)
 
-1. Rodar `docs/sql/inspecao-banco.sql` e enviar os resultados (+ workflows do n8n exportados).
-2. Confirmar que o n8n usa a chave `service_role` (ou conexão direta) para RPCs e tabelas.
-3. Aplicar as migrações novas, na ordem, **antes** de publicar o front.
-4. Secrets das functions: `CRON_SECRET_TOKEN` (já existe? confirmar), `N8N_WEBHOOK_SECRET` (novo);
-   opcionais: `N8N_WEBHOOK_BASE_URL`, `ALLOWED_ORIGINS`.
-5. Vault: `select vault.create_secret('<mesmo CRON_SECRET_TOKEN>', 'cron_secret');`.
-6. n8n: validar o header `x-financy-secret` nos três webhooks.
-7. Papel admin para a conta dona: `insert into public.user_roles (user_id, role) select id, 'admin' from auth.users where email = '<seu e-mail>' on conflict do nothing;`.
-8. Rotacionar `DEVELOPER_VALID_KEYS` se contiver alguma chave do histórico do git.
-9. Deploy das functions alteradas (`supabase functions deploy <nome>`): `_shared` mudou, então todas as que o
-   importam — `ai-agent`, `ai-financial-insights`, `support-agent`, `cakto-webhook`, `daily-transaction-reminder`,
-   `process-scheduled-webhooks`, `process-recurring-transactions`, `schedule-user-webhooks`, `novo-usuario-webhook`,
-   `ai-financial-agent`, `ai-support-agent`, `ai-tax-agent`, `get-main-dashboard`, `validate-developer-key`.
-10. Só depois de aprovar o D-03 (e confirmar que o n8n não chama): `supabase functions delete ai-financial-agent`,
-    `supabase functions delete ai-support-agent`, `supabase functions delete ai-tax-agent`,
-    `supabase functions delete validate-developer-key`, `supabase functions delete get-main-dashboard`.
+**Antes de tudo (pré-requisitos):**
+
+- Rodar `docs/sql/inspecao-banco.sql` e enviar os resultados, com os workflows do n8n exportados.
+- Confirmar que o n8n usa a chave `service_role` (ou conexão direta) para RPCs e tabelas, **antes** das migrações: as
+  `20260927*` restringem RPCs a `service_role` e podem quebrar o WhatsApp.
+- Rotacionar `DEVELOPER_VALID_KEYS` se alguma chave coincidir com as do histórico do git (A-09).
+
+**Passos:**
+
+1. Secrets das functions: `N8N_WEBHOOK_SECRET` (novo, aleatório) e `CRON_SECRET_TOKEN`, igual ao valor do Vault
+   (`cron_secret_token` ou `cron_secret`); opcionais `N8N_WEBHOOK_BASE_URL` e `ALLOWED_ORIGINS`.
+2. Aplicar, em ordem, as 5 migrações `20260927*` e as 10 `202612*`, antes de publicar o front.
+3. Papel `admin` para a conta dona em `user_roles`.
+4. Deploy de todas as functions (`_shared` mudou e `interpretar-lancamento` é nova).
+5. Links das 12 ofertas da Cakto no catálogo (`supabase/functions/_shared/planos.ts`).
+6. Merge do PR na `main` (o Lovable publica o front) e checklist no preview.
+7. Só depois de aprovar o D-03 (e confirmar que o n8n não chama): `supabase functions delete ai-financial-agent`,
+   `supabase functions delete ai-support-agent`, `supabase functions delete ai-tax-agent`,
+   `supabase functions delete validate-developer-key`, `supabase functions delete get-main-dashboard`.

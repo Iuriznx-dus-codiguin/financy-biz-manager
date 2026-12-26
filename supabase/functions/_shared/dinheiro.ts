@@ -82,6 +82,19 @@ export function formatarBRL(valor: number | null | undefined): string {
   return formatadorBRL.format(Number.isFinite(valor as number) ? (valor as number) : 0);
 }
 
+const formatadorPercentual = new Intl.NumberFormat('pt-BR', {
+  style: 'percent',
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+/** Fração em percentual com 1 casa (0,213 → "21,3%"), sem "-0,0%"; sem base (null, NaN, Infinity) vira "—". */
+export function formatarPercentual(fracao: number | null): string {
+  if (fracao === null || !Number.isFinite(fracao)) return '—';
+  // Arredonda na casa exibida antes de formatar: -0,0001 vira 0, não "-0,0%".
+  return formatadorPercentual.format(Math.round(fracao * 1000) / 1000 || 0);
+}
+
 /** 1.234,56 (sem símbolo) */
 export function formatarNumeroBR(valor: number | null | undefined, casas = 2): string {
   return (Number.isFinite(valor as number) ? (valor as number) : 0).toLocaleString('pt-BR', {

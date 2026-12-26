@@ -4,7 +4,10 @@
 // Contrato preservado: mesmos eventos aceitos, mesmos caminhos de leitura do payload (mais alguns novos).
 
 import { interpretarValor } from './dinheiro.ts';
-import { type LimitesPlano, type Plano, PLANOS, planoPorChaveCakto, planoPorId, planoPorNomeAproximado } from './planos.ts';
+import {
+  type LimitesPlano, type PeriodoPlano, type Plano, PLANOS, planoPorChaveCakto, planoPorId, planoPorNomeAproximado,
+  planoPorNomeCompleto,
+} from './planos.ts';
 
 // deno-lint-ignore no-explicit-any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload JSON de terceiros, navegado por caminho
@@ -14,7 +17,7 @@ export interface PlanConfig {
   subscription_type: 'personal' | 'business';
   plan_name: string;
   plan_id: string;
-  billing_period: 'monthly' | 'yearly';
+  billing_period: PeriodoPlano;
   duration_days: number;
   /** Preço de referência do catálogo, usado para validar a unidade do valor recebido. */
   price: number;
@@ -92,12 +95,22 @@ export const CATEGORY_LABELS = {
 
 export type Category = keyof typeof CATEGORY_LABELS;
 
-export function isApprovedEvent(event: NormalizedCaktoPayload): boolean {
-  return APPROVED_EVENTS.has(event.eventType) || APPROVED_STATUSES.has(event.status);
-}
-
-export function isCancellationEvent(event: NormalizedCaktoPayload): boolean {
-  return CANCELLATION_EVENTS.has(event.eventType) || CANCELLATION_STATUSES.has(event.status);
+/**
+ * Caminho do evento no webhook (e categoria do log). Um tipo de evento conhecido decide sozinho: o `status` do
+ * payload só vale quando o tipo é desconhecido ou ausente. Antes o status vinha primeiro, e um
+ * `subscription_canceled` com status `paid`/`active` (o do pedido, não o da assinatura) virava aprovação — o
+ * cancelamento se perdia ou o pagamento era estendido; `subscription_created` com status `active` ativava sem pagamento.
+ */
+export function rotaDoEvento(event: NormalizedCaktoPayload): Category {
+  const tipo = event.eventType;
+  if (APPROVED_EVENTS.has(tipo)) return 'approved';
+  if (CANCELLATION_EVENTS.has(tipo)) return 'cancellation';
+  if (PENDING_PAYMENT_EVENTS.has(tipo)) return 'pending';
+  if (FAILED_PAYMENT_EVENTS.has(tipo)) return 'failed';
+  if (FUNNEL_EVENTS.has(tipo) || tipo === 'subscription_created') return 'funnel';
+  if (APPROVED_STATUSES.has(event.status)) return 'approved';
+  if (CANCELLATION_STATUSES.has(event.status)) return 'cancellation';
+  return 'unknown';
 }
 
 /** Estorno e chargeback cortam o acesso como `refunded`; os demais como `cancelled`. */
@@ -105,13 +118,60 @@ export function isRefundEvent(event: NormalizedCaktoPayload): boolean {
   return /refund|chargeback/.test(event.eventType) || /refund|chargeback/.test(event.status);
 }
 
+export interface EfeitoDoCancelamento {
+  status: 'active' | 'cancelled' | 'refunded';
+  cancelled_at: string;
+  expires_at?: string;
+}
+
+/**
+ * O que um evento de cancelamento grava (D-11): estorno e chargeback cortam na hora; o cancelamento simples mantém
+ * `active` (com `cancelled_at`) até o fim do período pago e encerra se não houver período em aberto.
+ */
+export function efeitoDoCancelamento(
+  evento: NormalizedCaktoPayload,
+  expiraEm: string | null,
+  agora: Date,
+): EfeitoDoCancelamento {
+  const cancelled_at = agora.toISOString();
+  if (isRefundEvent(evento)) return { status: 'refunded', cancelled_at, expires_at: cancelled_at };
+  const pago = !!expiraEm && new Date(expiraEm).getTime() > agora.getTime();
+  return { status: pago ? 'active' : 'cancelled', cancelled_at };
+}
+
+/** D-18: o evento é de outra assinatura quando os dois lados têm ids e nenhum coincide. */
+export function eventoDeOutraAssinatura(idsDoEvento: string[], idsAtuais: string[]): boolean {
+  return idsDoEvento.length > 0 && idsAtuais.length > 0 && !idsDoEvento.some((id) => idsAtuais.includes(id));
+}
+
+const comoIds = (valores: unknown[]): string[] => valores.filter((v): v is string => typeof v === 'string' && v !== '');
+
+/** Ids do evento comparados em `eventoDeOutraAssinatura` (sem `subscription.id`, o `subscriptionId` é o do pedido). */
+export function idsDoEvento(event: NormalizedCaktoPayload): string[] {
+  return [...new Set(comoIds([event.subscriptionId, event.transactionId]))];
+}
+
+/** Ids da assinatura gravada pelo pagamento aprovado: a assinatura da Cakto e o pedido aprovado. */
+export function idsDaAssinatura(linha: { cakto_subscription_id?: string | null; metadata?: JsonObject | null }): string[] {
+  return comoIds([linha.cakto_subscription_id, linha.metadata?.transaction_id, linha.metadata?.subscription_id]);
+}
+
+/**
+ * Metadados gravados por um evento que não é pagamento aprovado (cancelamento, recusa). O id dele vai em
+ * `last_event_transaction_id`: `transaction_id` continua sendo o do pagamento aprovado, senão um estorno posterior
+ * desse pedido sem `subscription.id` pareceria de outra assinatura e seria ignorado (D-18, M14-7).
+ */
+export function metadadosDoEvento(
+  atual: JsonObject | null | undefined,
+  event: NormalizedCaktoPayload,
+  extra: JsonObject = {},
+): JsonObject {
+  return { ...(atual ?? {}), last_event: event.eventType, last_event_transaction_id: event.transactionId, ...extra };
+}
+
+/** Categoria gravada no log de auditoria: a mesma rota que o webhook segue. */
 export function categoryFor(event: NormalizedCaktoPayload): Category {
-  if (isApprovedEvent(event)) return 'approved';
-  if (isCancellationEvent(event)) return 'cancellation';
-  if (PENDING_PAYMENT_EVENTS.has(event.eventType)) return 'pending';
-  if (FAILED_PAYMENT_EVENTS.has(event.eventType)) return 'failed';
-  if (FUNNEL_EVENTS.has(event.eventType) || event.eventType === 'subscription_created') return 'funnel';
-  return 'unknown';
+  return rotaDoEvento(event);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -218,6 +278,11 @@ const ALIASES: Record<string, string> = {
   business_plus_annual: 'empresarial_plus_anual',
   business_pro_annual: 'empresarial_pro_anual',
   business_enterprise_annual: 'empresarial_enterprise_anual',
+  // Planos novos: "annual" no lugar de "yearly" (pessoal_plus_annual é alias do plano antigo)
+  pessoal_annual: 'pessoal_anual',
+  pessoal_mais_annual: 'pessoal_mais_anual',
+  empresa_annual: 'empresa_anual',
+  empresa_pro_annual: 'empresa_pro_anual',
 };
 
 function planoPorChave(candidato: string): Plano | null {
@@ -236,12 +301,9 @@ function planoPorOferta(evento: NormalizedCaktoPayload): Plano | null {
 }
 
 /**
- * Identifica o plano pelo nome, comparando PALAVRAS inteiras (não substrings):
- * "Plano Plus Mensal" não é anual e "Produto Plus" não é Pro.
- */
-/**
- * Ordem de identificação: oferta da Cakto (id/URL de checkout) → chave ou plan_id explícito
- * (metadados) → nome do produto/oferta por palavras inteiras.
+ * Ordem de identificação: oferta da Cakto (id/URL de checkout) → chave ou plan_id explícito (metadados) →
+ * nome do produto/oferta: primeiro o nome completo exato (planos antigos como "Plus Pessoal - Mensal" seguem
+ * mapeados), depois as palavras inteiras ("Plano Plus Mensal" não é anual e "Produto Plus" não é Pro).
  */
 export function identifyPlan(event: NormalizedCaktoPayload): PlanConfig | null {
   const porOferta = planoPorOferta(event);
@@ -256,13 +318,13 @@ export function identifyPlan(event: NormalizedCaktoPayload): PlanConfig | null {
   }
 
   for (const nome of [event.offerName, event.productName, ...chaves].filter(Boolean)) {
-    const plano = planoPorNomeAproximado(nome);
+    const plano = planoPorNomeCompleto(nome) ?? planoPorNomeAproximado(nome);
     if (plano) return planConfigFrom(plano);
   }
   return null;
 }
 
-/** Tier gravado na tabela legada `subscribers` (mantido como estava). */
+/** Tier gravado na tabela legada `subscribers`: planos novos por família; antigos como estavam. */
 export function tierFromPlan(planId: string): string {
   const tierMapping: Record<string, string> = {
     personal_plus_monthly: 'plus',
@@ -276,7 +338,12 @@ export function tierFromPlan(planId: string): string {
     business_enterprise_monthly: 'enterprise',
     business_enterprise_yearly: 'enterprise',
   };
-  return tierMapping[planId] || 'premium';
+  if (tierMapping[planId]) return tierMapping[planId];
+  const familia = planoPorId(planId)?.familia;
+  if (familia === 'pessoal' || familia === 'empresa') return 'plus';
+  if (familia === 'pessoal_plus') return 'premium';
+  if (familia === 'empresa_pro') return 'enterprise';
+  return 'premium';
 }
 
 // ---------------------------------------------------------------------------------------------

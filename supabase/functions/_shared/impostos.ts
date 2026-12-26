@@ -10,6 +10,14 @@ export interface ImpostoValoravel {
   valorTipo?: string | null;
 }
 
+/**
+ * Sem os já convertidos em despesa (migrado_em): quem soma impostos e despesas os contaria duas vezes. Coluna
+ * ausente (migração não aplicada) não descarta nada.
+ */
+export function semConvertidos<T extends object>(impostos: T[]): T[] {
+  return impostos.filter((i) => !(i as { migrado_em?: unknown }).migrado_em);
+}
+
 export function tipoDoValor(imposto: ImpostoValoravel): TipoValorImposto {
   return (imposto.valor_tipo ?? imposto.valorTipo) === 'porcentagem' ? 'porcentagem' : 'fixo';
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseDate, parseNumber } from '@/shared/lib/spreadsheetIO';
+import { parseDate, parseNumber, parseSpreadsheetFile } from '@/shared/lib/spreadsheetIO';
 
 describe('parseNumber (valores de planilha)', () => {
   it('aceita formatos brasileiro e internacional', () => {
@@ -37,5 +37,14 @@ describe('parseDate (datas de planilha)', () => {
   it('vazia ou inválida vira hoje em Brasília, não o dia seguinte em UTC', () => {
     expect(parseDate('')).toBe('2026-03-10');
     expect(parseDate('31/02/2026')).toBe('2026-03-10');
+  });
+});
+
+describe('parseSpreadsheetFile (CSV)', () => {
+  it('lê CSV com vírgula e com ponto e vírgula (extratos brasileiros)', async () => {
+    const virgula = await parseSpreadsheetFile(new File(['Data,Valor\n01/12/2026,"1,5"\n'], 'a.csv'));
+    expect(virgula).toEqual([{ Data: '01/12/2026', Valor: '1,5' }]);
+    const pontoEVirgula = await parseSpreadsheetFile(new File(['Data;Histórico;Valor\n01/12/2026;Padaria;-35,90\n'], 'b.csv'));
+    expect(pontoEVirgula).toEqual([{ Data: '01/12/2026', Histórico: 'Padaria', Valor: '-35,90' }]);
   });
 });

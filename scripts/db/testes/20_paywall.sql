@@ -82,3 +82,71 @@ DO $$ BEGIN
     IF SQLERRM NOT LIKE 'Seu plano permite 0%' THEN RAISE; END IF;
   END;
 END $$;
+
+-- D-11/D-12: carência de 3 dias sem cancelamento (também na renovação recusada, past_due); cancelada vale só até o
+-- vencimento. A mesma regra vale nos limites de perfis. Os mesmos casos de assinatura.test.ts, na assinatura de A.
+RESET ROLE; SET ROLE service_role;
+SELECT set_config('request.jwt.claim.sub', '', false),
+       set_config('request.jwt.claim.role', 'service_role', false);
+DO $$
+DECLARE
+  a constant uuid := 'aaaaaaaa-0000-0000-0000-000000000001';
+  c record;
+BEGIN
+  FOR c IN SELECT * FROM (VALUES
+    ('vencida há 2 dias, sem cancelamento', 'active', interval '-2 days', false, true),
+    ('vencida há 4 dias, sem cancelamento', 'active', interval '-4 days', false, false),
+    ('cancelada com vencimento no futuro', 'active', interval '10 days', true, true),
+    ('cancelada e vencida há 1 hora', 'active', interval '-1 hour', true, false),
+    ('renovação recusada, vencida há 2 dias', 'past_due', interval '-2 days', false, true),
+    ('renovação recusada, vencida há 4 dias', 'past_due', interval '-4 days', false, false),
+    ('renovação recusada antes do vencimento', 'past_due', interval '10 days', false, true),
+    ('renovação recusada sem vencimento', 'past_due', NULL, false, false)
+  ) AS casos(nome, situacao, prazo, cancelada, ativa)
+  LOOP
+    UPDATE public.user_subscriptions
+    SET status = c.situacao, expires_at = now() + c.prazo, cancelled_at = CASE WHEN c.cancelada THEN now() - interval '5 days' END
+    WHERE user_id = a;
+    IF public.tem_assinatura_ativa(a) IS DISTINCT FROM c.ativa THEN
+      RAISE EXCEPTION 'FALHA: tem_assinatura_ativa, %', c.nome;
+    END IF;
+    IF (public.limite_de_dashboards(a) <> 0) IS DISTINCT FROM c.ativa THEN
+      RAISE EXCEPTION 'FALHA: limite_de_dashboards, %', c.nome;
+    END IF;
+    IF (public.limite_de_perfis(a, 'personal') IS DISTINCT FROM 0) IS DISTINCT FROM c.ativa THEN
+      RAISE EXCEPTION 'FALHA: limite_de_perfis, %', c.nome;
+    END IF;
+  END LOOP;
+END $$;
+
+-- R-F4-14: quem nunca pagou (tipo 'pending', expires_at = cadastro) não ganha carência com uma renovação recusada;
+-- a renovação pela RPC limpa o cancelamento.
+DO $$
+DECLARE
+  a constant uuid := 'aaaaaaaa-0000-0000-0000-000000000001';
+  s text;
+BEGIN
+  FOREACH s IN ARRAY ARRAY['past_due', 'active']
+  LOOP
+    UPDATE public.user_subscriptions
+    SET status = s, subscription_type = 'pending', expires_at = now() - interval '1 day', cancelled_at = NULL
+    WHERE user_id = a;
+    IF public.tem_assinatura_ativa(a) THEN
+      RAISE EXCEPTION 'FALHA: tem_assinatura_ativa, linha pending % 1 dia depois do cadastro', s;
+    END IF;
+    IF public.limite_de_dashboards(a) <> 0 THEN
+      RAISE EXCEPTION 'FALHA: limite_de_dashboards, linha pending %', s;
+    END IF;
+    IF public.limite_de_perfis(a, 'personal') IS DISTINCT FROM 0 THEN
+      RAISE EXCEPTION 'FALHA: limite_de_perfis, linha pending %', s;
+    END IF;
+  END LOOP;
+
+  UPDATE public.user_subscriptions
+  SET status = 'active', subscription_type = 'personal', expires_at = now() + interval '5 days', cancelled_at = now()
+  WHERE user_id = a;
+  IF NOT public.renew_subscription(a) THEN RAISE EXCEPTION 'FALHA: renew_subscription não renovou'; END IF;
+  IF (SELECT cancelled_at FROM public.user_subscriptions WHERE user_id = a) IS NOT NULL THEN
+    RAISE EXCEPTION 'FALHA: renew_subscription não limpou cancelled_at';
+  END IF;
+END $$;

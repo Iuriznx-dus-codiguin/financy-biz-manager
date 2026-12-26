@@ -6,9 +6,14 @@ import { variavel } from './supabase.ts';
 export const MODELO_PADRAO = 'google/gemini-2.5-flash';
 const URL_GATEWAY = 'https://ai.gateway.lovable.dev/v1/chat/completions';
 
+/** Parte de uma mensagem multimodal (texto ou imagem em data URL). */
+export type ParteConteudo =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
 export interface MensagemIA {
   role: 'system' | 'user' | 'assistant' | 'tool';
-  content: string | null;
+  content: string | ParteConteudo[] | null;
   tool_calls?: unknown[];
   tool_call_id?: string;
 }

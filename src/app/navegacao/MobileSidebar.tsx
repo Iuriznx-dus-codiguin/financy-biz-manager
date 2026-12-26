@@ -1,51 +1,41 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import {
-  Menu, Sun, Moon, Layout, TrendingUp, TrendingDown, Receipt,
-  PieChart, Settings, HelpCircle, CreditCard, Calculator, Users, Target, Bot, Folder, X, LogOut
-} from 'lucide-react';
+import { Menu, Sun, Moon, X, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { useTheme } from '@/features/configuracoes/useTheme';
 import { useDashboard } from '@/features/dashboards/useDashboard';
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
 import { useAuth } from '@/features/auth/useAuth';
-import { MENU_ITEMS, getRouteForSection, getSectionForRoute, isSectionAllowedWhenBlocked, rotuloDoMenu } from '@/app/rotas';
+import { MENU_CONTA, MENU_ITEMS, getRouteForSection, getSectionForRoute, isSectionAllowedWhenBlocked, itensDoMenu, rotuloDoMenu } from '@/app/rotas';
+import { ICONES_DO_MENU } from './iconesDoMenu';
+import { GRUPOS_DO_MENU } from './gruposDoMenu';
+import { SinoDeAlertas } from './SinoDeAlertas';
 
 import financyLogoLight from '@/assets/financy-logo-light.png';
 import financyLogoDark from '@/assets/financy-logo-new-dark.png';
-
-const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  'painel': Layout, 'receitas': TrendingUp, 'despesas': TrendingDown,
-  'categorias': Folder, 'impostos': Receipt, 'equipe': Users,
-  'metas': Target, 'relatorios': PieChart, 'fechamento': Calculator,
-  'agentes-ia': Bot, 'assinatura': CreditCard, 'configuracoes': Settings,
-  'ajuda': HelpCircle,
-};
-
-// Agrupamento semântico
-const MENU_GROUPS = [
-  { label: 'Principal', ids: ['painel'] },
-  { label: 'Financeiro', ids: ['receitas', 'despesas', 'categorias', 'impostos'] },
-  { label: 'Gestão', ids: ['equipe', 'metas', 'relatorios', 'fechamento'] },
-  { label: 'Ferramentas', ids: ['agentes-ia'] },
-  { label: 'Conta', ids: ['assinatura', 'configuracoes', 'ajuda'] },
-];
 
 interface MobileSidebarProps {
   activeSection: string;
   setActiveSection: (section: string) => void;
   disabled?: boolean;
+  /** Controle de fora (o "Mais" da barra inferior abre o mesmo menu). Sem eles, o menu cuida do próprio estado. */
+  aberto?: boolean;
+  onAbertoChange?: (aberto: boolean) => void;
+  /** Chamado quando o menu termina de fechar; permite devolver o foco a quem o abriu. */
+  onCloseAutoFocus?: (evento: Event) => void;
 }
 
-export const MobileSidebar: React.FC<MobileSidebarProps> = ({ activeSection, setActiveSection, disabled = false }) => {
+export const MobileSidebar: React.FC<MobileSidebarProps> = ({ activeSection, setActiveSection, disabled = false, aberto, onAbertoChange, onCloseAutoFocus }) => {
   const { resolvedTheme, toggleTheme } = useTheme();
   const { currentDashboard } = useDashboard();
   const { nomePlano, ativa } = useAssinatura();
   const { user, signOut } = useAuth();
-  const [open, setOpen] = React.useState(false);
+  const [abertoInterno, setAbertoInterno] = React.useState(false);
+  const open = aberto ?? abertoInterno;
+  const setOpen = onAbertoChange ?? setAbertoInterno;
   const navigate = useNavigate();
   const location = useLocation();
   
@@ -53,15 +43,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({ activeSection, set
   const financyLogo = isDarkTheme ? financyLogoDark : financyLogoLight;
   const currentSection = getSectionForRoute(location.pathname);
 
-  const visibleIds = new Set(
-    MENU_ITEMS
-      .filter(item => {
-        if (!currentDashboard) return true;
-        if (item.businessOnly && currentDashboard.type === 'personal') return false;
-        return true;
-      })
-      .map(item => item.id)
-  );
+  const visibleIds = new Set([...itensDoMenu(currentDashboard?.type).map(item => item.id), ...MENU_CONTA]);
 
   const handleThemeToggle = () => toggleTheme();
 
@@ -82,17 +64,21 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({ activeSection, set
       </div>
       
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon" onClick={handleThemeToggle} className="h-10 w-10" data-tutorial="mobile-theme-toggle">
+        <Button variant="ghost" size="icon" onClick={handleThemeToggle} className="h-11 w-11" data-tutorial="mobile-theme-toggle" aria-label={isDarkTheme ? 'Mudar para o modo claro' : 'Mudar para o modo escuro'}>
           {isDarkTheme ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
         </Button>
+
+        {/* Sem assinatura, os alertas levariam a telas bloqueadas. */}
+        {!disabled && <SinoDeAlertas />}
         
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-10 w-10" data-tutorial="mobile-menu-trigger">
+            <Button variant="ghost" size="icon" className="h-11 w-11" data-tutorial="mobile-menu-trigger" aria-label="Abrir menu">
               <Menu className="h-5 w-5" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="right" className="w-[300px] sm:w-[340px] flex flex-col p-0 gap-0 [&>button]:hidden">
+          <SheetContent side="right" className="w-[300px] sm:w-[340px] flex flex-col p-0 gap-0 [&>button]:hidden" onCloseAutoFocus={onCloseAutoFocus}>
+            <SheetTitle className="sr-only">Menu</SheetTitle>
             {/* Header com perfil */}
             <div className="px-4 pt-5 pb-3 space-y-3">
               <div className="flex items-center justify-between">
@@ -104,7 +90,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({ activeSection, set
                   <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5 shrink-0">
                     {ativa ? nomePlano ?? 'Assinante' : 'Sem plano'}
                   </Badge>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => setOpen(false)}>
+                  <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" onClick={() => setOpen(false)} aria-label="Fechar menu">
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
@@ -125,8 +111,10 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({ activeSection, set
 
             {/* Menu agrupado */}
             <div className="flex-1 overflow-y-auto py-2">
-              {MENU_GROUPS.map((group) => {
-                const groupItems = MENU_ITEMS.filter(item => group.ids.includes(item.id) && visibleIds.has(item.id));
+              {GRUPOS_DO_MENU.map((group) => {
+                const groupItems = group.ids
+                  .filter(id => visibleIds.has(id))
+                  .flatMap(id => MENU_ITEMS.filter(item => item.id === id));
                 if (groupItems.length === 0) return null;
 
                 return (
@@ -135,7 +123,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({ activeSection, set
                       {group.label}
                     </p>
                     {groupItems.map((item) => {
-                      const Icon = ICON_MAP[item.id] || Layout;
+                      const Icon = ICONES_DO_MENU[item.id] || ICONES_DO_MENU.painel;
                       const isActive = currentSection === item.id;
                       const isAllowed = !disabled || isSectionAllowedWhenBlocked(item.id);
                       return (
@@ -143,6 +131,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({ activeSection, set
                           key={item.id}
                           onClick={() => handleMenuClick(item.id)}
                           disabled={!isAllowed}
+                          aria-current={isActive ? 'page' : undefined}
                           className={`
                             w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
                             transition-all duration-150 active:scale-[0.98]

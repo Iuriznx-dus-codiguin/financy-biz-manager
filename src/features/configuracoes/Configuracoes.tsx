@@ -38,7 +38,9 @@ import { useOnboarding } from '@/features/onboarding/useOnboarding';
 import { supabase } from '@/integrations/supabase/client';
 import { Link } from 'react-router-dom';
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
+import { NOMES_DOS_RECURSOS, type Recurso, type TipoDeAviso } from '@/features/assinatura/regras';
 import { useIsAdmin } from '@/features/admin/useIsAdmin';
+import { CategoriasSecao } from '@/features/categorias/Categorias';
 import { ehFuncaoAusente, mensagemDeErro, textoDoErro } from '@/shared/lib/erros';
 import { rpcNova } from '@/shared/lib/rpcNovas';
 import {
@@ -85,8 +87,8 @@ const Configuracoes = () => {
   const { theme, setTheme } = useTheme();
   const { user, signOut } = useAuth();
   const {
-    assinatura, ativa, desenvolvedor, situacao, nomePlano, diasParaExpirar, limiteDashboards,
-    carregando: subscriptionLoading,
+    assinatura, ativa, desenvolvedor, situacao, nomePlano, diasParaExpirar, limiteDashboards, limitesPerfis,
+    carregando: subscriptionLoading, temRecurso, aviso, acessoAte,
   } = useAssinatura();
   const { isAdmin } = useIsAdmin();
   const { formatCurrency } = useCurrency();
@@ -119,7 +121,11 @@ const Configuracoes = () => {
   const [newTelefone, setNewTelefone] = useState('');
   const [userProfile, setUserProfile] = useState<{email?: string; telefone?: string} | null>(null);
 
-  const limiteDeDashboardsTexto = limiteDashboards === -1 ? 'Ilimitado' : String(limiteDashboards);
+  // Plano novo: limites por tipo de perfil; registro antigo: só o total. -1 só ocorre no desenvolvedor.
+  const textoLimite = (n: number) => (n === -1 ? 'sem limite' : String(n));
+  const limiteDeDashboardsTexto = limitesPerfis
+    ? `Perfis pessoais: ${textoLimite(limitesPerfis.pessoais)} · Empresas: ${textoLimite(limitesPerfis.empresas)}`
+    : `Perfis/Empresas: ${textoLimite(limiteDashboards)}`;
 
   // Buscar dados do perfil do usuário
   useEffect(() => {
@@ -159,6 +165,20 @@ const Configuracoes = () => {
     if (desenvolvedor) return { status: 'Desenvolvedor', variant: 'default', endDate: 'N/A' };
 
     const endDate = formatSubscriptionEnd(assinatura?.expires_at ?? null);
+    // Carência, renovação recusada ou cancelamento agendado: a data que importa é a do fim do acesso.
+    const pendencias: Partial<Record<TipoDeAviso, string>> = {
+      cancelamento_agendado: 'cancelada',
+      aguardando_renovacao: 'aguardando a renovação',
+      renovacao_recusada: 'renovação recusada',
+    };
+    const pendencia = pendencias[aviso.tipo];
+    if (pendencia) {
+      return {
+        status: `${nomePlano ?? 'Plano ativo'} (${pendencia})`,
+        variant: 'secondary',
+        endDate: formatSubscriptionEnd(acessoAte?.toISOString() ?? null),
+      };
+    }
     if (ativa) {
       const restante = diasParaExpirar !== null ? ` (${diasParaExpirar} ${diasParaExpirar === 1 ? 'dia restante' : 'dias restantes'})` : '';
       return { status: `${nomePlano ?? 'Plano ativo'}${restante}`, variant: 'default', endDate };
@@ -831,6 +851,8 @@ const Configuracoes = () => {
         </CardContent>
       </Card>
 
+      <CategoriasSecao />
+
       {/* Status da Conta */}
       <Card>
         <CardHeader>
@@ -942,11 +964,18 @@ const Configuracoes = () => {
 
             <div className="space-y-2">
               <span className="font-medium">Limites do Plano:</span>
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <div>Perfis/Empresas: {limiteDeDashboardsTexto}</div>
-                <div>Receitas e despesas: {ativa ? 'Ilimitadas' : 'Exige assinatura'}</div>
-                <div>Metas: {ativa ? 'Ilimitadas' : 'Exige assinatura'}</div>
-              </div>
+              {ativa ? (
+                <ul className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+                  <li className="sm:col-span-2">{limiteDeDashboardsTexto}</li>
+                  {(Object.keys(NOMES_DOS_RECURSOS) as Recurso[]).map((recurso) => (
+                    <li key={recurso}>
+                      {NOMES_DOS_RECURSOS[recurso]}: {temRecurso(recurso) ? 'incluído' : 'não incluído'}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm">Exige assinatura</p>
+              )}
             </div>
           </div>
         </CardContent>
@@ -1004,7 +1033,7 @@ const Configuracoes = () => {
                   <li>Telefone cadastrado (a IA no WhatsApp deixa de reconhecer seu número até você informá-lo de novo)</li>
                 </ul>
                 <div className="bg-success/10 dark:bg-green-950/20 border border-success/30 rounded p-2 mt-2">
-                  <p className="text-xs text-success font-medium">
+                  <p className="text-xs text-green-700 dark:text-green-400 font-medium">
                     ✅ Serão mantidos: seu login, a assinatura, o histórico de pagamentos e os atendimentos de suporte
                   </p>
                 </div>
@@ -1048,7 +1077,7 @@ const Configuracoes = () => {
                     <p className="text-sm text-green-900 dark:text-green-100 font-semibold">
                       ✅ O QUE SERÁ MANTIDO:
                     </p>
-                    <ul className="text-xs text-success space-y-1 mt-2 ml-4 list-disc">
+                    <ul className="text-xs text-green-700 dark:text-green-400 space-y-1 mt-2 ml-4 list-disc">
                       <li>Suas credenciais de login (email/senha)</li>
                       <li>Status da sua assinatura atual e histórico de pagamentos</li>
                       <li>Atendimentos de suporte</li>
@@ -1127,6 +1156,9 @@ const Configuracoes = () => {
               </Button>
               <Button asChild variant="outline" size="sm">
                 <Link to="/admin/suporte">Atendimento humano (suporte)</Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link to="/admin/parametros-fiscais">Parâmetros fiscais</Link>
               </Button>
             </div>
 

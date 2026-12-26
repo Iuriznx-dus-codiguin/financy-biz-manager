@@ -30,7 +30,7 @@ interface RecurringTransaction {
   proxima_data: string;
 }
 
-export const RecurringTransactions: React.FC = () => {
+export const RecurringTransactions: React.FC<{ /** Chamado depois de "Processar agora" (ex.: para refazer listas que não vêm do AppContext). */ aoProcessar?: () => void }> = ({ aoProcessar }) => {
   const { receitas, despesas, carregarDados, loading } = useAppContext();
   const { user } = useAuth();
   const { runNow } = useRecurringTransactions();
@@ -83,6 +83,7 @@ export const RecurringTransactions: React.FC = () => {
     try {
       const result = await runNow(user.id);
       await carregarDados();
+      aoProcessar?.();
       const total = result?.total ?? 0;
       if (total > 0) {
         toast.success(`${total} transação(ões) processada(s)`, {
@@ -221,7 +222,7 @@ export const RecurringTransactions: React.FC = () => {
               <div className="text-right shrink-0">
                 <p
                   className={`text-base sm:text-xl font-bold whitespace-nowrap ${
-                    transaction.tipo === 'receita' ? 'text-success' : 'text-destructive'
+                    transaction.tipo === 'receita' ? 'text-green-700 dark:text-green-400' : 'text-destructive'
                   }`}
                 >
                   {transaction.tipo === 'receita' ? '+' : '-'} R${' '}
