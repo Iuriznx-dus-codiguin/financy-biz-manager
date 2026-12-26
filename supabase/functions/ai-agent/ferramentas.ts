@@ -262,9 +262,8 @@ export async function executarFerramenta(escopo: Escopo, nome: string, args: Arg
     }
   } catch (erro) {
     if (erro instanceof ArgumentoInvalido) return { success: false, error: erro.message };
-    const mensagem = erro instanceof Error ? erro.message : String(erro);
-    // Sem assinatura ativa a RLS recusa a escrita; a mensagem do banco não ajuda o usuário.
-    if (/row-level security/i.test(mensagem)) return { success: false, error: 'Operação não permitida para esta conta.' };
-    return { success: false, error: mensagem };
+    // A function grava com service role (a RLS não se aplica): o acesso é garantido por exigirAssinaturaAtiva no
+    // index.ts, antes de qualquer ferramenta.
+    return { success: false, error: erro instanceof Error ? erro.message : String(erro) };
   }
 }
