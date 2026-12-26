@@ -121,7 +121,7 @@ export const BrazilianPhoneInput: React.FC<BrazilianPhoneInputProps> = ({
     
     if (validationState.isValid) {
       return validationState.variant === 'warning' ? (
-        <Info aria-hidden className="h-4 w-4 text-warning" />
+        <Info aria-hidden className="h-4 w-4 text-amber-700 dark:text-amber-400" />
       ) : (
         <CheckCircle2 aria-hidden className="h-4 w-4 text-success" />
       );
@@ -182,7 +182,8 @@ export const BrazilianPhoneInput: React.FC<BrazilianPhoneInputProps> = ({
           <div className={cn(
             'flex items-start gap-2 text-xs rounded-md p-2',
             validationState.variant === 'error' && 'bg-destructive/10 text-destructive',
-            validationState.variant === 'warning' && 'bg-warning/10 text-warning',
+            // --warning como texto dá ~2:1; o âmbar escuro passa 4,5 sobre o mesmo fundo (contraste.test.ts).
+            validationState.variant === 'warning' && 'bg-warning/10 text-amber-800 dark:text-amber-300',
             validationState.variant === 'success' && 'bg-success/10 text-green-700 dark:text-green-400'
           )}>
             <div aria-hidden className="mt-0.5">

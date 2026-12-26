@@ -50,6 +50,22 @@ describe('contraste do tema', () => {
     expect(depois).toMatch(/^\.dark \.text-destructive\s*\{\s*color:\s*hsl\(var\(--destructive-texto\)\);\s*\}/m);
   });
 
+  it('aviso do campo de telefone: âmbar escuro sobre o fundo bg-warning/10 passa 4,5 (M7-5)', () => {
+    // --warning (laranja a 50%) como texto sobre o próprio tingido dá ~2:1. O aviso usa as cores do Tailwind:
+    // texto amber-800 (claro) / amber-300 (escuro); ícone amber-700 / amber-400 (3:1 basta para ícone).
+    const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+    const fundoClaro = misturar(claro.warning, claro.background, 0.1);
+    const fundoEscuro = misturar(escuro.warning, escuro.background, 0.1);
+    expect(razaoDeContraste(claro.warning, fundoClaro)).toBeLessThan(4.5);
+    expect(razaoDeContraste(hex('#92400e'), fundoClaro)).toBeGreaterThanOrEqual(4.5);
+    expect(razaoDeContraste(hex('#fcd34d'), fundoEscuro)).toBeGreaterThanOrEqual(4.5);
+    expect(razaoDeContraste(hex('#b45309'), claro.background)).toBeGreaterThanOrEqual(3);
+    expect(razaoDeContraste(hex('#fbbf24'), escuro.background)).toBeGreaterThanOrEqual(3);
+    const campo = readFileSync(new URL('../../components/ui/BrazilianPhoneInput.tsx', import.meta.url), 'utf8');
+    expect(campo).not.toMatch(/\btext-warning\b/);
+    expect(campo).toContain('text-amber-800 dark:text-amber-300');
+  });
+
   it('matiz da marca não muda', () => {
     for (const tokens of [claro, escuro]) expect(tokens.primary).toMatch(/^142 /);
   });

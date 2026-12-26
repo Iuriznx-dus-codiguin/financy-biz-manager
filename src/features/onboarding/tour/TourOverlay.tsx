@@ -134,7 +134,11 @@ export const TourOverlay: React.FC = () => {
       // Scroll into view if needed
       if (!rolou && (r.top < 0 || r.bottom > window.innerHeight)) {
         rolou = true;
-        el.scrollIntoView({ behavior: 'smooth', block: r.height > window.innerHeight ? 'start' : 'center' });
+        // Sem rolagem suave para quem pediu menos movimento no sistema.
+        el.scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          block: r.height > window.innerHeight ? 'start' : 'center',
+        });
         // re-medir após scroll
         aposRolar = setTimeout(() => {
           const nr = el.getBoundingClientRect();
