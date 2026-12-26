@@ -104,6 +104,7 @@ where name in ('cron_secret', 'cron_secret_token');
 | `CRON_SECRET_TOKEN` | `process-recurring-transactions`, `daily-transaction-reminder`, `process-scheduled-webhooks`, `schedule-user-webhooks`, `novo-usuario-webhook` | Chamadas com esse segredo recebem 401: lembrete e avisos param. |
 | `N8N_WEBHOOK_SECRET` (novo) | `daily-transaction-reminder`, `process-scheduled-webhooks`, `schedule-user-webhooks`, `novo-usuario-webhook` | Nada é enviado ao n8n (lembrete, avisos, boas-vindas). |
 | `LOVABLE_API_KEY` | `ai-agent`, `ai-financial-insights`, `interpretar-lancamento`, `support-agent` | A IA não responde. Já deve existir (projeto do Lovable). |
+| `OPENAI_API_KEY` | `ai-financial-agent`, `ai-support-agent`, `ai-tax-agent` | Elas respondem erro 500 ("Configuração do servidor inválida"). Nada no app as chama (remoção pendente, D-03): se o secret não existe, não precisa criar. Não apague o que existir: confira antes se o n8n as usa. |
 | `DEVELOPER_VALID_KEYS` | `validate-developer-key` | Nenhuma chave de desenvolvedor é aceita. |
 | `N8N_WEBHOOK_BASE_URL` (opcional) | as mesmas do n8n | Usa o endereço atual do n8n, que está no código. |
 | `ALLOWED_ORIGINS` (opcional) | functions chamadas pelo navegador | Valem os domínios `financy.site`, o preview do Lovable e localhost. |

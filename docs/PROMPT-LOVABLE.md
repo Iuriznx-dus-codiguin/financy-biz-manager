@@ -40,12 +40,26 @@ por (user_id, nome, tipo).
 
 ## Rota alternativa: o agente do Lovable aplica as migrações
 
-Use só se preferir não aplicar pelo SQL Editor (passo 3 de `docs/DEPLOY.md`). Faça antes os passos 1 e 2 (inclusive a
-pré-checagem e o backup) e o merge na `main`, sem publicar o front. Depois cole:
+Use só se preferir não aplicar pelo SQL Editor (passo 3 de `docs/DEPLOY.md`). As migrações são aplicadas **antes do
+merge**: assim o front novo nunca é publicado sobre o banco antigo.
+
+**Não faça o merge na `main` antes de as 15 migrações estarem aplicadas e conferidas.**
+
+1. Faça os passos 1 e 2 do guia (inclusive a pré-checagem e o backup).
+2. Como o código novo ainda não está na `main`, o Lovable não tem os arquivos: **você cola o conteúdo de cada um**.
+   Abra os arquivos de `supabase/migrations` no branch `claude/modest-maxwell-dra02s` (no GitHub, botão "Copy raw
+   file"). Neste caso o chat do Lovable é a única exceção ao "pare de editar no Lovable".
+3. Envie primeiro este texto:
 
 ```text
-Aplique no banco, nesta ordem, uma de cada vez, o conteúdo exato destes arquivos de supabase/migrations, sem editar,
-resumir, juntar ou criar migração nova:
+Vou colar 15 scripts SQL, um por mensagem. Execute cada um no banco exatamente como está: sem editar, resumir,
+dividir ou juntar. Não altere o código e não crie nenhum arquivo no repositório (nem migração nova). Se você só
+conseguir executar criando um arquivo de migração, não execute e me avise. Depois de cada script, diga se deu certo
+e espere o próximo. NO PRIMEIRO ERRO, pare: não tente corrigir e me mostre a mensagem completa.
+```
+
+4. Cole o conteúdo inteiro de um arquivo por mensagem, nesta ordem, e só envie o próximo depois da confirmação:
+
 1. 20260927120000_seguranca_rpcs.sql
 2. 20260927120100_assinatura_ativa_e_paywall.sql
 3. 20260927120200_recorrencias.sql
@@ -61,8 +75,9 @@ resumir, juntar ou criar migração nova:
 13. 20261224120000_perfil_fiscal_e_parametros.sql
 14. 20261224120100_contatos.sql
 15. 20261224120200_folha_e_retirada.sql
-PARE NO PRIMEIRO ERRO: não tente corrigir, não rode as seguintes e me mostre a mensagem completa.
-Ao terminar, me diga quais foram aplicadas.
-```
 
-Depois rode `docs/sql/pos-deploy.sql`, siga os passos 4 a 6 do guia, publique o front e use o primeiro texto acima.
+   Se o Lovable avisar que precisa criar arquivo, ou se um arquivo não couber inteiro numa mensagem, não divida: aplique
+   esse e os seguintes pelo SQL Editor (jeito A do guia).
+5. Registre as 15 no histórico (comando `supabase migration repair` do passo 3 do guia) e rode
+   `docs/sql/pos-deploy.sql`: tudo `ok = true`.
+6. Só então siga os passos 4 a 7 do guia. O merge é no passo 7; depois dele use o primeiro texto desta página.
