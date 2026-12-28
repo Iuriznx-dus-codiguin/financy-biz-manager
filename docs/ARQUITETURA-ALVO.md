@@ -141,7 +141,7 @@ Deploy único no fim da fase 4: **pendente**. Nada desta reestruturação está 
 | Risco | Mitigação |
 |---|---|
 | O n8n chamar RPCs/tabelas com a chave anon e parar ao restringir acesso. | Guardas aceitam `service_role` e conexões diretas; reversão por função documentada na migração; pré-requisito explícito no PR. |
-| Front publicado antes das migrações (o preview do Lovable usa o banco de produção). | Código novo tolera colunas/RPCs ausentes (fallback com aviso) até a migração; ordem de deploy no PR. |
+| Front publicado antes das migrações (o preview do Lovable usa o banco de produção). | Código novo tolera colunas/RPCs ausentes (fallback com aviso) até a migração; o "Publicar" só vem depois das migrações e do teste no preview (`docs/DEPLOY.md`). |
 | Cron sem o segredo no Vault. | Functions falham fechadas (401) — lembrete/avisos param, nada vaza; passo a passo no PR. |
 | Usuários acima do novo limite de dashboards. | Dashboards existentes preservados; só novas criações são barradas. |
 | Edição concorrente pelo Lovable na `main` durante o merge. | Congelar edições no Lovable entre o merge e a sincronização; PR em rascunho até aprovação. |
@@ -183,15 +183,18 @@ Deploy único no fim da fase 4: **pendente**. Nada desta reestruturação está 
   `20260927*` restringem RPCs a `service_role` e podem quebrar o WhatsApp.
 - Rotacionar `DEVELOPER_VALID_KEYS` se alguma chave coincidir com as do histórico do git (A-09).
 
-**Passos:**
+**Passos** (detalhe em `docs/DEPLOY.md`; mensagens prontas em `docs/PROMPT-LOVABLE.md`):
 
-1. Secrets das functions: `N8N_WEBHOOK_SECRET` (novo, aleatório) e `CRON_SECRET_TOKEN`, igual ao valor do Vault
+1. Merge do PR na `main`. O Lovable recebe o código, mas não roda migração nem publica function sozinho, e o site
+   publicado só muda no "Publicar".
+2. No chat do Lovable: pré-checagem (`docs/sql/pre-deploy.sql`), as 5 migrações `20260927*` e as 10 `202612*` em
+   ordem, conferência (`docs/sql/pos-deploy.sql`).
+3. Secrets das functions: `N8N_WEBHOOK_SECRET` (novo, aleatório) e `CRON_SECRET_TOKEN`, igual ao valor do Vault
    (`cron_secret_token` ou `cron_secret`); opcionais `N8N_WEBHOOK_BASE_URL` e `ALLOWED_ORIGINS`.
-2. Aplicar, em ordem, as 5 migrações `20260927*` e as 10 `202612*`, antes de publicar o front.
-3. Papel `admin` para a conta dona em `user_roles`.
-4. Deploy de todas as functions (`_shared` mudou e `interpretar-lancamento` é nova).
-5. Links das 12 ofertas da Cakto no catálogo (`supabase/functions/_shared/planos.ts`).
-6. Merge do PR na `main` (o Lovable publica o front) e checklist no preview.
+4. Deploy de todas as functions (`_shared` mudou e `interpretar-lancamento` é nova) e `types.ts` regenerado.
+5. Papel `admin` para a conta dona em `user_roles` (no SQL Editor).
+6. Teste no preview e "Publicar". Links das 12 ofertas da Cakto no catálogo (`supabase/functions/_shared/planos.ts`)
+   quando existirem.
 7. Só depois de aprovar o D-03 (e confirmar que o n8n não chama): `supabase functions delete ai-financial-agent`,
    `supabase functions delete ai-support-agent`, `supabase functions delete ai-tax-agent`,
    `supabase functions delete validate-developer-key`, `supabase functions delete get-main-dashboard`.
