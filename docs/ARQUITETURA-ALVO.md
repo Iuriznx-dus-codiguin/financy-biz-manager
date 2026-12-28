@@ -183,7 +183,7 @@ Deploy único no fim da fase 4: **pendente**. Nada desta reestruturação está 
   `20260927*` restringem RPCs a `service_role` e podem quebrar o WhatsApp.
 - Rotacionar `DEVELOPER_VALID_KEYS` se alguma chave coincidir com as do histórico do git (A-09).
 
-**Passos** (detalhe em `docs/DEPLOY.md`; mensagens prontas em `docs/PROMPT-LOVABLE.md`):
+**Passos** (detalhe em `docs/DEPLOY.md`; prompt único em `docs/PROMPT-LOVABLE.md`):
 
 1. Merge do PR na `main`. O Lovable recebe o código, mas não roda migração nem publica function sozinho, e o site
    publicado só muda no "Publicar".
