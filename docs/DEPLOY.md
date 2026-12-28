@@ -1,8 +1,8 @@
 # Guia de deploy da reestruturação
 
 O código vai primeiro para a `main` (merge do PR). Depois, **o agente do Lovable** faz o deploy no chat do projeto,
-com as mensagens prontas de `docs/PROMPT-LOVABLE.md`: pré-checagem, as 15 migrações, a conferência, os secrets, as
-edge functions e o teste no preview. Por último você publica.
+com o prompt único de `docs/PROMPT-LOVABLE.md`: pré-checagem, as 15 migrações, a conferência, os secrets, as edge
+functions, o teste no preview e, no fim, um relatório que confere cada item individualmente. Por último você publica.
 
 - Projeto do Lovable: **Financy** (o publicado). A "copia financy" não entra neste deploy. Não a ligue ao mesmo
   projeto Supabase: dois projetos do Lovable no mesmo Supabase sobrescrevem os secrets um do outro (inclusive o
@@ -50,10 +50,12 @@ ausente até as migrações: é esperado.
 
 ## 3. No chat do Lovable
 
-Use as mensagens de `docs/PROMPT-LOVABLE.md`, **uma de cada vez**, na ordem. Só envie a próxima quando a anterior
-terminar sem erro.
+Cole o prompt único de `docs/PROMPT-LOVABLE.md` numa mensagem só. O agente segue as etapas abaixo na ordem, para no
+primeiro erro e termina com uma tabela que confere cada item, um por um (✅ feito e conferido, ❌ falhou, ⏸️ não
+feito, ⚠️ não testado), com a evidência de cada um. Se ele parar no meio, resolva o motivo e peça para continuar a
+partir do item em que parou (o texto está no mesmo arquivo).
 
-### 3.1 Pré-checagem (mensagem 1)
+### 3.1 Pré-checagem (etapa 1 do prompt)
 
 O agente roda `docs/sql/pre-deploy.sql`, que só lê. Se ele não conseguir rodar consultas, cole o arquivo inteiro no
 SQL Editor.
@@ -74,7 +76,7 @@ SQL Editor.
 | `9-tabela-com-rls-forcada` | Não siga. Peça ajuda: as funções do banco dependem de a RLS não ser forçada. |
 | `10-extensao-ausente` | **Database → Extensions**: ligue `pg_cron` (se faltar `cron`) e `pg_net` (se faltar `net`). |
 
-A mensagem 1 também roda **duas consultas só informativas** sobre a Cakto. Elas não corrigem nada e o deploy segue com
+A etapa 1 também roda **duas consultas só informativas** sobre a Cakto. Elas não corrigem nada e o deploy segue com
 qualquer resultado:
 
 - **Eventos tratados como aprovados só pelo `status`.** 0 linhas: nada a fazer. Alguma linha: o webhook antigo tratou
@@ -90,9 +92,9 @@ qualquer resultado:
   `select user_id, created_at::date as dia, array_agg(distinct event_type) as tipos, count(distinct transaction_id) as ids from public.cakto_webhook_logs where category = 'approved' and created_at > now() - interval '60 days' and user_id is not null group by 1, 2 having count(distinct transaction_id) > 1;`
   Alguma linha: a mesma pessoa com mais de um pagamento aprovado no mesmo dia. Não corrija agora: anote e avise.
 
-### 3.2 Migrações (mensagens 2, 3 e 4)
+### 3.2 Migrações (etapa 2 do prompt)
 
-São 15, nesta ordem, em três mensagens (1–5, 6–10, 11–15). Para cada uma, o Lovable mostra o SQL e pede a sua
+São 15, nesta ordem. Para cada uma, o Lovable mostra o SQL e pede a sua
 aprovação; aprove só se o SQL for o do arquivo indicado, sem mudanças.
 
 | # | Arquivo | O que faz |
@@ -122,13 +124,13 @@ aprovação; aprove só se o SQL for o do arquivo indicado, sem mudanças.
   `supabase migration repair --status applied 20260927120000 20260927120100 20260927120200 20260927120300 20260927120400 20261217120000 20261217120100 20261217120200 20261217120300 20261222120000 20261222120100 20261222120200 20261224120000 20261224120100 20261224120200 --linked`
 - Se o Lovable recusar ou mudar o SQL, pare e use o Plano B (passo 8).
 
-### 3.3 Conferência (mensagem 5)
+### 3.3 Conferência (etapa 3 do prompt)
 
 O agente roda `docs/sql/pos-deploy.sql`, que só lê. **Todas as linhas devem ter `ok = true`** (as que falharem
 aparecem primeiro). Ele confere: uma conta principal por perfil, os 15 parâmetros fiscais, tabelas, gatilhos e
 funções novas, os jobs do cron e se algum pagamento ficou preso.
 
-### 3.4 Secrets (mensagem 6)
+### 3.4 Secrets (etapa 4 do prompt)
 
 1. **`N8N_WEBHOOK_SECRET` (novo).** O Lovable abre um formulário seguro. Gere o valor num gerenciador de senhas (64
    caracteres aleatórios) e guarde-o lá: o n8n vai precisar dele para validar o cabeçalho `x-financy-secret` (passo
@@ -154,7 +156,7 @@ funções novas, os jobs do cron e se algum pagamento ficou preso.
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` são criados pelo próprio Supabase: não mexa.
 
-### 3.5 Edge functions e tipos (mensagem 7)
+### 3.5 Edge functions e tipos (etapa 5 do prompt)
 
 O agente publica as 15 edge functions e confere o `verify_jwt` de cada uma contra `supabase/config.toml`. O
 `cakto-webhook` **precisa** ficar com `verify_jwt = false`: com `true`, a Cakto recebe 401 e nenhum pagamento entra.
@@ -184,7 +186,7 @@ select u.id from public.user_roles r join auth.users u on u.id = r.user_id
 where r.role = 'admin' and u.email = '<seu e-mail>';
 ```
 
-### 3.7 Teste no preview (mensagem 8)
+### 3.7 Teste no preview (etapa 6 do prompt)
 
 O agente testa o que consegue e diz o que não testou. Você marca o resto no preview:
 
@@ -235,7 +237,7 @@ Se ainda não tiver os links, publique assim (passo 5) e faça este passo depois
 | `empresa_pro_trimestral` | Empresa Pro | trimestral | R$ 299,90 |
 | `empresa_pro_anual` | Empresa Pro | anual | R$ 999,90 |
 
-2. Envie no chat do Lovable a mensagem 9 de `docs/PROMPT-LOVABLE.md`, com os 12 links no formato
+2. Envie no chat do Lovable o texto "Depois: links da Cakto" de `docs/PROMPT-LOVABLE.md`, com os 12 links no formato
    `https://pay.cakto.com.br/<código>` (sem `?...` e sem barra no final). Ela põe os links em
    `supabase/functions/_shared/planos.ts`, troca o teste que hoje exige os links vazios e publica de novo o
    `cakto-webhook`.
@@ -243,8 +245,8 @@ Se ainda não tiver os links, publique assim (passo 5) e faça este passo depois
 
 ## 5. Publicar
 
-Com os passos 3.1 a 3.7 sem erro, clique em **Publicar** (ou "Atualizar") no Lovable. Só então o site publicado passa
-a usar o código novo.
+Com os passos 3.1 a 3.7 sem erro e o relatório final do agente sem ❌ nem ⏸️ (⚠️ só no que você testou por fora),
+clique em **Publicar** (ou "Atualizar") no Lovable. Só então o site publicado passa a usar o código novo.
 
 No dia seguinte:
 
