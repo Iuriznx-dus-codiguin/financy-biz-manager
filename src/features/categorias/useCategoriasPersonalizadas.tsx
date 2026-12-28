@@ -1,7 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/features/auth/useAuth';
+import { alterarListaNoCache } from '@/features/categorias/cacheDeCategorias';
+import { useDashboard } from '@/features/dashboards/useDashboard';
+import type { GrupoDre } from '@/shared/lib/categorias';
+import { ehColunaAusente, ehTabelaAusente, mensagemDeErro } from '@/shared/lib/erros';
+import { tabelaNova } from '@/shared/lib/tabelasNovas';
 
 type CategoriaPersonalizadaFromDB = {
   id: string;
@@ -14,6 +19,7 @@ type CategoriaPersonalizadaFromDB = {
   created_at: string;
   updated_at: string;
   dashboard_id: string | null;
+  grupo_dre?: string | null;
 };
 
 export interface CategoriaPersonalizada {
@@ -27,67 +33,94 @@ export interface CategoriaPersonalizada {
   created_at: string;
   updated_at: string;
   dashboard_id?: string;
+  /** Grupo da DRE (perfil empresarial); ausente ou nulo vale o padrão do tipo. */
+  grupo_dre?: GrupoDre | null;
 }
 
-export const useCategoriasPersonalizadas = () => {
-  const [categorias, setCategorias] = useState<CategoriaPersonalizada[]>([]);
-  const [loading, setLoading] = useState(true);
+/** Banco ainda sem a coluna `grupo_dre` (migração não aplicada): grava sem o grupo. */
+async function gravarComGrupo<D extends { grupo_dre?: GrupoDre | null }, R extends { error: unknown }>(
+  dados: D, gravar: (dados: D) => PromiseLike<R>,
+): Promise<R> {
+  const resposta = await gravar(dados);
+  if (!resposta.error || !('grupo_dre' in dados) || !ehColunaAusente(resposta.error)) return resposta;
+  const semGrupo = { ...dados };
+  delete semGrupo.grupo_dre;
+  return gravar(semGrupo);
+}
+
+const SEM_CATEGORIAS: CategoriaPersonalizada[] = [];
+
+/**
+ * Categorias do perfil atual, num cache só (React Query): Início, sino e telas que precisam delas compartilham a
+ * mesma leitura. `ativo` falso não lê nada.
+ */
+export const useCategoriasPersonalizadas = (ativo = true) => {
   const { user } = useAuth();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { currentDashboard, loading: carregandoPerfis } = useDashboard();
+  const dashboardId = currentDashboard?.id;
+  const chave = ['categorias-personalizadas', user?.id, dashboardId];
 
-  const fetchCategorias = async () => {
-    if (!user) return;
-
-    try {
-      setLoading(true);
+  const consulta = useQuery({
+    queryKey: chave,
+    enabled: ativo && !!user && !!dashboardId,
+    retry: false,
+    queryFn: async (): Promise<CategoriaPersonalizada[]> => {
       const { data, error } = await supabase
         .from('categorias_personalizadas')
         .select('*')
-        .eq('user_id', user.id)
+        .eq('user_id', user?.id as string)
+        .eq('dashboard_id', dashboardId as string)
         .eq('ativo', true)
         .order('nome');
 
-      if (error) throw error;
-      const categoriasFormatadas = (data || []).map((cat: CategoriaPersonalizadaFromDB): CategoriaPersonalizada => ({
+      if (error) {
+        // Banco ainda sem a tabela ou a coluna do perfil (42703 = coluna inexistente no filtro): lista vazia.
+        if (ehTabelaAusente(error) || ehColunaAusente(error) || error.code === '42703') return [];
+        console.error('Erro ao buscar categorias:', error);
+        toast({
+          title: "Erro",
+          description: "Não foi possível carregar as categorias.",
+          variant: "destructive",
+        });
+        throw new Error(mensagemDeErro(error));
+      }
+      return (data || []).map((cat: CategoriaPersonalizadaFromDB): CategoriaPersonalizada => ({
         ...cat,
         tipo: cat.tipo as 'receita' | 'despesa' | 'ambos',
-        dashboard_id: cat.dashboard_id || undefined
+        dashboard_id: cat.dashboard_id || undefined,
+        grupo_dre: cat.grupo_dre as GrupoDre | null | undefined,
       }));
-      setCategorias(categoriasFormatadas);
-    } catch (error) {
-      console.error('Erro ao buscar categorias:', error);
-      toast({
-        title: "Erro",
-        description: "Não foi possível carregar as categorias.",
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+  });
+  const categorias = consulta.data ?? SEM_CATEGORIAS;
+  // Enquanto os perfis carregam, a lista continua carregando. Terminado sem perfil, não há o que ler:
+  // fica vazia em vez de carregar para sempre.
+  const loading = ativo && (user && dashboardId ? consulta.isLoading : carregandoPerfis);
+  const erro = consulta.error;
+  const alterarLista = (alterar: (lista: CategoriaPersonalizada[]) => CategoriaPersonalizada[]) =>
+    alterarListaNoCache(queryClient, chave, alterar);
 
   const adicionarCategoria = async (categoria: Omit<CategoriaPersonalizada, 'id' | 'user_id' | 'created_at' | 'updated_at'> & { ativo?: boolean }) => {
     if (!user) return;
 
     try {
-      const { data, error } = await supabase
-        .from('categorias_personalizadas')
-        .insert({
-          ...categoria,
-          user_id: user.id,
-          ativo: categoria.ativo ?? true,
-        })
-        .select()
-        .single();
+      const { data, error } = await gravarComGrupo(
+        { ...categoria, user_id: user.id, dashboard_id: dashboardId, ativo: categoria.ativo ?? true },
+        (dados) => supabase.from('categorias_personalizadas').insert(dados).select().single(),
+      );
 
       if (error) throw error;
       
       const novaCategoria: CategoriaPersonalizada = {
         ...data,
         tipo: data.tipo as 'receita' | 'despesa' | 'ambos',
-        dashboard_id: data.dashboard_id || undefined
+        dashboard_id: data.dashboard_id || undefined,
+        grupo_dre: (data as CategoriaPersonalizadaFromDB).grupo_dre as GrupoDre | null | undefined,
       };
-      setCategorias(prev => [...prev, novaCategoria]);
+      // Espera a releitura: o formulário de lançamento só grava categoria que está na lista.
+      await alterarLista(prev => [...prev, novaCategoria]);
       toast({
         title: "Sucesso",
         description: "Categoria criada com sucesso!",
@@ -109,22 +142,20 @@ export const useCategoriasPersonalizadas = () => {
     if (!user) return;
 
     try {
-      const { data, error } = await supabase
-        .from('categorias_personalizadas')
-        .update(updates)
-        .eq('id', id)
-        .eq('user_id', user.id)
-        .select()
-        .single();
+      const { data, error } = await gravarComGrupo(
+        updates,
+        (dados) => supabase.from('categorias_personalizadas').update(dados).eq('id', id).eq('user_id', user.id).select().single(),
+      );
 
       if (error) throw error;
       
       const categoriaAtualizada: CategoriaPersonalizada = {
         ...data,
         tipo: data.tipo as 'receita' | 'despesa' | 'ambos',
-        dashboard_id: data.dashboard_id || undefined
+        dashboard_id: data.dashboard_id || undefined,
+        grupo_dre: (data as CategoriaPersonalizadaFromDB).grupo_dre as GrupoDre | null | undefined,
       };
-      setCategorias(prev => prev.map(cat => cat.id === id ? categoriaAtualizada : cat));
+      void alterarLista(prev => prev.map(cat => cat.id === id ? categoriaAtualizada : cat));
       toast({
         title: "Sucesso",
         description: "Categoria atualizada com sucesso!",
@@ -145,27 +176,44 @@ export const useCategoriasPersonalizadas = () => {
   /**
    * Conta quantas transações (receitas + despesas) ainda referenciam a categoria.
    * Útil para alertar o usuário antes de remover.
+   * A personalizada é gravada como `categoria: 'outros'` + `categoria_personalizada: <nome>`.
+   * Se uma das contagens falhar, lança o erro: falha não é "sem uso".
    */
   const contarUsoCategoria = async (categoriaNome: string): Promise<number> => {
-    if (!user) return 0;
-    try {
-      const [{ count: receitasCount }, { count: despesasCount }] = await Promise.all([
-        supabase
-          .from('receitas')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', user.id)
-          .eq('categoria', categoriaNome),
-        supabase
-          .from('despesas')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', user.id)
-          .eq('categoria', categoriaNome),
-      ]);
-      return (receitasCount || 0) + (despesasCount || 0);
-    } catch (e) {
-      console.error('Erro ao contar uso de categoria:', e);
-      return 0;
-    }
+    if (!user || !dashboardId) return 0;
+    const [receitas, despesas] = await Promise.all([
+      supabase
+        .from('receitas')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .eq('dashboard_id', dashboardId)
+        .eq('categoria_personalizada', categoriaNome),
+      supabase
+        .from('despesas')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .eq('dashboard_id', dashboardId)
+        .eq('categoria_personalizada', categoriaNome),
+    ]);
+    const erro = receitas.error ?? despesas.error;
+    if (erro) throw erro;
+    return (receitas.count || 0) + (despesas.count || 0);
+  };
+
+  /**
+   * Se remover a categoria também apaga um limite de orçamento (gatilho no banco). Só serve para o aviso do
+   * diálogo: entrada não tem limite, outra categoria de gasto com o mesmo nome o mantém, e uma leitura que
+   * falha (ou tabela ainda ausente) não impede a remoção.
+   */
+  const temOrcamentoNaCategoria = async (categoria: CategoriaPersonalizada): Promise<boolean> => {
+    const outraComONome = categorias.some(
+      (c) => c.id !== categoria.id && c.nome === categoria.nome && c.tipo !== 'receita');
+    if (!dashboardId || categoria.tipo === 'receita' || outraComONome) return false;
+    const { count, error } = await tabelaNova('orcamentos')
+      .select('id', { count: 'exact', head: true })
+      .eq('dashboard_id', dashboardId)
+      .eq('categoria_personalizada', categoria.nome);
+    return !error && (count ?? 0) > 0;
   };
 
   const removerCategoria = async (id: string) => {
@@ -180,7 +228,7 @@ export const useCategoriasPersonalizadas = () => {
 
       if (error) throw error;
 
-      setCategorias(prev => prev.filter(cat => cat.id !== id));
+      void alterarLista(prev => prev.filter(cat => cat.id !== id));
       toast({
         title: "Sucesso",
         description: "Categoria removida com sucesso!",
@@ -209,19 +257,17 @@ export const useCategoriasPersonalizadas = () => {
     return cores;
   };
 
-  useEffect(() => {
-    fetchCategorias();
-  }, [user]);
-
   return {
     categorias,
     loading,
+    erro,
     adicionarCategoria,
     atualizarCategoria,
     removerCategoria,
     contarUsoCategoria,
+    temOrcamentoNaCategoria,
     getCategoriasParaTipo,
     getCategoriasPorCor,
-    refetch: fetchCategorias
+    refetch: () => consulta.refetch()
   };
 };

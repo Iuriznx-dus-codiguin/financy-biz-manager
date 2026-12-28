@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tipoDoValor, totalDeImpostos, valorDoImposto } from './impostos';
+import { semConvertidos, tipoDoValor, totalDeImpostos, valorDoImposto } from './impostos';
 
 describe('impostos', () => {
   it('trata registros sem valor_tipo como fixos', () => {
@@ -15,6 +15,15 @@ describe('impostos', () => {
 
   it('soma em centavos', () => {
     expect(totalDeImpostos([{ valor: 0.1 }, { valor: 0.2 }, { valor: 10, valor_tipo: 'porcentagem' }], 100)).toBe(10.3);
+  });
+
+  it('descarta o convertido em despesa (migrado_em) e mantém o resto, mesmo sem a coluna', () => {
+    const lista = [
+      { id: 1, migrado_em: '2026-12-24T10:00:00Z' },
+      { id: 2, migrado_em: null },
+      { id: 3 },
+    ];
+    expect(semConvertidos(lista).map((i) => i.id)).toEqual([2, 3]);
   });
 
   it('ignora valores inválidos', () => {

@@ -1,9 +1,11 @@
 // Assistente financeiro in-app (FinancyAIChat).
 // Contrato mantido: corpo { messages, dashboardId, dashboardType, userType, action?, actionData? } →
 // { response, tool_results? } | { error, code }.
-// Exige assinatura ativa e posse do dashboard; 50 mensagens por dia por usuário.
-import { consumirLimite, exigirAssinaturaAtiva, exigirDonoDoDashboard } from '../_shared/acesso.ts';
+// Exige assinatura ativa e posse do dashboard; 50 mensagens por dia por usuário. O modo (pessoal ou empresarial)
+// vem de user_dashboards.type; `dashboardType` e `userType` do corpo continuam aceitos, mas não decidem nada.
+import { consumirLimite, exigirAssinaturaAtiva } from '../_shared/acesso.ts';
 import { usuarioDaRequisicao } from '../_shared/auth.ts';
+import { perfilDoUsuario } from '../_shared/consultasIA.ts';
 import { json, lerJson, requisicaoInvalida, servir } from '../_shared/http.ts';
 import { chamarIA, type EscolhaIA, type MensagemIA } from '../_shared/ia.ts';
 import { log } from '../_shared/logger.ts';
@@ -63,11 +65,12 @@ servir('ai-agent', async (req) => {
   const usuario = await usuarioDaRequisicao(req);
   const corpo = await lerJson<Corpo>(req);
   const supabase = clienteServico();
-  const dashboardId = typeof corpo.dashboardId === 'string' && corpo.dashboardId ? corpo.dashboardId : null;
+  const pedido = typeof corpo.dashboardId === 'string' && corpo.dashboardId ? corpo.dashboardId : null;
 
   await exigirAssinaturaAtiva(supabase, usuario.id);
-  await exigirDonoDoDashboard(supabase, usuario.id, dashboardId);
-  const escopo = { supabase, userId: usuario.id, dashboardId };
+  // Confere o dono do dashboard informado (403) ou usa o principal.
+  const { dashboardId, modo } = await perfilDoUsuario(supabase, usuario.id, pedido);
+  const escopo = { supabase, userId: usuario.id, dashboardId, modo };
 
   // Ação direta (sem IA): não consome o limite de mensagens.
   if (corpo.action !== undefined && corpo.action !== null && corpo.action !== '') {
@@ -80,11 +83,10 @@ servir('ai-agent', async (req) => {
   const historico = historicoSeguro(corpo.messages);
   await consumirLimite(supabase, usuario.id, 'ai_message', 50, 1440);
 
-  const contexto = await contextoComCache(supabase, usuario.id, dashboardId);
-  const pessoal = corpo.dashboardType === 'personal';
-  const tipoUsuario = typeof corpo.userType === 'string' ? corpo.userType.slice(0, 30) : contexto.userType;
-  const sistema: MensagemIA = { role: 'system', content: montarPrompt(contexto, pessoal, tipoUsuario) };
-  const ultimaMensagem = historico[historico.length - 1].content ?? '';
+  const contexto = await contextoComCache(supabase, usuario.id, dashboardId, modo);
+  const sistema: MensagemIA = { role: 'system', content: montarPrompt(contexto) };
+  const conteudoFinal = historico[historico.length - 1].content;
+  const ultimaMensagem = typeof conteudoFinal === 'string' ? conteudoFinal : '';
 
   const escolha: EscolhaIA = await chamarIA({
     messages: [sistema, ...historico],

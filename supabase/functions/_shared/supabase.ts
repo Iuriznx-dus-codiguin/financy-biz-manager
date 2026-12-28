@@ -26,3 +26,11 @@ export function clienteServico(): SupabaseClient {
   });
   return servico;
 }
+
+/** Cliente com o JWT do chamador (RLS vale). Use para ler dados do próprio usuário como segunda camada de proteção. */
+export function clienteDoUsuario(req: Request): SupabaseClient {
+  return createClient(variavel('SUPABASE_URL'), variavel('SUPABASE_ANON_KEY'), {
+    global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}

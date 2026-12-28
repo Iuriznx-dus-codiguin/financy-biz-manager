@@ -1,31 +1,73 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Crown, AlertTriangle, CreditCard } from 'lucide-react';
+import { X, Crown, AlertTriangle, CreditCard, CalendarClock } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAssinatura } from '@/features/assinatura/useAssinatura';
+import { textoDoAviso } from '@/features/assinatura/regras';
 import { Button } from '@/components/ui/button';
 
+// Intl em vez de date-fns: o aviso está no shell, e date-fns engordaria o chunk principal.
+const dataPorExtenso = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+
+/**
+ * Aviso para quem tem acesso: fica no fluxo da página (não cobre o cabeçalho) e pode ser fechado. Sem botão de ação,
+ * o "fechar" cabe na linha do texto também no celular.
+ */
+const AvisoComAcesso: React.FC<{ texto: string; aoVer?: () => void; aoFechar: () => void }> = ({ texto, aoVer, aoFechar }) => (
+  <div
+    role="status"
+    className={`mx-3 mt-3 flex gap-2 rounded-lg border border-l-4 border-l-orange-500 bg-card p-3 text-card-foreground shadow-sm sm:mx-4 lg:mx-6 ${
+      aoVer ? 'flex-col sm:flex-row sm:items-center sm:justify-between' : 'flex-row items-center justify-between'
+    }`}
+  >
+    <div className="flex min-w-0 items-start gap-3">
+      <CalendarClock aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-orange-600 dark:text-orange-400" />
+      <p className="text-sm font-medium">{texto}</p>
+    </div>
+    <div className="flex shrink-0 items-center justify-end gap-2">
+      {aoVer && (
+        <Button onClick={aoVer} size="sm" className="min-h-11 sm:min-h-9">
+          Ver assinatura
+        </Button>
+      )}
+      <Button variant="ghost" size="icon" onClick={aoFechar} aria-label="Fechar aviso" className="h-11 w-11 shrink-0 sm:h-9 sm:w-9">
+        <X aria-hidden="true" className="h-4 w-4" />
+      </Button>
+    </div>
+  </div>
+);
+
 export const SubscriptionBanners: React.FC = () => {
-  const { situacao, carregando, diasParaExpirar: daysRemaining } = useAssinatura();
-  const [dismissed, setDismissed] = useState(false);
+  const { situacao, carregando, ativa, aviso: avisoAtual, diasParaExpirar: daysRemaining } = useAssinatura();
+  // Guarda qual aviso foi fechado: fechar o de renovação não esconde o que vier depois.
+  const [fechado, setFechado] = useState<string | null>(null);
   const navigate = useNavigate();
 
-  if (carregando || dismissed) return null;
-
-  // Sem assinatura, cancelada ou em atraso contam como "assine"; expirada, como "renove".
-  const expired = situacao === 'expirada';
-  const isPending = ['pagamento_pendente', 'sem_assinatura', 'cancelada', 'pagamento_atrasado'].includes(situacao);
+  if (carregando) return null;
 
   const handleNavigateToSubscription = () => {
     navigate('/assinatura');
   };
 
-  // Mostrar banner apenas para: pending_payment, expirado, ou últimos 3 dias
-  const shouldShowBanner = isPending || expired || (daysRemaining !== null && daysRemaining <= 3 && daysRemaining >= 0);
+  if (ativa) {
+    const texto = textoDoAviso(avisoAtual, avisoAtual.acessoAte ? dataPorExtenso.format(avisoAtual.acessoAte) : '');
+    if (!texto || fechado === texto) return null;
+    // "Ver assinatura" só quando lá há o que fazer (os planos, no cancelamento agendado). Renovação próxima, carência e
+    // renovação recusada ficam sem botão: uma nova compra abriria uma segunda assinatura na Cakto (D-17, R-F4-16).
+    return (
+      <AvisoComAcesso
+        texto={texto}
+        aoVer={avisoAtual.planos ? handleNavigateToSubscription : undefined}
+        aoFechar={() => setFechado(texto)}
+      />
+    );
+  }
 
-  if (!shouldShowBanner) return null;
+  // Sem assinatura, cancelada ou em atraso contam como "assine"; expirada, como "renove".
+  const expired = situacao === 'expirada';
+  const isPending = ['pagamento_pendente', 'sem_assinatura', 'cancelada', 'pagamento_atrasado'].includes(situacao);
 
-  const isUrgent = isPending || expired;
+  if (!isPending && !expired) return null;
 
   return (
     <AnimatePresence>
@@ -36,44 +78,26 @@ export const SubscriptionBanners: React.FC = () => {
         transition={{ duration: 0.5 }}
         className="fixed top-4 left-4 right-4 z-50"
       >
-        <div className={`
-          rounded-lg shadow-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4
-          ${isUrgent
-            ? 'bg-destructive/10 border-red-500 dark:bg-red-950/30' 
-            : 'bg-warning/10 border-orange-500 dark:bg-orange-950/30'
-          }
-        `}>
+        <div className="rounded-lg shadow-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-l-4 bg-destructive/10 border-red-500 dark:bg-red-950/30">
           <div className="flex items-start sm:items-center gap-3 min-w-0">
-            <div className={`rounded-full p-2 shrink-0 ${isUrgent ? 'bg-destructive/10' : 'bg-warning/10'}`}>
+            <div className="rounded-full p-2 shrink-0 bg-destructive/10">
               {isPending ? (
                 <CreditCard className="h-4 w-4 sm:h-5 sm:w-5 text-destructive" />
               ) : (
-                <AlertTriangle className={`h-4 w-4 sm:h-5 sm:w-5 ${isUrgent ? 'text-destructive' : 'text-warning'}`} />
+                <AlertTriangle className="h-4 w-4 sm:h-5 sm:w-5 text-destructive" />
               )}
             </div>
             
             <div className="min-w-0">
-              <h3 className={`font-bold text-sm sm:text-lg leading-tight ${isUrgent ? 'text-red-900 dark:text-red-100' : 'text-orange-900 dark:text-orange-100'}`}>
+              <h3 className="font-bold text-sm sm:text-lg leading-tight text-red-900 dark:text-red-100">
                 {isPending && '🚀 Assine para Começar!'}
-                {!isPending && expired && '🚨 Assinatura Expirada!'}
-                {!isPending && !expired && '⚠️ Sua assinatura está expirando!'}
+                {!isPending && '🚨 Assinatura Expirada!'}
               </h3>
-              <p className={`text-xs sm:text-sm mt-0.5 ${isUrgent ? 'text-destructive' : 'text-warning'}`}>
+              <p className="text-xs sm:text-sm mt-0.5 text-destructive">
                 {isPending && 'Escolha um plano para desbloquear todas as funcionalidades!'}
-                {!isPending && expired && 'Renove sua assinatura para continuar usando.'}
-                {!isPending && !expired && daysRemaining !== null && `Restam apenas ${daysRemaining} ${daysRemaining === 1 ? 'dia' : 'dias'}. Renove agora!`}
+                {!isPending && 'Renove sua assinatura para continuar usando.'}
               </p>
             </div>
-
-            {/* Close button inline on mobile - apenas para avisos de proximidade de expiração */}
-            {!isUrgent && (
-              <button
-                onClick={() => setDismissed(true)}
-                className="sm:hidden rounded-full p-1 shrink-0 transition-colors hover:bg-orange-200 text-warning dark:hover:bg-orange-900 dark:text-orange-400"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -82,26 +106,15 @@ export const SubscriptionBanners: React.FC = () => {
                 Expirou há {Math.abs(daysRemaining)} {Math.abs(daysRemaining) === 1 ? 'dia' : 'dias'}
               </div>
             )}
-            
+
             <Button
               onClick={handleNavigateToSubscription}
               size="sm"
-              className={`shadow-lg hover:shadow-xl transition-all w-full sm:w-auto ${
-                isUrgent ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-orange-600 hover:bg-orange-700 text-white'
-              }`}
+              className="shadow-lg hover:shadow-xl transition-all w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white"
             >
               <Crown className="h-4 w-4 mr-1.5" />
               {isPending ? 'Ver Planos' : 'Renovar Agora'}
             </Button>
-
-            {!isUrgent && (
-              <button
-                onClick={() => setDismissed(true)}
-                className="hidden sm:block rounded-full p-1 transition-colors hover:bg-orange-200 text-warning dark:hover:bg-orange-900 dark:text-orange-400"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
           </div>
         </div>
       </motion.div>

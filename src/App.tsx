@@ -9,19 +9,21 @@ import { AuthGuard } from "@/app/guards/AuthGuard";
 import { AdminGuard } from "@/app/guards/AdminGuard";
 import { carregarPagina } from "@/app/carregarPagina";
 import { CarregandoPagina } from "@/app/CarregandoPagina";
+import { REDIRECIONAMENTOS } from "@/app/rotas";
 
 // Cada página vira um chunk próprio: o carregamento inicial não inclui gráficos, planilhas e PDF.
 const NotFound = carregarPagina(() => import("@/app/NotFound"));
 const LoginPage = carregarPagina(() => import("@/features/auth/LoginPage"));
-const DashboardPage = carregarPagina(() => import("@/features/painel/DashboardPage"));
-const ReceitasPage = carregarPagina(() => import("@/features/lancamentos/ReceitasPage"));
-const DespesasPage = carregarPagina(() => import("@/features/lancamentos/DespesasPage"));
-const CategoriasPage = carregarPagina(() => import("@/features/categorias/CategoriasPage"));
+const InicioPage = carregarPagina(() => import("@/features/inicio/InicioPage"));
+const LancamentosPage = carregarPagina(() => import("@/features/lancamentos/LancamentosPage"));
+const ContasPage = carregarPagina(() => import("@/features/contas/ContasPage"));
+const OrcamentoPage = carregarPagina(() => import("@/features/orcamento/OrcamentoPage"));
 const ImpostosPage = carregarPagina(() => import("@/features/impostos/ImpostosPage"));
-const EquipePage = carregarPagina(() => import("@/features/equipe/EquipePage"));
 const MetasPage = carregarPagina(() => import("@/features/metas/MetasPage"));
 const RelatoriosPage = carregarPagina(() => import("@/features/relatorios/RelatoriosPage"));
-const FechamentoPage = carregarPagina(() => import("@/features/fechamento/FechamentoPage"));
+const FluxoDeCaixaPage = carregarPagina(() => import("@/features/fluxo/FluxoDeCaixaPage"));
+const DrePage = carregarPagina(() => import("@/features/dre/DrePage"));
+const CadastrosPage = carregarPagina(() => import("@/features/cadastros/CadastrosPage"));
 const AgentesIAPage = carregarPagina(() => import("@/features/ia/AgentesIAPage"));
 const AssinaturaPage = carregarPagina(() => import("@/features/assinatura/AssinaturaPage"));
 const ConfiguracoesPage = carregarPagina(() => import("@/features/configuracoes/ConfiguracoesPage"));
@@ -29,6 +31,7 @@ const AjudaPage = carregarPagina(() => import("@/features/suporte/AjudaPage"));
 const SuportePage = carregarPagina(() => import("@/features/suporte/SuportePage"));
 const AuditoriaWebhooksPage = carregarPagina(() => import("@/features/admin/AuditoriaWebhooksPage"));
 const AdminSuportePage = carregarPagina(() => import("@/features/suporte/AdminSuportePage"));
+const ParametrosFiscaisPage = carregarPagina(() => import("@/features/admin/ParametrosFiscaisPage"));
 
 /**
  * Redireciona "/" para "/dashboard" preservando o hash da URL.
@@ -57,15 +60,20 @@ const App = () => (
                 <AuthenticatedLayout />
               </AuthGuard>
             }>
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/receitas" element={<ReceitasPage />} />
-              <Route path="/despesas" element={<DespesasPage />} />
-              <Route path="/categorias" element={<CategoriasPage />} />
+              <Route path="/dashboard" element={<InicioPage />} />
+              <Route path="/lancamentos" element={<LancamentosPage />} />
+              {/* Telas antigas: os endereços continuam valendo. */}
+              {REDIRECIONAMENTOS.map(({ de, para }) => (
+                <Route key={de} path={de} element={<Navigate to={para} replace />} />
+              ))}
+              <Route path="/contas" element={<ContasPage />} />
+              <Route path="/orcamento" element={<OrcamentoPage />} />
               <Route path="/impostos" element={<ImpostosPage />} />
-              <Route path="/equipe" element={<EquipePage />} />
               <Route path="/metas" element={<MetasPage />} />
               <Route path="/relatorios" element={<RelatoriosPage />} />
-              <Route path="/fechamento" element={<FechamentoPage />} />
+              <Route path="/fluxo-caixa" element={<FluxoDeCaixaPage />} />
+              <Route path="/dre" element={<DrePage />} />
+              <Route path="/cadastros" element={<CadastrosPage />} />
               <Route path="/agentes-ia" element={<AgentesIAPage />} />
               <Route path="/assinatura" element={<AssinaturaPage />} />
               <Route path="/configuracoes" element={<ConfiguracoesPage />} />
@@ -74,6 +82,7 @@ const App = () => (
 
               <Route path="/auditoria/webhooks-cakto" element={<AdminGuard><AuditoriaWebhooksPage /></AdminGuard>} />
               <Route path="/admin/suporte" element={<AdminGuard><AdminSuportePage /></AdminGuard>} />
+              <Route path="/admin/parametros-fiscais" element={<AdminGuard><ParametrosFiscaisPage /></AdminGuard>} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>

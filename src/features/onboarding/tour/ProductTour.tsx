@@ -8,15 +8,10 @@ import { ROUTE_TO_SECTION } from '@/app/rotas';
 
 const ROUTE_TO_TOUR: Record<string, TourId> = {
   '/dashboard': 'dashboard',
-  '/receitas': 'receitas',
-  '/despesas': 'despesas',
-  '/categorias': 'categorias',
+  '/lancamentos': 'lancamentos',
   '/metas': 'metas',
   '/relatorios': 'relatorios',
   '/agentes-ia': 'agentes-ia',
-  '/impostos': 'impostos',
-  '/equipe': 'equipe',
-  '/fechamento': 'fechamento',
 };
 
 const GENERAL_TOUR_FLAG = 'financy:start_general_tour';

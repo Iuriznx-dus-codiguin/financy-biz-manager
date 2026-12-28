@@ -117,10 +117,10 @@ function normalizeCountryCode(digits: string): {
     };
   }
   
-  // Se começa com 5555 ou mais, normalizar
-  if (digits.startsWith('5555')) {
+  // Código do país duplicado: só com 14 dígitos ou mais. Com 12 ou 13, "5555..." é o país 55 seguido do DDD 55 (RS).
+  if (digits.startsWith('5555') && digits.length >= 14) {
     let normalized = digits;
-    while (normalized.startsWith('5555')) {
+    while (normalized.startsWith('5555') && normalized.length >= 14) {
       normalized = '55' + normalized.substring(4);
     }
     

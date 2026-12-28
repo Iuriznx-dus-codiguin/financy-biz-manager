@@ -33,8 +33,33 @@ export async function lancamentosDoPeriodo<T = Record<string, unknown>>(
     if (filtro.categoria) consulta = consulta.eq('categoria', filtro.categoria);
     const de = pagina * TAMANHO_PAGINA;
     const { data, error } = await consulta.order('data', { ascending: false }).order('id').range(de, de + TAMANHO_PAGINA - 1);
-    if (error) throw new Error(`Erro ao consultar ${tabela}: ${error.message}`);
+    // O código do Postgres vai junto: quem chama pode tolerar coluna ausente (consultasIA.ts).
+    if (error) throw Object.assign(new Error(`Erro ao consultar ${tabela}: ${error.message}`), { code: error.code });
     linhas.push(...((data ?? []) as T[]));
+    if (!data || data.length < TAMANHO_PAGINA) break;
+  }
+  return linhas;
+}
+
+/**
+ * Despesas do perfil ligadas a um membro da folha. Banco sem a coluna (migração não aplicada): nenhuma. Outra
+ * falha sobe, porque lida como "sem despesa" faria a folha ser contada duas vezes.
+ */
+export async function despesasDaFolha(
+  supabase: SupabaseClient, userId: string, dashboardId?: string | null, maximoPaginas = 20,
+): Promise<{ equipe_membro_id: string }[]> {
+  const linhas: { equipe_membro_id: string }[] = [];
+  for (let pagina = 0; pagina < maximoPaginas; pagina++) {
+    let consulta = supabase.from('despesas').select('equipe_membro_id').eq('user_id', userId)
+      .not('equipe_membro_id', 'is', null);
+    if (dashboardId) consulta = consulta.eq('dashboard_id', dashboardId);
+    const de = pagina * TAMANHO_PAGINA;
+    const { data, error } = await consulta.order('id').range(de, de + TAMANHO_PAGINA - 1);
+    if (error) {
+      if (error.code === '42703' || error.code === 'PGRST204') return [];
+      throw new Error(`Erro ao consultar despesas: ${error.message}`);
+    }
+    linhas.push(...((data ?? []) as { equipe_membro_id: string }[]));
     if (!data || data.length < TAMANHO_PAGINA) break;
   }
   return linhas;

@@ -40,7 +40,8 @@ function pickPosition(
     return {
       actual: 'bottom',
       style: {
-        bottom: 16,
+        // Alvo na metade de baixo (barra inferior, fim da página): o balão sobe para não cobri-lo.
+        ...(target.top + target.height / 2 > viewport.h / 2 ? { top: 16 } : { bottom: 16 }),
         left: 16,
         right: 16,
         width: 'auto',
@@ -66,6 +67,10 @@ function pickPosition(
       top = target.top + target.height / 2 - height / 2;
       left = target.left + target.width + GAP;
     }
+    // No eixo livre o balão só é encostado na borda (não passa a cobrir o alvo); no outro, a posição não cabe.
+    const dentro = (v: number, max: number) => Math.min(Math.max(v, 8), max);
+    if (pos === 'top' || pos === 'bottom') left = dentro(left, viewport.w - width - 8);
+    else top = dentro(top, viewport.h - height - 8);
     if (top < 8 || left < 8 || top + height > viewport.h - 8 || left + width > viewport.w - 8) {
       return null;
     }
@@ -115,18 +120,27 @@ export const TourOverlay: React.FC = () => {
       return;
     }
 
+    // Rola uma vez por passo: alvo maior que a tela nunca "cabe", e a rolagem repetida prendia a página.
+    let rolou = false;
+    let aposRolar: ReturnType<typeof setTimeout> | undefined;
     const updateRect = () => {
       const el = document.querySelector(currentStepData.target!) as HTMLElement | null;
-      if (!el) {
+      // Escondido por breakpoint (ex.: barra inferior no tablet) mede zero: balão no centro, como se não existisse.
+      if (!el || el.getClientRects().length === 0) {
         setTargetRect(null);
         return;
       }
       const r = el.getBoundingClientRect();
       // Scroll into view if needed
-      if (r.top < 0 || r.bottom > window.innerHeight) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!rolou && (r.top < 0 || r.bottom > window.innerHeight)) {
+        rolou = true;
+        // Sem rolagem suave para quem pediu menos movimento no sistema.
+        el.scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          block: r.height > window.innerHeight ? 'start' : 'center',
+        });
         // re-medir após scroll
-        setTimeout(() => {
+        aposRolar = setTimeout(() => {
           const nr = el.getBoundingClientRect();
           setTargetRect({ top: nr.top, left: nr.left, width: nr.width, height: nr.height });
         }, 350);
@@ -147,6 +161,7 @@ export const TourOverlay: React.FC = () => {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', updateRect, true);
       clearInterval(interval);
+      clearTimeout(aposRolar);
     };
   }, [isActive, currentStepData]);
 

@@ -72,19 +72,6 @@ export interface Meta {
   dashboard_id?: string;
 }
 
-export interface MembroEquipe {
-  id: string;
-  nome: string;
-  email: string;
-  telefone: string;
-  cargo: string;
-  salario: number;
-  status: 'ativo' | 'inativo';
-  periodicidade: 'mensal' | 'semanal' | 'quinzenal';
-  dataAdmissao: string;
-  dashboard_id?: string;
-}
-
 export interface Configuracoes {
   tema: 'light' | 'dark';
   moeda: 'BRL' | 'USD' | 'EUR';
@@ -96,7 +83,6 @@ interface DadosDoDashboard {
   despesas: Despesa[];
   impostos: Imposto[];
   metas: Meta[];
-  membrosEquipe: MembroEquipe[];
   timestamp: number;
 }
 
@@ -105,7 +91,6 @@ interface AppContextType {
   despesas: Despesa[];
   impostos: Imposto[];
   metas: Meta[];
-  membrosEquipe: MembroEquipe[];
   configuracoes: Configuracoes;
   loading: boolean;
   setReceitas: React.Dispatch<React.SetStateAction<Receita[]>>;
@@ -116,8 +101,6 @@ interface AppContextType {
   addDespesa: (despesa: Omit<Despesa, 'id'>) => Promise<void>;
   addImposto: (imposto: Omit<Imposto, 'id'>) => Promise<void>;
   addMeta: (meta: Omit<Meta, 'id'>) => Promise<void>;
-  addMembroEquipe: (membro: Omit<MembroEquipe, 'id'>) => Promise<void>;
-  updateMembroEquipe: (id: string, membro: Partial<MembroEquipe>) => Promise<void>;
   updateMeta: (id: string, meta: Partial<Meta>) => Promise<void>;
   updateReceita: (id: number, receita: Partial<Receita>) => Promise<void>;
   updateDespesa: (id: number, despesa: Partial<Despesa>) => Promise<void>;
@@ -125,7 +108,6 @@ interface AppContextType {
   deleteDespesa: (id: number) => Promise<void>;
   deleteImposto: (id: number) => Promise<void>;
   deleteMeta: (id: string) => Promise<void>;
-  deleteMembroEquipe: (id: string) => Promise<void>;
   updateImposto: (id: number, imposto: Partial<Imposto>) => Promise<void>;
   updateConfiguracoes: (novasConfiguracoes: Partial<Configuracoes>) => void;
   clearCacheForDashboard: (dashboardId: string) => void;
@@ -204,19 +186,6 @@ const mapearMeta = (m: Tables<'metas'>): Meta => ({
   dashboard_id: m.dashboard_id ?? undefined,
 });
 
-const mapearMembro = (m: Tables<'equipe_membros'>): MembroEquipe => ({
-  id: m.id,
-  nome: m.nome,
-  email: m.email,
-  telefone: m.telefone || '',
-  cargo: m.cargo,
-  salario: Number(m.salario),
-  status: m.status as MembroEquipe['status'],
-  periodicidade: m.periodicidade as MembroEquipe['periodicidade'],
-  dataAdmissao: m.data_admissao,
-  dashboard_id: m.dashboard_id ?? undefined,
-});
-
 /** Só os campos informados (undefined some do JSON, mas deixar explícito evita apagar colunas). */
 function definidos<T extends Record<string, unknown>>(campos: T): Partial<T> {
   return Object.fromEntries(Object.entries(campos).filter(([, v]) => v !== undefined)) as Partial<T>;
@@ -257,7 +226,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [despesas, setDespesas] = useState<Despesa[]>([]);
   const [impostos, setImpostos] = useState<Imposto[]>([]);
   const [metas, setMetas] = useState<Meta[]>([]);
-  const [membrosEquipe, setMembrosEquipe] = useState<MembroEquipe[]>([]);
   const [configuracoes, setConfiguracoes] = useState<Configuracoes>({
     tema: 'light',
     moeda: 'BRL',
@@ -290,7 +258,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setDespesas(dados.despesas);
     setImpostos(dados.impostos);
     setMetas(dados.metas);
-    setMembrosEquipe(dados.membrosEquipe);
   };
 
   const carregarDados = useCallback(async () => {
@@ -318,23 +285,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             .range(de, ate) as unknown as PromiseLike<{ data: T[] | null; error: null }>,
         );
 
-      const [receitasData, despesasData, impostosRes, metasRes, membrosRes] = await Promise.all([
+      const [receitasData, despesasData, impostosRes, metasRes] = await Promise.all([
         doDashboard<LinhaReceita>('receitas', 'data'),
         doDashboard<LinhaDespesa>('despesas', 'data'),
         supabase.from('impostos').select('*').eq('user_id', userId).eq('dashboard_id', id).order('vencimento', { ascending: true }),
         supabase.from('metas').select('*').eq('user_id', userId).eq('dashboard_id', id).order('created_at', { ascending: false }),
-        supabase.from('equipe_membros').select('*').eq('user_id', userId).eq('dashboard_id', id).order('created_at', { ascending: false }),
       ]);
       if (impostosRes.error) throw impostosRes.error;
       if (metasRes.error) throw metasRes.error;
-      if (membrosRes.error) throw membrosRes.error;
 
       const dados = {
         receitas: receitasData.map(mapearReceita),
         despesas: despesasData.map(mapearDespesa),
         impostos: (impostosRes.data as LinhaImposto[]).map(mapearImposto),
         metas: (metasRes.data ?? []).map(mapearMeta),
-        membrosEquipe: (membrosRes.data ?? []).map(mapearMembro),
       };
       cacheRef.current[id] = { ...dados, timestamp: Date.now() };
       // O usuário pode ter trocado de dashboard enquanto a consulta rodava.
@@ -703,80 +667,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
-  // ---------------------------------------------------------------- equipe
-
-  const addMembroEquipe = async (membro: Omit<MembroEquipe, 'id'>) => {
-    if (!user || !currentDashboard) return;
-    const tempId = `temp-${Date.now()}`;
-    setMembrosEquipe(prev => [{ ...membro, id: tempId } as MembroEquipe, ...prev]);
-    try {
-      const { data, error } = await supabase
-        .from('equipe_membros')
-        .insert({
-          user_id: user.id,
-          dashboard_id: currentDashboard.id,
-          nome: membro.nome,
-          email: membro.email,
-          telefone: membro.telefone || '',
-          cargo: membro.cargo,
-          salario: membro.salario,
-          status: membro.status || 'ativo',
-          periodicidade: membro.periodicidade,
-          data_admissao: membro.dataAdmissao
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      setMembrosEquipe(prev => prev.map(m => (m.id === tempId ? mapearMembro(data) : m)));
-      invalidarAtual();
-    } catch (error) {
-      setMembrosEquipe(prev => prev.filter(m => m.id !== tempId));
-      logger.error('Erro ao adicionar membro da equipe:', error);
-      throw error;
-    }
-  };
-
-  const updateMembroEquipe = async (id: string, membro: Partial<MembroEquipe>) => {
-    const previous = membrosEquipe;
-    setMembrosEquipe(prev => prev.map(m => (m.id === id ? { ...m, ...membro } : m)));
-    try {
-      const { error } = await supabase
-        .from('equipe_membros')
-        .update(definidos({
-          nome: membro.nome,
-          email: membro.email,
-          telefone: membro.telefone,
-          cargo: membro.cargo,
-          salario: membro.salario,
-          status: membro.status,
-          periodicidade: membro.periodicidade,
-          data_admissao: membro.dataAdmissao
-        }) as TablesUpdate<'equipe_membros'>)
-        .eq('id', id)
-        .eq('user_id', user!.id);
-      if (error) throw error;
-      invalidarAtual();
-    } catch (error) {
-      setMembrosEquipe(previous);
-      logger.error('Erro ao atualizar membro da equipe:', error);
-      throw error;
-    }
-  };
-
-  const deleteMembroEquipe = async (id: string) => {
-    const previous = membrosEquipe;
-    setMembrosEquipe(prev => prev.filter(m => m.id !== id));
-    try {
-      const { error } = await supabase.from('equipe_membros').delete().eq('id', id).eq('user_id', user!.id);
-      if (error) throw error;
-      invalidarAtual();
-    } catch (error) {
-      setMembrosEquipe(previous);
-      logger.error('Erro ao excluir membro da equipe:', error);
-      throw error;
-    }
-  };
-
   const updateConfiguracoes = (novasConfiguracoes: Partial<Configuracoes>) => {
     setConfiguracoes(prev => ({ ...prev, ...novasConfiguracoes }));
   };
@@ -787,7 +677,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       despesas,
       impostos,
       metas,
-      membrosEquipe,
       configuracoes,
       loading,
       setReceitas,
@@ -798,8 +687,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       addDespesa,
       addImposto,
       addMeta,
-      addMembroEquipe,
-      updateMembroEquipe,
       updateMeta,
       updateReceita,
       updateDespesa,
@@ -807,7 +694,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       deleteDespesa,
       deleteImposto,
       deleteMeta,
-      deleteMembroEquipe,
       updateImposto,
       updateConfiguracoes,
       clearCacheForDashboard,

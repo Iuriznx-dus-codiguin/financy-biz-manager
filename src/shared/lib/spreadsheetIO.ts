@@ -149,9 +149,10 @@ function normalizeCell(v: unknown): ValorCelula {
 function parseCsv(text: string): LinhaPlanilha[] {
   const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (lines.length === 0) return [];
-  const headers = splitCsvLine(lines[0]).map((h) => h.trim());
+  const separador = detectarSeparador(lines[0]);
+  const headers = splitCsvLine(lines[0], separador).map((h) => h.trim());
   return lines.slice(1).map((line) => {
-    const cells = splitCsvLine(line);
+    const cells = splitCsvLine(line, separador);
     const obj: LinhaPlanilha = {};
     headers.forEach((h, i) => {
       if (h) obj[h] = (cells[i] ?? '').trim();
@@ -160,7 +161,20 @@ function parseCsv(text: string): LinhaPlanilha[] {
   });
 }
 
-function splitCsvLine(line: string): string[] {
+/** CSV brasileiro costuma usar ponto e vírgula (a vírgula é o decimal): vale o que mais aparece no cabeçalho, fora de aspas. */
+function detectarSeparador(cabecalho: string): ',' | ';' {
+  let virgulas = 0;
+  let pontoEVirgulas = 0;
+  let entreAspas = false;
+  for (const ch of cabecalho) {
+    if (ch === '"') entreAspas = !entreAspas;
+    else if (!entreAspas && ch === ',') virgulas++;
+    else if (!entreAspas && ch === ';') pontoEVirgulas++;
+  }
+  return pontoEVirgulas > virgulas ? ';' : ',';
+}
+
+function splitCsvLine(line: string, separador: ',' | ';' = ','): string[] {
   const out: string[] = [];
   let cur = '';
   let inQuotes = false;
@@ -173,7 +187,7 @@ function splitCsvLine(line: string): string[] {
       } else {
         inQuotes = !inQuotes;
       }
-    } else if (ch === ',' && !inQuotes) {
+    } else if (ch === separador && !inQuotes) {
       out.push(cur);
       cur = '';
     } else {

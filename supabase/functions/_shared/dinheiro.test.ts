@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { aplicarPercentual, arredondarReais, formatarBRL, interpretarValor, paraCentavos, percentual, somarReais } from './dinheiro';
+import {
+  aplicarPercentual, arredondarReais, formatarBRL, formatarPercentual, interpretarValor, paraCentavos, percentual, somarReais,
+} from './dinheiro';
 
 describe('centavos', () => {
   it('converte sem resíduo binário', () => {
@@ -45,5 +47,14 @@ describe('formatação e percentuais', () => {
     expect(percentual(25, 200)).toBe(12.5);
     expect(percentual(1, 0)).toBe(0);
     expect(aplicarPercentual(1999.99, 6)).toBe(120);
+  });
+  it('formata fração em percentual com 1 casa, sem -0,0% e com — sem base', () => {
+    expect(formatarPercentual(0.2134)).toBe('21,3%');
+    expect(formatarPercentual(0.6)).toBe('60,0%');
+    expect(formatarPercentual(-0.0001)).toBe('0,0%');
+    expect(formatarPercentual(-0.213)).toBe('-21,3%');
+    expect(formatarPercentual(null)).toBe('—');
+    expect(formatarPercentual(Number.NaN)).toBe('—');
+    expect(formatarPercentual(Number.POSITIVE_INFINITY)).toBe('—');
   });
 });

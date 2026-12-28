@@ -1,5 +1,5 @@
-import Metas from '@/features/metas/Metas';
+import ObjetivosPage from '@/features/metas/ObjetivosPage';
 
 export default function MetasPage() {
-  return <Metas />;
+  return <ObjetivosPage />;
 }
