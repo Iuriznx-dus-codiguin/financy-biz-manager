@@ -7,6 +7,8 @@ com a chave `service_role` e backup do banco).
 - Quando o Lovable pedir aprovação de uma migração, aprove só se o SQL for o do arquivo indicado, sem mudanças.
 - O agente para em dois pontos de propósito: se a pré-checagem voltar alguma linha (corrija pela tabela do passo 3.1
   do guia) e se a conferência depois das migrações tiver algum `ok = false` (peça ajuda).
+- Avisos de segurança do Lovable durante as migrações: os esperados estão listados no prompt e o agente segue; um aviso
+  fora da lista faz o agente parar (peça ajuda). A lista com o porquê de cada um está no passo 3.2 do guia.
 - **Não clique em Publicar** antes do relatório final estar todo certo.
 - O administrador (passo 3.6 do guia) é no SQL Editor, não no chat.
 
@@ -28,6 +30,20 @@ REGRAS (valem para todas as etapas)
   espere a minha resposta. Não pule etapas.
 - Não publique o site (Publish). Eu publico depois.
 
+AVISOS DE SEGURANÇA ESPERADOS (não pare por eles)
+Depois de algumas migrações o linter mostra avisos "Public Can Execute SECURITY DEFINER Function" ou "Signed-In
+Users Can Execute SECURITY DEFINER Function" e diz para não prosseguir. Já conheço e autorizo seguir quando o aviso
+novo for SOMENTE um destes:
+- funções de gatilho (anon e authenticated): validar_limite_de_dashboards, criar_conta_principal,
+  proteger_conta_principal, ajustar_aportes_da_meta, desvincular_transferencias_da_meta,
+  recalcular_valor_atual_meta, converter_imposto_inserido, ensure_categoria_has_dashboard, encerrar_folha_do_membro.
+  Elas só rodam como gatilho; a migração 2.16 tira o acesso delas pela API e esses avisos somem.
+- RPCs que o app chama logado (só authenticated, nunca anon): tem_assinatura_ativa, concluir_onboarding,
+  apagar_meus_dados, excluir_dashboard, registrar_retirada, salvar_membro_folha. São assim de propósito: cada uma
+  confere o usuário por dentro. Não as altere.
+Não corrija nenhum aviso por conta própria. Se aparecer um aviso novo que não está nesta lista, ou qualquer aviso de
+nível ERROR, PARE e me mostre o aviso completo. Os avisos antigos (que já existiam antes) não importam.
+
 ETAPA 1 — Pré-checagem (só leitura, sem alterar nada)
 1.1 Rode o conteúdo do arquivo docs/sql/pre-deploy.sql como consulta e me mostre o resultado. Se voltar qualquer
     linha, PARE.
@@ -37,10 +53,10 @@ select event_type, category, count(*) from public.cakto_webhook_logs where categ
 select event_type, count(*) as eventos, count(distinct transaction_id) as ids_distintos from public.cakto_webhook_logs where category = 'approved' and created_at > now() - interval '60 days' group by 1;
 
 ETAPA 2 — Migrações
-Aplique no banco as 15 migrações abaixo, nesta ordem, uma de cada vez, cada uma como uma migração separada. Use o
+Aplique no banco as 16 migrações abaixo, nesta ordem, uma de cada vez, cada uma como uma migração separada. Use o
 conteúdo de cada arquivo exatamente como está: sem editar, resumir, dividir, juntar ou corrigir nada. A migração que
 você salvar deve ser uma cópia idêntica; não mexa no arquivo original. Elas já foram testadas e podem ser aplicadas
-mais de uma vez. Depois de cada uma, diga se deu certo.
+mais de uma vez. Depois de cada uma, diga se deu certo e quais avisos de segurança novos apareceram.
 2.1 supabase/migrations/20260927120000_seguranca_rpcs.sql
 2.2 supabase/migrations/20260927120100_assinatura_ativa_e_paywall.sql
 2.3 supabase/migrations/20260927120200_recorrencias.sql
@@ -56,7 +72,9 @@ mais de uma vez. Depois de cada uma, diga se deu certo.
 2.13 supabase/migrations/20261224120000_perfil_fiscal_e_parametros.sql
 2.14 supabase/migrations/20261224120100_contatos.sql (pode demorar um pouco)
 2.15 supabase/migrations/20261224120200_folha_e_retirada.sql
-2.16 Depois da 2.15, regenere src/integrations/supabase/types.ts a partir do banco.
+2.16 supabase/migrations/20261229120000_gatilhos_sem_execute_publico.sql (depois dela, os avisos das funções de
+     gatilho devem sumir; confira e me diga)
+2.17 Depois da 2.16, regenere src/integrations/supabase/types.ts a partir do banco.
 
 ETAPA 3 — Conferência (só leitura)
 3.1 Rode o conteúdo do arquivo docs/sql/pos-deploy.sql como consulta e me mostre as linhas com ok = false. Se houver
@@ -96,13 +114,34 @@ VERIFICAÇÃO FINAL — cada solicitação, uma por uma
 Quando terminar (ou se parar antes), confira de novo CADA item numerado acima, individualmente, sem confiar na
 memória: rode de novo docs/sql/pos-deploy.sql, liste as migrações registradas no banco
 (supabase_migrations.schema_migrations), as edge functions publicadas com o verify_jwt de cada uma e os secrets
-existentes (só os nomes). Depois me entregue uma tabela com UMA LINHA POR ITEM (1.1 a 1.3, 2.1 a 2.16, 3.1, 4.1 a
+existentes (só os nomes). Depois me entregue uma tabela com UMA LINHA POR ITEM (1.1 a 1.3, 2.1 a 2.17, 3.1, 4.1 a
 4.3, cada uma das 15 functions do 5.1, 5.2, 5.3 e 6.1 a 6.7), com as colunas:
 - Item: o número e o que foi pedido;
 - Status: ✅ feito e conferido, ❌ falhou, ⏸️ não feito (parou antes) ou ⚠️ não deu para testar;
 - Evidência: o que comprova (resultado da consulta, nome do arquivo de migração salvo, versão publicada, mensagem
   do build ou o que apareceu no preview).
 No fim da tabela, diga quantos itens ficaram em cada status e liste os ❌, ⏸️ e ⚠️ com o motivo.
+```
+
+## Retomar a primeira execução (parou depois da 2.2)
+
+Na primeira execução o agente aplicou a 2.1 e a 2.2 e parou por causa dos avisos de segurança da 2.2, que são
+esperados (funções de gatilho e `tem_assinatura_ativa`). Espere o Lovable sincronizar a `main` (o arquivo
+`supabase/migrations/20261229120000_gatilhos_sem_execute_publico.sql` precisa aparecer no projeto) e envie:
+
+```text
+Os 3 avisos de segurança da migração 2.2 (validar_limite_de_dashboards para anon e authenticated, e
+tem_assinatura_ativa para authenticated) são esperados: não corrija nada. Pode continuar a partir do item 2.3, com as
+mesmas regras e etapas da minha primeira mensagem, com três mudanças:
+1. Antes de continuar, leia de novo docs/PROMPT-LOVABLE.md (veio da main) e siga a seção "AVISOS DE SEGURANÇA
+   ESPERADOS" do prompt: os avisos listados lá não são motivo para parar; qualquer outro aviso novo ou aviso de nível
+   ERROR é.
+2. Na etapa 2 entrou a migração 2.16 = supabase/migrations/20261229120000_gatilhos_sem_execute_publico.sql (aplique
+   depois da 2.15, do mesmo jeito que as outras; depois dela os avisos das funções de gatilho devem sumir) e a
+   regeneração do types.ts passou a ser o item 2.17.
+3. O docs/sql/pos-deploy.sql ganhou a linha gatilhos-executaveis-pela-api; rode o arquivo como está agora.
+Não reaplique a 2.1 nem a 2.2. No fim, faça a mesma verificação final item por item (1.1 a 1.3, 2.1 a 2.17, 3.1, 4.1
+a 4.3, cada uma das 15 functions do 5.1, 5.2, 5.3 e 6.1 a 6.7), com status e evidência.
 ```
 
 ## Se o agente parar no meio
