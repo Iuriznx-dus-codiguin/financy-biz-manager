@@ -1,7 +1,7 @@
 # Guia de deploy da reestruturação
 
 O código vai primeiro para a `main` (merge do PR). Depois, **o agente do Lovable** faz o deploy no chat do projeto,
-com o prompt único de `docs/PROMPT-LOVABLE.md`: pré-checagem, as 15 migrações, a conferência, os secrets, as edge
+com o prompt único de `docs/PROMPT-LOVABLE.md`: pré-checagem, as 16 migrações, a conferência, os secrets, as edge
 functions, o teste no preview e, no fim, um relatório que confere cada item individualmente. Por último você publica.
 
 - Projeto do Lovable: **Financy** (o publicado). A "copia financy" não entra neste deploy. Não a ligue ao mesmo
@@ -94,7 +94,7 @@ qualquer resultado:
 
 ### 3.2 Migrações (etapa 2 do prompt)
 
-São 15, nesta ordem. Para cada uma, o Lovable mostra o SQL e pede a sua
+São 16, nesta ordem. Para cada uma, o Lovable mostra o SQL e pede a sua
 aprovação; aprove só se o SQL for o do arquivo indicado, sem mudanças.
 
 | # | Arquivo | O que faz |
@@ -114,14 +114,28 @@ aprovação; aprove só se o SQL for o do arquivo indicado, sem mudanças.
 | 13 | `20261224120000_perfil_fiscal_e_parametros.sql` | Perfil fiscal, parâmetros fiscais, grupos da DRE; impostos das empresas viram despesas. |
 | 14 | `20261224120100_contatos.sql` | Clientes e fornecedores, criados a partir dos lançamentos (pode demorar um pouco). |
 | 15 | `20261224120200_folha_e_retirada.sql` | Folha (gera contas a pagar) e retirada do sócio. |
+| 16 | `20261229120000_gatilhos_sem_execute_publico.sql` | Tira da API as funções de gatilho (resolve os avisos de segurança delas). |
+
+**Avisos de segurança esperados.** Depois de algumas migrações, o Lovable mostra avisos "SECURITY DEFINER Function
+executável" e manda parar. Eles são esperados, e o prompt já autoriza o agente a seguir quando o aviso é um destes:
+
+| Migração | Função | Por quê |
+|---|---|---|
+| 2, 7, 10, 11, 15 | Funções de gatilho: `validar_limite_de_dashboards`, `criar_conta_principal`, `proteger_conta_principal`, `ajustar_aportes_da_meta`, `desvincular_transferencias_da_meta`, `recalcular_valor_atual_meta`, `converter_imposto_inserido`, `ensure_categoria_has_dashboard`, `encerrar_folha_do_membro` (anon e authenticated) | Só rodam como gatilho; a migração 16 tira o acesso pela API e os avisos somem. |
+| 2 | `tem_assinatura_ativa` (authenticated) | As regras de RLS usam; só responde sobre o próprio usuário. Fica. |
+| 4 | `concluir_onboarding`, `apagar_meus_dados`, `excluir_dashboard` (authenticated) | O app chama logado; cada uma confere o usuário por dentro. Ficam. |
+| 15 | `registrar_retirada`, `salvar_membro_folha` (authenticated) | Idem. Ficam. |
+
+Qualquer outro aviso novo, ou um aviso de nível ERROR, faz o agente parar: peça ajuda. Na primeira execução o agente
+parou depois da migração 2 por causa desses avisos; o texto para retomar está em `docs/PROMPT-LOVABLE.md`.
 
 - Ao executar, o Lovable salva uma **cópia** de cada migração em `supabase/migrations/`, com outro nome. Isso é
-  esperado. As 15 foram testadas aplicadas duas e três vezes seguidas, com todos os testes do banco passando: a
+  esperado. As 16 foram testadas aplicadas duas e três vezes seguidas, com todos os testes do banco passando: a
   cópia não quebra o CI.
 - Depois do deploy, **nunca reaplique** essas migrações (reaplicar a 14 recria contatos excluídos). O Lovable não
-  reaplica; o risco é o `supabase db push` do CLI, que veria os 15 arquivos originais como pendentes. Se um dia usar
+  reaplica; o risco é o `supabase db push` do CLI, que veria os 16 arquivos originais como pendentes. Se um dia usar
   o CLI, rode antes:
-  `supabase migration repair --status applied 20260927120000 20260927120100 20260927120200 20260927120300 20260927120400 20261217120000 20261217120100 20261217120200 20261217120300 20261222120000 20261222120100 20261222120200 20261224120000 20261224120100 20261224120200 --linked`
+  `supabase migration repair --status applied 20260927120000 20260927120100 20260927120200 20260927120300 20260927120400 20261217120000 20261217120100 20261217120200 20261217120300 20261222120000 20261222120100 20261222120200 20261224120000 20261224120100 20261224120200 20261229120000 --linked`
 - Se o Lovable recusar ou mudar o SQL, pare e use o Plano B (passo 8).
 
 ### 3.3 Conferência (etapa 3 do prompt)
@@ -305,7 +319,7 @@ nesse ponto e continue daqui, no mesmo passo.
 
 **Migrações pelo SQL Editor.** Para cada arquivo que falta, na ordem do passo 3.2: abra-o na `main` do GitHub (botão
 "Copy raw file"), cole no SQL Editor e rode. Deve aparecer "Success". Se der erro, não rode o próximo. Ao terminar,
-registre as 15 com o `supabase migration repair` do passo 3.2 (precisa do Supabase CLI:
+registre as 16 com o `supabase migration repair` do passo 3.2 (precisa do Supabase CLI:
 `supabase login && supabase link --project-ref hbyozfmpsgbxofcetdez`). Uma migração que o Lovable já aplicou não
 precisa ser repetida (reaplicar é seguro, menos a 14 depois de alguém excluir contatos).
 
