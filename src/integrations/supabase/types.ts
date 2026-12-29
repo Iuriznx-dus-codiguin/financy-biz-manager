@@ -1619,6 +1619,10 @@ export type Database = {
         Args: { data_atual: string; tipo: string }
         Returns: string
       }
+      chamador_privilegiado: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       check_and_increment_rate_limit: {
         Args: {
           p_action: string
@@ -1665,6 +1669,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      exigir_acesso_ao_usuario: {
+        Args: { p_user_id: string }
+        Returns: undefined
+      }
       get_dashboard_data: {
         Args: {
           p_dashboard_id: string
@@ -1694,6 +1702,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      limite_de_dashboards: { Args: { p_user_id: string }; Returns: number }
       log_bulk_financial_query: {
         Args: { p_query_type: string; p_table_name: string; p_user_id: string }
         Returns: undefined
@@ -1732,6 +1741,10 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: undefined
       }
+      minha_assinatura_ativa: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       normalize_phone_br: { Args: { phone_input: string }; Returns: string }
       processar_despesas_recorrentes: {
         Args: Record<PropertyKey, never>
@@ -1757,6 +1770,7 @@ export type Database = {
         Args: { p_conversation_id: string; p_reason?: string }
         Returns: string
       }
+      tem_assinatura_ativa: { Args: { p_user_id: string }; Returns: boolean }
       user_has_dashboard_access: {
         Args: { p_dashboard_id: string; p_user_id: string }
         Returns: boolean
