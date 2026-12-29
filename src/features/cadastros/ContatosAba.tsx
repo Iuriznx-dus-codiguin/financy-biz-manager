@@ -42,6 +42,9 @@ function Opcoes<T extends string>({ rotulo, opcoes, valor, aoMudar }: {
   );
 }
 
+const OpcoesFiltro = Opcoes<Filtro>;
+const OpcoesVisao = Opcoes<Visao>;
+
 /** Total pendente e, em destaque, a parte vencida. */
 function Saldo({ rotulo, total, vencido }: { rotulo: string; total: number; vencido: number }) {
   if (!total) return null;
@@ -137,8 +140,8 @@ export function ContatosAba() {
         </Button>
       </div>
       <div className="flex flex-col gap-2 lg:flex-row lg:justify-between">
-        <Opcoes<Filtro> rotulo="Filtrar por tipo" opcoes={FILTROS} valor={filtro} aoMudar={setFiltro} />
-        <Opcoes<Visao> rotulo="Pendências" opcoes={VISOES} valor={visao} aoMudar={setVisao} />
+        <OpcoesFiltro rotulo="Filtrar por tipo" opcoes={FILTROS} valor={filtro} aoMudar={setFiltro} />
+        <OpcoesVisao rotulo="Pendências" opcoes={VISOES} valor={visao} aoMudar={setVisao} />
       </div>
 
       <Card>
