@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Financy — conferência DEPOIS do deploy (SOMENTE LEITURA)
 -- =============================================================================
--- Rode o arquivo INTEIRO no SQL Editor, depois das 15 migrações. É uma consulta só.
+-- Rode o arquivo INTEIRO no SQL Editor, depois das 16 migrações. É uma consulta só.
 -- Resultado esperado: TODAS as linhas com ok = true. As que falharem aparecem primeiro.
 -- Erro "relation ... does not exist" = alguma migração não foi aplicada.
 --
@@ -129,7 +129,16 @@ WITH checagens(verificacao, esperado, encontrado, ok) AS (
 
   UNION ALL
 
-  -- 11. ACOMPANHAMENTO: pagamento reservado nos últimos 30 dias sem renovação depois dele.
+  -- 11. Funções de gatilho fora da API (migração 20261229120000).
+  SELECT 'gatilhos-executaveis-pela-api', '0', count(*)::text, count(*) = 0
+  FROM pg_proc p
+  JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public' AND p.prorettype = 'trigger'::regtype AND p.prosecdef
+    AND (has_function_privilege('anon', p.oid, 'EXECUTE') OR has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+
+  UNION ALL
+
+  -- 12. ACOMPANHAMENTO: pagamento reservado nos últimos 30 dias sem renovação depois dele.
   --     Num pagamento normal, renewed_at é gravado quase junto com a reserva (a folga de 5 minutos
   --     cobre isso). Sem linha nenhuma = nada preso.
   SELECT 'cobranca-reivindicada-sem-renovacao', 'nenhuma linha',
